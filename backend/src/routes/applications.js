@@ -45,7 +45,6 @@ const createSchema = z.object({
   colony_4: optStr('fourth choice colony', 255),
   colony_5: optStr('fifth choice colony', 255),
   station: optStr('station'),
-  special_grounds: optStr('special grounds', 2000),
 }).superRefine((d, ctx) => {
   const picks = [d.colony_1, d.colony_2, d.colony_3, d.colony_4, d.colony_5];
   const ORDINAL = ['first', 'second', 'third', 'fourth', 'fifth'];

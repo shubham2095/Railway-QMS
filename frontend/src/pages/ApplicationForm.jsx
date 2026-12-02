@@ -16,7 +16,7 @@ export default function ApplicationForm() {
   const profile = user.profile;
 
   const [f, setF] = useState({
-    preferred_quarter_type: 'I', special_grounds: '',
+    preferred_quarter_type: 'I',
   });
   const [colonies, setColonies] = useState(['', '', '', '', '']); // up to 5, in order of priority
   const [listSize, setListSize] = useState(null); // how many colonies the quarter master offers for the chosen type / station
@@ -58,7 +58,6 @@ export default function ApplicationForm() {
             <p className="mt-1 text-[11px] text-slate-400">Grade pay {profile.grade_pay}: you can apply for Type-{entitledQuarterTypes(profile.grade_pay).at(-1)} or lower (Railway Board Master Circular 49).</p>
           </div>
           <ColonyPreferences value={colonies} onChange={setColonies} onLoaded={setListSize} quarterType={f.preferred_quarter_type} station="" />
-          <div className="sm:col-span-2"><label className="lbl">Special Grounds / Remarks</label><textarea rows="3" className="input" value={f.special_grounds} onChange={set('special_grounds')} /></div>
         </div>
       </Card>
 

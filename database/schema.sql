@@ -84,13 +84,14 @@ CREATE TABLE employee_profiles (
   station              VARCHAR(255) NULL,
   division             VARCHAR(255) NULL,
   railway_zone         VARCHAR(255) NULL,
-  category             VARCHAR(255) NOT NULL DEFAULT 'GENERAL',        -- SC|ST|OBC|GENERAL
+  category             VARCHAR(255) NOT NULL DEFAULT 'GENERAL',        -- GENERAL|SC_ST|VIKLANG
   service_type         VARCHAR(255) NOT NULL DEFAULT 'non_essential',  -- essential|non_essential
   grade_pay            INT UNSIGNED NULL,
   pay_level            VARCHAR(255) NULL,
   date_of_joining      DATE NULL,
   retirement_date      DATE NULL,
-  category_certificate_id BIGINT UNSIGNED NULL,                        -- documents.id of the SC/ST/OBC certificate (required unless GENERAL)
+  category_certificate_id BIGINT UNSIGNED NULL,                        -- documents.id of the SC/ST / Viklang certificate (required unless GENERAL)
+  service_certificate_id  BIGINT UNSIGNED NULL,                        -- documents.id of the service certificate (always required)
   has_active_allotment TINYINT(1) NOT NULL DEFAULT 0,
   verification_status  VARCHAR(30) NOT NULL DEFAULT 'pending',          -- pending | verified | changes_requested
   verified_by          BIGINT UNSIGNED NULL,                            -- the clerk who verified / reviewed

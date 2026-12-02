@@ -14,7 +14,7 @@ const EMPTY = {
   name: '', email: '', mobile: '', father_name: '', date_of_birth: '',
   address_type: '', current_address: '', quarter_type: '', quarter_colony: '', quarter_number: '',
   employee_id: '', hrms_id: '', designation: '', department: '', station: '',
-  category: '', grade_pay: '', date_of_joining: '', retirement_date: '',
+  category: '', grade_pay: '', pay_level: '', date_of_joining: '', retirement_date: '',
 };
 // stored on the employee profile (name / email / mobile live on the login account)
 const PROFILE_FIELDS = Object.keys(EMPTY).filter((k) => !['name', 'email', 'mobile'].includes(k));
@@ -79,9 +79,10 @@ export default function ProfileEdit() {
   useHeader(firstTime ? 'Complete your profile' : 'Edit Profile', firstTime ? 'Step 1 — required before you can use the system' : 'Update your details');
   const save = useAction();
   const opts = useApi('/profile/options');
-  const lists = opts.data ?? { catalog: [], stations: [] };
+  const lists = opts.data ?? { departments: [], designations: [], grade_pays: [], pay_levels: [], stations: [] };
   const [f, setF] = useState(EMPTY);
-  const [certFile, setCertFile] = useState(null); // SC / ST / OBC certificate chosen in this form
+  const [certFile, setCertFile] = useState(null); // SC/ST / Viklang certificate chosen in this form
+  const [svcFile, setSvcFile] = useState(null); // service certificate chosen in this form
   const set = (k) => (e) => setF((s) => ({ ...s, [k]: e.target.value }));
 
   useEffect(() => {
@@ -92,11 +93,10 @@ export default function ProfileEdit() {
     // drop-down fields keep a saved value only when it is on the list; an older free-text value must be chosen again
     const same = (list, v) => list.find((x) => String(x).toLowerCase() === String(v ?? '').trim().toLowerCase()) ?? '';
     if (opts.data) {
-      const dept = opts.data.catalog.find((d) => d.name === same(opts.data.catalog.map((c) => c.name), saved.department));
-      saved.department = dept?.name ?? '';
-      const des = dept?.designations.find((d) => d.name === same(dept.designations.map((x) => x.name), saved.designation));
-      saved.designation = des?.name ?? '';
-      saved.grade_pay = des && des.options.some((o) => String(o.grade_pay) === String(saved.grade_pay)) ? Number(saved.grade_pay) : (des?.options.length === 1 ? des.options[0].grade_pay : '');
+      saved.department = same(opts.data.departments, saved.department);
+      saved.designation = same(opts.data.designations.map((d) => d.name), saved.designation);
+      saved.grade_pay = opts.data.grade_pays.includes(Number(saved.grade_pay)) ? Number(saved.grade_pay) : '';
+      saved.pay_level = same(opts.data.pay_levels, saved.pay_level);
       saved.station = same(opts.data.stations, saved.station);
     }
     setF({ ...EMPTY, ...saved, name: user.name ?? '', email: user.email ?? '', mobile: user.mobile ?? '' });
@@ -104,21 +104,15 @@ export default function ProfileEdit() {
   // staff accounts (no employee role, no profile) have nothing to complete
   if (!canApply && !me.profile) return <Navigate to="/profile" replace />;
 
-  // SC / ST / OBC need a certificate: the one already on file counts only while the category is unchanged
+  // SC/ST and Viklang need a category certificate: the one already on file counts only while the category is unchanged
   const savedCategory = q.data?.profile?.category;
   const savedCert = q.data?.category_certificate;
-  // department > designation > grade pay come from the designation master; the pay level and service type follow from them
-  const dept = lists.catalog.find((d) => d.name === f.department);
-  const des = dept?.designations.find((d) => d.name === f.designation);
-  const gradeOption = des?.options.find((o) => String(o.grade_pay) === String(f.grade_pay));
+  // plain drop-downs; only the service type is automatic (safety category designation = essential)
+  const des = lists.designations.find((d) => d.name === f.designation);
   const serviceType = des ? (des.essential ? 'essential' : 'non_essential') : '';
-  const pickDepartment = (e) => setF((s) => ({ ...s, department: e.target.value, designation: '', grade_pay: '' }));
-  const pickDesignation = (e) => {
-    const d = dept?.designations.find((x) => x.name === e.target.value);
-    setF((s) => ({ ...s, designation: e.target.value, grade_pay: d?.options.length === 1 ? d.options[0].grade_pay : '' }));
-  };
   const needsCert = !!f.category && f.category !== 'GENERAL';
   const haveCert = !!savedCert && f.category === savedCategory;
+  const savedService = q.data?.service_certificate;
 
   const submit = async (e) => {
     e.preventDefault();
@@ -129,6 +123,11 @@ export default function ProfileEdit() {
         const fd = new FormData();
         fd.append('certificate', certFile);
         await api.upload('/profile/category-certificate', fd);
+      }
+      if (svcFile) {
+        const fd = new FormData();
+        fd.append('certificate', svcFile);
+        await api.upload('/profile/service-certificate', fd);
       }
       return res;
     });
@@ -195,16 +194,16 @@ export default function ProfileEdit() {
               </div>
               <div>
                 <label className="lbl" htmlFor="department">Department<Required /></label>
-                <select id="department" name="department" required className="input" value={f.department} onChange={pickDepartment}>
+                <select id="department" name="department" required className="input" value={f.department} onChange={set('department')}>
                   <option value="" disabled>Select department…</option>
-                  {lists.catalog.map((d) => <option key={d.name} value={d.name}>{d.name}</option>)}
+                  {lists.departments.map((d) => <option key={d} value={d}>{d}</option>)}
                 </select>
               </div>
               <div>
                 <label className="lbl" htmlFor="designation">Designation<Required /></label>
-                <select id="designation" name="designation" required className="input" value={f.designation} onChange={pickDesignation} disabled={!dept}>
-                  <option value="" disabled>{dept ? 'Select designation…' : 'Choose the department first'}</option>
-                  {(dept?.designations ?? []).map((d) => <option key={d.name} value={d.name}>{d.name}</option>)}
+                <select id="designation" name="designation" required className="input" value={f.designation} onChange={set('designation')}>
+                  <option value="" disabled>Select designation…</option>
+                  {lists.designations.map((d) => <option key={d.name} value={d.name}>{d.name}</option>)}
                 </select>
               </div>
               <Pick label="Station" name="station" f={f} set={set} options={lists.stations} placeholder="Select station…" />
@@ -227,7 +226,9 @@ export default function ProfileEdit() {
                   <label className="lbl" htmlFor="category_certificate">
                     {CATEGORIES[f.category]} certificate<Required />
                   </label>
-                  <p className="mt-0.5 text-xs text-slate-500">Upload your caste / category certificate (PDF, JPG or PNG, up to 5 MB). It is required for {CATEGORIES[f.category]}.</p>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    Upload your {f.category === 'VIKLANG' ? 'Viklang (disability) certificate' : 'SC/ST caste certificate'} (PDF, JPG or PNG, up to 5 MB). It is required for {CATEGORIES[f.category]}.
+                  </p>
                   {haveCert && !certFile && (
                     <p className="mt-2 text-sm text-emerald-700">Already uploaded: <a className="font-semibold underline" href={`/api/documents/${savedCert.id}`}>{savedCert.original_name}</a>. Choose a file only to replace it.</p>
                   )}
@@ -236,21 +237,23 @@ export default function ProfileEdit() {
                     className="mt-2 w-full min-w-0 text-sm text-slate-600 file:mr-3 file:rounded-md file:border-0 file:bg-rail file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:bg-ink" />
                 </div>
               )}
-              <div>
-                <label className="lbl" htmlFor="grade_pay">Grade Pay (₹)<Required /></label>
-                <select id="grade_pay" name="grade_pay" required className="input" value={f.grade_pay} onChange={set('grade_pay')} disabled={!des}>
-                  <option value="" disabled>{des ? 'Select grade pay…' : 'Choose the designation first'}</option>
-                  {(des?.options ?? []).map((o) => <option key={o.grade_pay} value={o.grade_pay}>{o.grade_pay}</option>)}
-                </select>
-              </div>
-              <div>
-                <label className="lbl">Pay Level</label>
-                <div className="input flex items-center bg-canvas text-slate-600" aria-live="polite">
-                  {gradeOption ? gradeOption.pay_level : <span className="text-slate-400">Set automatically from the grade pay</span>}
-                </div>
-              </div>
-              <Text label="Date of Joining" name="date_of_joining" f={f} set={set} type="date" min={f.date_of_birth || undefined} max={todayIso()} />
+              <Pick label="Grade Pay (₹)" name="grade_pay" f={f} set={set} options={lists.grade_pays} placeholder="Select grade pay…" />
+              <Pick label="Pay Level" name="pay_level" f={f} set={set} options={lists.pay_levels} placeholder="Select pay level…" />
+              <Text label="Date of Joining in Current Pay" name="date_of_joining" f={f} set={set} type="date" min={f.date_of_birth || undefined} max={todayIso()} />
               <Text label="Retirement Date" name="retirement_date" f={f} set={set} type="date" min={f.date_of_joining || undefined} optional />
+              <div className="sm:col-span-2 rounded-lg border border-edge bg-canvas/60 p-3">
+                <label className="lbl" htmlFor="service_certificate">Service Certificate<Required /></label>
+                <p className="mt-0.5 text-sm font-medium text-ink">Upload service certificate duly signed by reporting Incharge</p>
+                <p className="mt-0.5 text-xs text-slate-500">PDF, JPG or PNG, up to 5 MB.{' '}
+                  <a href="/api/profile/service-certificate-sample" className="font-semibold text-rail underline">Download sample of service certificate</a>
+                </p>
+                {savedService && !svcFile && (
+                  <p className="mt-2 text-sm text-emerald-700">Already uploaded: <a className="font-semibold underline" href={`/api/documents/${savedService.id}`}>{savedService.original_name}</a>. Choose a file only to replace it.</p>
+                )}
+                <input id="service_certificate" type="file" accept=".pdf,.jpg,.jpeg,.png" required={!savedService}
+                  onChange={(e) => setSvcFile(e.target.files[0] ?? null)}
+                  className="mt-2 w-full min-w-0 text-sm text-slate-600 file:mr-3 file:rounded-md file:border-0 file:bg-rail file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:bg-ink" />
+              </div>
             </div>
             <div className="mt-5 flex justify-end gap-2 border-t border-edge pt-4">
               {!firstTime && <Link to="/profile" className="btn-ghost">Cancel</Link>}

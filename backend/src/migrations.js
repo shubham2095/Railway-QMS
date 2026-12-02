@@ -154,6 +154,19 @@ const MIGRATIONS = [
   addColumn('employee_profiles', 'quarter_type', 'VARCHAR(10) NULL AFTER address_type'),
   addColumn('employee_profiles', 'quarter_colony', 'VARCHAR(255) NULL AFTER quarter_type'),
   addColumn('employee_profiles', 'quarter_number', 'VARCHAR(50) NULL AFTER quarter_colony'),
+  addColumn('employee_profiles', 'service_certificate_id', 'BIGINT UNSIGNED NULL AFTER category_certificate_id'),
+  {
+    // Categories are now General, SC/ST and Viklang: SC and ST become SC/ST; OBC (no longer offered) becomes General.
+    name: 'categories: SC/ST/OBC -> SC_ST / GENERAL',
+    async run() {
+      let n = 0;
+      for (const table of ['employee_profiles', 'quarter_applications']) {
+        n += (await query(`UPDATE ${table} SET category = 'SC_ST' WHERE category IN ('SC', 'ST')`)).affectedRows;
+        n += (await query(`UPDATE ${table} SET category = 'GENERAL' WHERE category = 'OBC'`)).affectedRows;
+      }
+      return n > 0;
+    },
+  },
   addColumn('quarters', 'pool', 'VARCHAR(50) NULL AFTER floor'),
   addColumn('quarters', 'remarks', 'VARCHAR(500) NULL AFTER pool'),
   addColumn('employee_profiles', 'pf_number', 'VARCHAR(50) NULL AFTER employee_id'),

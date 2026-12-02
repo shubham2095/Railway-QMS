@@ -5,27 +5,23 @@ import { config } from '../config/index.js';
 /**
  * Delhi Division designation master (converted from Designation.xlsx by database/data/convert_designations.py).
  * One row per department + designation + grade pay: { department, designation, safety: 'S' | 'NS', grade_pay, pay_level }.
- *   - the service type is set from safety: S (safety category) = essential, NS = non-essential
- *   - the pay level follows from the grade pay (7th CPC pay matrix of that row)
+ *   - the form shows plain drop-downs: department, designation, grade pay, pay level, station
+ *   - only the service type is automatic: S (safety category) = essential, NS = non-essential
  */
 const file = path.join(config.rqms.masterData.dir, 'designations.json');
 const ROWS = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : [];
 
 export const DEPARTMENTS = [...new Set(ROWS.map((r) => r.department))].sort();
 
-/** [{ name, safety, essential, options: [{ grade_pay, pay_level }] }] for one department. */
-export function designationsOf(department) {
-  const by = new Map();
-  for (const r of ROWS.filter((x) => x.department === department)) {
-    if (!by.has(r.designation)) by.set(r.designation, { name: r.designation, safety: r.safety, essential: r.safety === 'S', options: [] });
-    by.get(r.designation).options.push({ grade_pay: r.grade_pay, pay_level: r.pay_level });
-  }
-  return [...by.values()].map((d) => ({ ...d, options: d.options.sort((a, b) => a.grade_pay - b.grade_pay) }));
-}
+/** Every designation once: [{ name, essential }] (safety S = essential; a designation has the same safety in every department). */
+export const DESIGNATIONS = [...new Map(ROWS.map((r) => [r.designation, { name: r.designation, essential: r.safety === 'S' }])).values()]
+  .sort((a, b) => a.name.localeCompare(b.name));
 
-/** The master row for department + designation + grade pay (null when that combination does not exist). */
-export const lookup = (department, designation, gradePay) =>
-  ROWS.find((r) => r.department === department && r.designation === designation && r.grade_pay === Number(gradePay)) ?? null;
+export const GRADE_PAYS = [...new Set(ROWS.map((r) => r.grade_pay))].sort((a, b) => a - b);
+export const PAY_LEVELS = Array.from({ length: 18 }, (_, i) => `Level-${i + 1}`);
 
-/** Everything the profile form needs: departments with their designations and grade pay options. */
-export const catalog = () => DEPARTMENTS.map((name) => ({ name, designations: designationsOf(name) }));
+/** Service type from the designation: safety category = essential, otherwise non-essential (null for an unknown designation). */
+export const serviceTypeOf = (designation) => {
+  const d = DESIGNATIONS.find((x) => x.name === designation);
+  return d ? (d.essential ? 'essential' : 'non_essential') : null;
+};

@@ -18,6 +18,8 @@ import Employees from './pages/Employees.jsx';
 import Login from './pages/Login.jsx';
 import Notifications from './pages/Notifications.jsx';
 import Signup from './pages/Signup.jsx';
+import ForgotPassword from './pages/ForgotPassword.jsx';
+import ChangePassword from './pages/ChangePassword.jsx';
 import ProfileEdit from './pages/ProfileEdit.jsx';
 import ProfileShow from './pages/ProfileShow.jsx';
 import QuarterDetail from './pages/QuarterDetail.jsx';
@@ -80,12 +82,14 @@ export default function App() {
       {/* Login / Signup redirect already-signed-in visitors themselves (see `submitting` in those pages) */}
       <Route path="/login" element={<Login />} />
       <Route path="/signup" element={<Signup />} />
+      <Route path="/forgot-password" element={<ForgotPassword />} />
 
       <Route element={<Protected />}>
         <Route path="/" element={<Navigate to="/dashboard" replace />} />
         <Route path="/dashboard" element={<Dashboard />} />
 
         <Route path="/profile" element={<ProfileShow />} />
+        <Route path="/change-password" element={<ChangePassword />} />
         <Route path="/profile/edit" element={<ProfileEdit />} />
 
         <Route path="/applications" element={<Applications />} />

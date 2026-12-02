@@ -9,6 +9,7 @@ const T = {
   id: { en: 'Email or Employee ID', hi: 'ईमेल या कर्मचारी आईडी' },
   pw: { en: 'Password', hi: 'पासवर्ड' },
   secure: { en: 'Session secured', hi: 'सुरक्षित सत्र' },
+  forgot: { en: 'Forgot password?', hi: 'पासवर्ड भूल गए?' },
   login: { en: 'Login', hi: 'लॉगिन करें' },
   noreg: { en: 'Self-registration is not available.', hi: 'स्वयं पंजीकरण उपलब्ध नहीं है।' },
   prov: { en: 'Accounts are provisioned by the Estate Office.', hi: 'खाते संपदा कार्यालय द्वारा प्रदान किए जाते हैं।' },
@@ -104,6 +105,7 @@ export default function Login() {
         </div>
 
         <div className="flex items-center justify-end">
+          <Link to="/forgot-password" className="mr-auto text-xs font-semibold text-rail underline-offset-2 hover:underline">{t('forgot')}</Link>
           <span className="text-xs text-slate-400">{t('secure')}</span>
         </div>
 

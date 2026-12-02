@@ -87,9 +87,8 @@ export const config = {
     priorityWeights: {
       essential_service: num('RQMS_W_ESSENTIAL', 50),
       medical_ground: num('RQMS_W_MEDICAL', 30),
-      sc: num('RQMS_W_SC', 20),
-      st: num('RQMS_W_ST', 20),
-      obc: num('RQMS_W_OBC', 10),
+      sc_st: num('RQMS_W_SC_ST', 20),
+      viklang: num('RQMS_W_VIKLANG', 20),
       general: num('RQMS_W_GENERAL', 0),
       seniority_per_year: num('RQMS_W_SENIORITY_PER_YEAR', 1.0), // points per completed year
       seniority_cap: num('RQMS_W_SENIORITY_CAP', 15),

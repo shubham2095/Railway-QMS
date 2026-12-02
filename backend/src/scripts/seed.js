@@ -131,7 +131,7 @@ export async function seedDemo(roleIds) {
       designation: roleSlug === 'employee' ? 'Assistant - SIgnal and Telecom' : 'Jr. Clerk',
       department: roleSlug === 'employee' ? 'SIGNAL & TELECOM' : 'PERSONNEL',
       station: 'New Delhi (NDLS)',
-      category: roleSlug === 'employee' ? 'OBC' : 'GENERAL',
+      category: roleSlug === 'employee' ? 'SC_ST' : 'GENERAL',
       service_type: roleSlug === 'employee' ? 'essential' : 'non_essential',
       grade_pay: roleSlug === 'employee' ? 1800 : 1900,
       pay_level: roleSlug === 'employee' ? 'Level-1' : 'Level-2',
@@ -156,7 +156,7 @@ export async function seedDemo(roleIds) {
     designation: 'Jr. Clerk',
     department: 'PERSONNEL',
     station: 'New Delhi (NDLS)',
-    category: 'SC',
+    category: 'SC_ST',
     service_type: 'non_essential',
     grade_pay: 1900,
     pay_level: 'Level-2',
@@ -164,22 +164,25 @@ export async function seedDemo(roleIds) {
     retirement_date: yearsAhead(12),
   });
 
-  // SC / ST / OBC employees carry a category certificate; give the demo ones a placeholder document.
-  const demoCertificate = async (profileId, userId, category) => {
-    const profile = await first('SELECT category_certificate_id FROM employee_profiles WHERE id = ?', [profileId]);
-    if (profile.category_certificate_id) return;
+  // Everyone carries a service certificate and SC/ST / Viklang employees a category certificate: give the demo ones placeholders.
+  const placeholder = async (profileId, userId, kind, title, column) => {
+    const profile = await first(`SELECT ${column} AS ptr FROM employee_profiles WHERE id = ?`, [profileId]);
+    if (profile.ptr) return;
     const dir = path.join(config.storageDir, 'application_documents');
     fs.mkdirSync(dir, { recursive: true });
-    const name = `demo-category-certificate-${profileId}.pdf`;
-    fs.writeFileSync(path.join(dir, name), '%PDF-1.1\n% demo category certificate\n');
+    const name = `demo-${kind}-${profileId}.pdf`;
+    fs.writeFileSync(path.join(dir, name), `%PDF-1.1\n% demo ${kind}\n`);
     const docId = await insert('documents', {
-      documentable_type: 'profile', documentable_id: profileId, category: 'category_certificate', title: `Category certificate (${category})`,
-      original_name: 'category-certificate.pdf', path: `application_documents/${name}`, disk: 'local', mime: 'application/pdf', size: 36, hash: 'demo', uploaded_by: userId,
+      documentable_type: 'profile', documentable_id: profileId, category: kind, title,
+      original_name: `${kind.replace('_', '-')}.pdf`, path: `application_documents/${name}`, disk: 'local', mime: 'application/pdf', size: 30, hash: 'demo', uploaded_by: userId,
     });
-    await update('employee_profiles', profileId, { category_certificate_id: docId });
+    await update('employee_profiles', profileId, { [column]: docId });
   };
-  await demoCertificate(employee.profileId, employee.userId, 'OBC');
-  await demoCertificate(profile2, user2, 'SC');
+  const profilesWithUsers = await query('SELECT id, user_id, category FROM employee_profiles');
+  for (const p of profilesWithUsers) {
+    await placeholder(p.id, p.user_id, 'service_certificate', 'Service certificate', 'service_certificate_id');
+    if (p.category !== 'GENERAL') await placeholder(p.id, p.user_id, 'category_certificate', 'Category certificate', 'category_certificate_id');
+  }
 
   // Quarter inventory - a spread of types, mostly vacant.
   const quarters = [

@@ -38,7 +38,7 @@ export default function ProfileShow() {
 
   return (
     <Async q={q}>
-      {({ user, profile, family_members: family, category_certificate: certificate }) => {
+      {({ user, profile, family_members: family, category_certificate: certificate, service_certificate: service }) => {
         if (!profile && !canApply) {
           // Estate-office staff (clerk / admin / super admin) have an account, not an employee profile.
           return (
@@ -84,10 +84,11 @@ export default function ProfileShow() {
           ...(profile.category && profile.category !== 'GENERAL'
             ? [['Category certificate', certificate ? <a className="font-semibold text-rail underline" href={`/api/documents/${certificate.id}`}>{certificate.original_name}</a> : <span className="text-signal">Not uploaded</span>]]
             : []),
+          ['Service certificate', service ? <a className="font-semibold text-rail underline" href={`/api/documents/${service.id}`}>{service.original_name}</a> : <span className="text-signal">Not uploaded</span>],
           ['Service Type', SERVICE_TYPES[profile.service_type] ?? '—'],
           ['Grade Pay', profile.grade_pay ? inr(profile.grade_pay) : '—'],
           ['Pay Level', profile.pay_level || '—'],
-          ['Date of Joining', fmtDate(profile.date_of_joining)],
+          ['Date of Joining in Current Pay', fmtDate(profile.date_of_joining)],
           ['Retirement Date', fmtDate(profile.retirement_date)],
           ['Service Years', `${profile.service_years} yr`],
         ];

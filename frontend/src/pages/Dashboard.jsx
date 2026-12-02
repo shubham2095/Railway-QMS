@@ -68,7 +68,7 @@ export default function Dashboard() {
                   <Card title="Quick actions">
                     <div className="space-y-2 text-sm">
                       <Link to="/applications" className="flex items-center justify-between rounded-lg border border-edge px-3 py-2.5 hover:bg-canvas">
-                        <span>Review applications</span><Badge n={review} />
+                        <span>Awaiting approval</span><Badge n={review} />
                       </Link>
                       <Link to="/quarters" className="block rounded-lg border border-edge px-3 py-2.5 hover:bg-canvas">Quarter inventory</Link>
                       <Link to="/waiting-list" className="block rounded-lg border border-edge px-3 py-2.5 hover:bg-canvas">Approved applicants</Link>

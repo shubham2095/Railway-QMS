@@ -8,7 +8,7 @@ import { config } from '../config/index.js';
 import { z } from 'zod';
 import { find, first, insert, query, scalar, transaction, update } from '../db.js';
 import { ADDRESS_TYPES, CATEGORIES, QUARTER_TYPES, STATIONS } from '../domain.js';
-import { DEPARTMENTS, catalog, lookup } from '../services/designations.js';
+import { DEPARTMENTS, DESIGNATIONS, GRADE_PAYS, PAY_LEVELS, serviceTypeOf } from '../services/designations.js';
 import { requireApplicant } from '../middleware/auth.js';
 import { audit, subject } from '../services/audit.js';
 import { serviceYears } from '../services/eligibility.js';
@@ -20,8 +20,8 @@ const router = Router();
 
 // Every service field is required except employee id and retirement date (keep in sync with REQUIRED_PROFILE_FIELDS in services/profile.js).
 // name / mobile belong to the login account and are pre-filled from signup; the email is read-only.
-// Department > designation > grade pay come from the designation master; the pay level and the service type are NOT sent by
-// the employee: both follow from the chosen row (pay matrix, safety category). Division, railway zone and the old PF number are no longer asked.
+// Department, designation, grade pay, pay level and station are plain drop-downs; only the service type is not sent by the
+// employee - it follows from the designation (safety category = essential). Division, railway zone and the old PF number are no longer asked.
 const profileSchema = z
   .object({
     name: reqStr('name', 120),
@@ -39,15 +39,16 @@ const profileSchema = z
     quarter_colony: optStr('colony', 255),
     quarter_number: optStr('quarter number', 50),
     department: reqEnum('department', DEPARTMENTS),
-    designation: reqStr('designation', 255), // checked against the department in the route
+    designation: reqEnum('designation', DESIGNATIONS.map((d) => d.name)),
 
     station: reqEnum('station', STATIONS),
     category: reqEnum('category', Object.keys(CATEGORIES)),
     grade_pay: z.preprocess(
       (v) => (v === '' || v === null ? undefined : v),
-      z.coerce.number({ error: 'The grade pay field is required.' }),
+      z.coerce.number({ error: 'The grade pay field is required.' }).refine((n) => GRADE_PAYS.includes(n), 'Choose the grade pay from the list.'),
     ),
-    date_of_joining: reqDate('date of joining'),
+    pay_level: reqEnum('pay level', PAY_LEVELS),
+    date_of_joining: reqDate('date of joining in current pay'),
     retirement_date: optDate('retirement date'), // optional
   })
   .superRefine((d, ctx) => {
@@ -60,9 +61,9 @@ const profileSchema = z
     }
   })
   .refine((d) => d.date_of_birth < todayStr(), { message: 'The date of birth must be in the past.', path: ['date_of_birth'] })
-  .refine((d) => d.date_of_joining > d.date_of_birth, { message: 'The date of joining must be after the date of birth.', path: ['date_of_joining'] })
-  .refine((d) => d.date_of_joining <= todayStr(), { message: 'The date of joining cannot be in the future.', path: ['date_of_joining'] })
-  .refine((d) => !d.retirement_date || d.retirement_date > d.date_of_joining, { message: 'The retirement date must be after the date of joining.', path: ['retirement_date'] });
+  .refine((d) => d.date_of_joining > d.date_of_birth, { message: 'The date of joining in current pay must be after the date of birth.', path: ['date_of_joining'] })
+  .refine((d) => d.date_of_joining <= todayStr(), { message: 'The date of joining in current pay cannot be in the future.', path: ['date_of_joining'] })
+  .refine((d) => !d.retirement_date || d.retirement_date > d.date_of_joining, { message: 'The retirement date must be after the date of joining in current pay.', path: ['retirement_date'] });
 
 const familySchema = z.object({
   name: reqStr('name', 120),
@@ -89,16 +90,24 @@ const uploadCertificate = multer({
   },
 }).single('certificate');
 
-/** Remove the profile's category certificate (document row + file) and clear the pointer. */
-async function dropCertificate(profile) {
-  if (!profile.category_certificate_id) return;
-  const doc = await first('SELECT * FROM documents WHERE id = ?', [profile.category_certificate_id]);
+// The two certificates kept with the profile: the pointer column on employee_profiles and the documents.category value.
+const DOCS = {
+  category: { column: 'category_certificate_id', docCategory: 'category_certificate' },
+  service: { column: 'service_certificate_id', docCategory: 'service_certificate' },
+};
+
+/** Remove one of the profile's certificates (document row + file) and clear its pointer. */
+async function dropDocument(profile, kind) {
+  const { column } = DOCS[kind];
+  if (!profile[column]) return;
+  const doc = await first('SELECT * FROM documents WHERE id = ?', [profile[column]]);
   if (doc) {
     await query('DELETE FROM documents WHERE id = ?', [doc.id]);
     await fsp.rm(path.resolve(config.storageDir, doc.path), { force: true }).catch(() => {});
   }
-  await update('employee_profiles', profile.id, { category_certificate_id: null });
+  await update('employee_profiles', profile.id, { [column]: null });
 }
+const dropCertificate = (profile) => dropDocument(profile, 'category');
 
 export const certificateOf = (profileId, docId) =>
   docId ? first('SELECT id, original_name, size, mime, created_at FROM documents WHERE id = ?', [docId]) : null;
@@ -108,7 +117,10 @@ const shapeProfile = (p) => p && { ...p, has_active_allotment: !!p.has_active_al
 // GET /api/profile/options - the drop-down lists of the profile form
 router.get('/options', (_req, res) => {
   res.json({
-    catalog: catalog(), // departments > designations (safety, essential) > grade pay options (with their pay level)
+    departments: DEPARTMENTS,
+    designations: DESIGNATIONS, // { name, essential } - essential drives the automatic service type
+    grade_pays: GRADE_PAYS,
+    pay_levels: PAY_LEVELS,
     stations: STATIONS,
     address_types: ADDRESS_TYPES,
     quarter_types: QUARTER_TYPES,
@@ -129,6 +141,7 @@ router.get('/', async (req, res) => {
     user: { id: req.user.id, name: req.user.name, email: req.user.email, mobile: req.user.mobile },
     profile: shapeProfile(profile),
     category_certificate: profile ? await certificateOf(profile.id, profile.category_certificate_id) : null,
+    service_certificate: profile ? await certificateOf(profile.id, profile.service_certificate_id) : null,
     verification: profile && {
       status: profile.verification_status,
       remarks: profile.verification_remarks,
@@ -153,15 +166,6 @@ router.put('/', requireApplicant, async (req, res) => {
   }
   if (await scalar('SELECT COUNT(*) FROM employee_profiles WHERE hrms_id = ? AND user_id <> ?', [data.hrms_id, user.id])) {
     throw taken('hrms_id', 'HRMS ID');
-  }
-
-  // Department + designation + grade pay must be a row of the designation master; it gives the pay level and the service type.
-  const row = lookup(data.department, data.designation, data.grade_pay);
-  if (!row) {
-    const known = catalog().find((d) => d.name === data.department)?.designations.find((x) => x.name === data.designation);
-    const field = known ? 'grade_pay' : 'designation';
-    const msg = known ? `Choose the grade pay of "${data.designation}" from the list.` : `"${data.designation}" is not a designation of the ${data.department} department. Choose from the list.`;
-    throw new HttpError(422, msg, { [field]: [msg] });
   }
 
   // Current residence: Govt. Quarter is described by colony + quarter number + type (the colony comes from the quarter list);
@@ -193,9 +197,9 @@ router.put('/', requireApplicant, async (req, res) => {
     department: data.department,
     station: data.station,
     category: data.category,
-    service_type: row.safety === 'S' ? 'essential' : 'non_essential', // safety category = essential, never typed
-    grade_pay: row.grade_pay,
-    pay_level: row.pay_level, // from the pay matrix of the chosen row
+    service_type: serviceTypeOf(data.designation), // safety category = essential, never typed
+    grade_pay: data.grade_pay,
+    pay_level: data.pay_level,
     date_of_joining: data.date_of_joining,
     retirement_date: data.retirement_date ?? null,
   };
@@ -216,42 +220,57 @@ router.put('/', requireApplicant, async (req, res) => {
   res.json({ message: 'Profile saved.' });
 });
 
-// POST /api/profile/category-certificate  (multipart: certificate) - SC / ST / OBC employees only
-router.post('/category-certificate', requireApplicant, (req, res, next) => {
-  uploadCertificate(req, res, (err) => {
-    if (err) return next(err instanceof multer.MulterError ? new HttpError(422, err.code === 'LIMIT_FILE_SIZE' ? 'The certificate must not be greater than 5 MB.' : err.message, { certificate: [err.message] }) : err);
-    return next();
-  });
-}, async (req, res) => {
-  const file = req.file;
-  try {
-    const profile = req.user.profile;
-    if (!profile) throw new HttpError(422, 'Save your profile first, then upload the certificate.', { certificate: ['Save your profile first.'] });
-    if (profile.category === 'GENERAL') throw new HttpError(422, 'A category certificate is needed only for SC, ST or OBC.', { certificate: ['Not needed for the General category.'] });
-    if (!file) throw new HttpError(422, 'Choose the certificate file to upload.', { certificate: ['The certificate field is required.'] });
-
-    const hash = crypto.createHash('sha256').update(await fsp.readFile(file.path)).digest('hex');
-    await dropCertificate(profile); // replaces an earlier upload
-    const id = await insert('documents', {
-      documentable_type: 'profile',
-      documentable_id: profile.id,
-      category: 'category_certificate',
-      title: `Category certificate (${profile.category})`,
-      original_name: file.originalname,
-      path: `application_documents/${file.filename}`,
-      disk: 'local',
-      mime: CERT_TYPES[path.extname(file.originalname).toLowerCase()] ?? file.mimetype,
-      size: file.size,
-      hash,
-      uploaded_by: req.user.id,
+// POST /api/profile/category-certificate | /service-certificate  (multipart: certificate)
+//   category: SC/ST and Viklang employees only; service: everybody (signed by the reporting in-charge)
+const certificateUpload = (kind) => [
+  requireApplicant,
+  (req, res, next) => {
+    uploadCertificate(req, res, (err) => {
+      if (err) return next(err instanceof multer.MulterError ? new HttpError(422, err.code === 'LIMIT_FILE_SIZE' ? 'The certificate must not be greater than 5 MB.' : err.message, { certificate: [err.message] }) : err);
+      return next();
     });
-    await update('employee_profiles', profile.id, { category_certificate_id: id });
-    await audit('profile.certificate', subject('user', req.user.id), `Category certificate (${profile.category}) uploaded`);
-    res.status(201).json({ id, message: 'Category certificate uploaded.' });
-  } catch (err) {
-    if (file) await fsp.rm(file.path, { force: true }).catch(() => {});
-    throw err;
-  }
+  },
+  async (req, res) => {
+    const file = req.file;
+    try {
+      const profile = req.user.profile;
+      const label = kind === 'category' ? `Category certificate (${CATEGORIES[profile?.category] ?? ''})` : 'Service certificate';
+      if (!profile) throw new HttpError(422, 'Save your profile first, then upload the certificate.', { certificate: ['Save your profile first.'] });
+      if (kind === 'category' && profile.category === 'GENERAL') throw new HttpError(422, 'A category certificate is needed only for SC/ST or Viklang.', { certificate: ['Not needed for the General category.'] });
+      if (!file) throw new HttpError(422, 'Choose the certificate file to upload.', { certificate: ['The certificate field is required.'] });
+
+      const hash = crypto.createHash('sha256').update(await fsp.readFile(file.path)).digest('hex');
+      await dropDocument(profile, kind); // replaces an earlier upload
+      const id = await insert('documents', {
+        documentable_type: 'profile',
+        documentable_id: profile.id,
+        category: DOCS[kind].docCategory,
+        title: label,
+        original_name: file.originalname,
+        path: `application_documents/${file.filename}`,
+        disk: 'local',
+        mime: CERT_TYPES[path.extname(file.originalname).toLowerCase()] ?? file.mimetype,
+        size: file.size,
+        hash,
+        uploaded_by: req.user.id,
+      });
+      await update('employee_profiles', profile.id, { [DOCS[kind].column]: id });
+      await audit('profile.certificate', subject('user', req.user.id), `${label} uploaded`);
+      res.status(201).json({ id, message: `${kind === 'category' ? 'Category' : 'Service'} certificate uploaded.` });
+    } catch (err) {
+      if (file) await fsp.rm(file.path, { force: true }).catch(() => {});
+      throw err;
+    }
+  },
+];
+router.post('/category-certificate', ...certificateUpload('category'));
+router.post('/service-certificate', ...certificateUpload('service'));
+
+// GET /api/profile/service-certificate-sample - the blank format employees take to their reporting in-charge
+router.get('/service-certificate-sample', (_req, res) => {
+  res.download(path.join(config.root, 'assets', 'service-certificate-sample.pdf'), 'Service-Certificate-Sample.pdf', (err) => {
+    if (err && !res.headersSent) res.status(404).json({ message: 'The sample is not available.' });
+  });
 });
 
 // POST /api/profile/family

@@ -23,7 +23,7 @@ export default function EmployeeDetail() {
 
   return (
     <Async q={q}>
-      {({ profile: p, user, family_members: family, applications, category_certificate: certificate }) => {
+      {({ profile: p, user, family_members: family, applications, category_certificate: certificate, service_certificate: service }) => {
         return (
           <div className="grid gap-6 lg:grid-cols-3">
             <div className="space-y-6 lg:col-span-2">
@@ -56,7 +56,10 @@ export default function EmployeeDetail() {
                   <Dl label="Service type">{SERVICE_TYPES[p.service_type]}</Dl>
                   <Dl label="Grade pay">{p.grade_pay != null ? inr(p.grade_pay) : null}</Dl>
                   <Dl label="Pay level">{p.pay_level}</Dl>
-                  <Dl label="Date of joining">{fmtDate(p.date_of_joining)}</Dl>
+                  <Dl label="Date of joining in current pay">{fmtDate(p.date_of_joining)}</Dl>
+                  <Dl label="Service certificate">
+                    {service ? <a className="font-semibold text-rail underline" href={`/api/documents/${service.id}`}>{service.original_name}</a> : <span className="text-signal">Not uploaded</span>}
+                  </Dl>
                   <Dl label="Retirement date">{fmtDate(p.retirement_date)}</Dl>
                   <Dl label="Service years">{`${p.service_years} yr`}</Dl>
                 </dl>

@@ -176,6 +176,8 @@ router.get('/:id', async (req, res) => {
     [app.employee_profile_id],
   );
   const entry = await first('SELECT `rank` FROM waiting_list_entries WHERE quarter_application_id = ?', [app.id]);
+  const profileRow = await find('employee_profiles', app.employee_profile_id);
+  const certificateOf = (id) => (id ? first('SELECT id, original_name, size, mime, created_at FROM documents WHERE id = ?', [id]) : null);
   const documents = await query(
     `SELECT id, category, title, original_name, mime, size, created_at FROM documents
       WHERE documentable_type = 'application' AND documentable_id = ? ORDER BY id`,
@@ -204,9 +206,8 @@ router.get('/:id', async (req, res) => {
       decided_by_name: await nameOf(app.decided_by),
     },
     documents,
-    category_certificate: (await find('employee_profiles', app.employee_profile_id))?.category_certificate_id
-      ? await first('SELECT id, original_name, size, mime, created_at FROM documents WHERE id = ?', [(await find('employee_profiles', app.employee_profile_id)).category_certificate_id])
-      : null,
+    category_certificate: await certificateOf(profileRow?.category_certificate_id),
+    service_certificate: await certificateOf(profileRow?.service_certificate_id),
     allotment,
   });
 });

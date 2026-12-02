@@ -152,6 +152,66 @@ router.post('/login', loginLimiter, async (req, res) => {
   res.json(await mePayload(await loadAuthUser(row.id)));
 });
 
+// Change password (signed in): needs the current password.
+const newPassword = reqStr('new password', 72).pipe(z.string().min(8, 'The password must be at least 8 characters.'));
+const changeSchema = z
+  .object({ current_password: reqStr('current password', 255), password: newPassword, password_confirmation: reqStr('password confirmation', 72) })
+  .refine((d) => d.password === d.password_confirmation, { message: 'The password confirmation does not match.', path: ['password_confirmation'] });
+
+router.post('/change-password', authenticate, loginLimiter, async (req, res) => {
+  const data = validate(changeSchema, req.body);
+  const row = await first('SELECT id, password FROM users WHERE id = ?', [req.user.id]);
+  if (!(await bcrypt.compare(data.current_password, row.password))) {
+    throw new HttpError(422, 'The current password is incorrect.', { current_password: ['The current password is incorrect.'] });
+  }
+  if (data.current_password === data.password) {
+    throw new HttpError(422, 'The new password must be different from the current one.', { password: ['The new password must be different from the current one.'] });
+  }
+  await query('UPDATE users SET password = ? WHERE id = ?', [await bcrypt.hash(data.password, 10), row.id]);
+  await audit('auth.password_change', subject('user', row.id), 'Password changed by the user');
+  res.json({ message: 'Your password has been changed.' });
+});
+
+// Reset a forgotten password (signed out). There is no e-mail service, so the employee proves who they are with details
+// that only their own profile holds: email, HRMS ID, mobile number and date of birth. Every mismatch gives the same answer.
+const resetLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: process.env.NODE_ENV === 'test' ? 10_000 : 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: 'Too many password reset attempts. Please try again later.' },
+});
+const resetSchema = z
+  .object({
+    email: reqStr('email'),
+    hrms_id: reqStr('HRMS ID', 20),
+    mobile: reqStr('mobile', 25),
+    date_of_birth: reqStr('date of birth', 10),
+    password: newPassword,
+    password_confirmation: reqStr('password confirmation', 72),
+  })
+  .refine((d) => d.password === d.password_confirmation, { message: 'The password confirmation does not match.', path: ['password_confirmation'] });
+const lastDigits = (v) => String(v ?? '').replace(/\D/g, '').slice(-10);
+
+router.post('/reset-password', resetLimiter, async (req, res) => {
+  const data = validate(resetSchema, req.body);
+  const row = await first(
+    `SELECT u.id, u.mobile, u.is_active, DATE_FORMAT(p.date_of_birth, '%Y-%m-%d') AS dob
+       FROM users u JOIN employee_profiles p ON p.user_id = u.id
+      WHERE u.email = ? AND p.hrms_id = ?`,
+    [data.email.trim(), data.hrms_id.trim().toUpperCase()],
+  );
+  const ok = row && row.is_active && row.dob === data.date_of_birth.trim() && lastDigits(row.mobile) === lastDigits(data.mobile) && lastDigits(data.mobile).length === 10;
+  if (!ok) {
+    const msg = 'The details do not match our records. Check them, or ask the Estate Office to reset your password.';
+    throw new HttpError(422, msg);
+  }
+  await query('UPDATE users SET password = ? WHERE id = ?', [await bcrypt.hash(data.password, 10), row.id]);
+  currentContext().user = { id: row.id };
+  await audit('auth.password_reset', subject('user', row.id), 'Password reset by the user after identity check');
+  res.json({ message: 'Your password has been reset. Please sign in.' });
+});
+
 router.post('/logout', authenticate, async (req, res) => {
   await audit('auth.logout', subject('user', req.user.id), 'User signed out');
   clearSession(res);

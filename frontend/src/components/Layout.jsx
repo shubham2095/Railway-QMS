@@ -156,6 +156,7 @@ export default function Layout() {
                     <div className="fixed inset-0 z-10" onClick={() => setMenu(false)} />
                     <div className="absolute right-0 z-20 mt-2 w-48 rounded-lg border border-edge bg-paper py-1 shadow-lg">
                       <Link to="/profile" className="block px-4 py-2 text-sm text-rail hover:bg-canvas">My Profile</Link>
+                      <Link to="/change-password" className="block px-4 py-2 text-sm text-rail hover:bg-canvas">Change password</Link>
                       <button
                         className="block w-full px-4 py-2 text-left text-sm text-signal hover:bg-canvas"
                         onClick={logout}

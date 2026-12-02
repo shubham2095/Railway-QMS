@@ -20,6 +20,7 @@ export default function ApplicationForm() {
     family_size: 1, medical_ground: false, special_grounds: '',
   });
   const [colonies, setColonies] = useState(['', '', '', '', '']); // up to 5, in order of priority
+  const [listSize, setListSize] = useState(null); // how many colonies the quarter master offers for the chosen type / station
   const [localError, setLocalError] = useState('');
   const [docs, setDocs] = useState([{ category: 'service_certificate', file: null }]);
   const set = (k) => (e) => setF((s) => ({ ...s, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
@@ -29,7 +30,7 @@ export default function ApplicationForm() {
 
   const onSubmit = async (e) => {
     e.preventDefault();
-    const problem = colonyProblem(colonies);
+    const problem = listSize === 0 ? null : colonyProblem(colonies); // nothing listed for this type: no colony needed
     if (problem) {
       setLocalError(problem);
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -70,7 +71,7 @@ export default function ApplicationForm() {
               <input type="checkbox" checked={f.medical_ground} onChange={set('medical_ground')} className="rounded border-edge text-rail focus:ring-rail" /> Applying on medical grounds
             </label>
           </div>
-          <ColonyPreferences value={colonies} onChange={setColonies} quarterType={f.preferred_quarter_type} station={f.station} />
+          <ColonyPreferences value={colonies} onChange={setColonies} onLoaded={setListSize} quarterType={f.preferred_quarter_type} station={f.station} />
           <div className="sm:col-span-2"><label className="lbl">Special Grounds / Remarks</label><textarea rows="3" className="input" value={f.special_grounds} onChange={set('special_grounds')} /></div>
         </div>
       </Card>

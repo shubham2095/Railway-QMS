@@ -69,7 +69,7 @@ CREATE TABLE permission_role (
 CREATE TABLE employee_profiles (
   id                   BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   user_id              BIGINT UNSIGNED NOT NULL,
-  employee_id          VARCHAR(255) NOT NULL,
+  employee_id          VARCHAR(255) NULL,                              -- optional (the PF number identifies the employee)
   pf_number            VARCHAR(50)  NULL,                              -- Provident Fund number
   father_name          VARCHAR(120) NULL,
   date_of_birth        DATE NULL,
@@ -85,6 +85,7 @@ CREATE TABLE employee_profiles (
   pay_level            VARCHAR(255) NULL,
   date_of_joining      DATE NULL,
   retirement_date      DATE NULL,
+  category_certificate_id BIGINT UNSIGNED NULL,                        -- documents.id of the SC/ST/OBC certificate (required unless GENERAL)
   has_active_allotment TINYINT(1) NOT NULL DEFAULT 0,
   verification_status  VARCHAR(30) NOT NULL DEFAULT 'pending',          -- pending | verified | changes_requested
   verified_by          BIGINT UNSIGNED NULL,                            -- the clerk who verified / reviewed

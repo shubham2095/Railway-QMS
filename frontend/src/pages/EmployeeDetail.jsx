@@ -23,7 +23,7 @@ export default function EmployeeDetail() {
 
   return (
     <Async q={q}>
-      {({ profile: p, user, family_members: family, applications }) => {
+      {({ profile: p, user, family_members: family, applications, category_certificate: certificate }) => {
         return (
           <div className="grid gap-6 lg:grid-cols-3">
             <div className="space-y-6 lg:col-span-2">
@@ -49,6 +49,11 @@ export default function EmployeeDetail() {
                   <Dl label="Division">{p.division}</Dl>
                   <Dl label="Railway zone">{p.railway_zone}</Dl>
                   <Dl label="Category">{CATEGORIES[p.category]}</Dl>
+                  {p.category !== 'GENERAL' && (
+                    <Dl label="Category certificate">
+                      {certificate ? <a className="font-semibold text-rail underline" href={`/api/documents/${certificate.id}`}>{certificate.original_name}</a> : <span className="text-signal">Not uploaded</span>}
+                    </Dl>
+                  )}
                   <Dl label="Service type">{SERVICE_TYPES[p.service_type]}</Dl>
                   <Dl label="Grade pay">{p.grade_pay != null ? inr(p.grade_pay) : null}</Dl>
                   <Dl label="Pay level">{p.pay_level}</Dl>

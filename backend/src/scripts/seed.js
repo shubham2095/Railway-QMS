@@ -1,5 +1,8 @@
 import bcrypt from 'bcryptjs';
+import fs from 'node:fs';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { config } from '../config/index.js';
 import { first, insert, pool, query, transaction, update } from '../db.js';
 import { fmtDate, nowStr } from '../utils/dates.js';
 import { forwardApplication, runEngine, submitApplication } from '../services/applications.js';
@@ -161,6 +164,23 @@ export async function seedDemo(roleIds) {
     date_of_joining: yearsAgo(18),
     retirement_date: yearsAhead(12),
   });
+
+  // SC / ST / OBC employees carry a category certificate; give the demo ones a placeholder document.
+  const demoCertificate = async (profileId, userId, category) => {
+    const profile = await first('SELECT category_certificate_id FROM employee_profiles WHERE id = ?', [profileId]);
+    if (profile.category_certificate_id) return;
+    const dir = path.join(config.storageDir, 'application_documents');
+    fs.mkdirSync(dir, { recursive: true });
+    const name = `demo-category-certificate-${profileId}.pdf`;
+    fs.writeFileSync(path.join(dir, name), '%PDF-1.1\n% demo category certificate\n');
+    const docId = await insert('documents', {
+      documentable_type: 'profile', documentable_id: profileId, category: 'category_certificate', title: `Category certificate (${category})`,
+      original_name: 'category-certificate.pdf', path: `application_documents/${name}`, disk: 'local', mime: 'application/pdf', size: 36, hash: 'demo', uploaded_by: userId,
+    });
+    await update('employee_profiles', profileId, { category_certificate_id: docId });
+  };
+  await demoCertificate(employee.profileId, employee.userId, 'OBC');
+  await demoCertificate(profile2, user2, 'SC');
 
   // Quarter inventory - a spread of types, mostly vacant.
   const quarters = [

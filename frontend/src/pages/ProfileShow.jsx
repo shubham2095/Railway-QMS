@@ -36,7 +36,7 @@ export default function ProfileShow() {
 
   return (
     <Async q={q}>
-      {({ user, profile, family_members: family }) => {
+      {({ user, profile, family_members: family, category_certificate: certificate }) => {
         if (!profile && !canApply) {
           // Estate-office staff (clerk / admin / super admin) have an account, not an employee profile.
           return (
@@ -66,7 +66,7 @@ export default function ProfileShow() {
           );
         }
         const rows = [
-          ['Employee ID', <span className="mono">{profile.employee_id}</span>],
+          ['Employee ID', profile.employee_id ? <span className="mono">{profile.employee_id}</span> : '—'],
           ['PF Number', profile.pf_number ? <span className="mono">{profile.pf_number}</span> : '—'],
           ['Name', user.name],
           ["Father's Name", profile.father_name || '—'],
@@ -80,6 +80,9 @@ export default function ProfileShow() {
           ['Division', profile.division || '—'],
           ['Railway Zone', profile.railway_zone || '—'],
           ['Category', CATEGORIES[profile.category] ?? '—'],
+          ...(profile.category && profile.category !== 'GENERAL'
+            ? [['Category certificate', certificate ? <a className="font-semibold text-rail underline" href={`/api/documents/${certificate.id}`}>{certificate.original_name}</a> : <span className="text-signal">Not uploaded</span>]]
+            : []),
           ['Service Type', SERVICE_TYPES[profile.service_type] ?? '—'],
           ['Grade Pay', profile.grade_pay ? inr(profile.grade_pay) : '—'],
           ['Pay Level', profile.pay_level || '—'],

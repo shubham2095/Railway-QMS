@@ -18,6 +18,7 @@ router.get('/:id', async (req, res) => {
     const app = await first('SELECT employee_profile_id FROM quarter_applications WHERE id = ?', [doc.documentable_id]);
     allowed = app?.employee_profile_id === user.profile?.id;
   }
+  if (!allowed && doc.documentable_type === 'profile') allowed = doc.documentable_id === user.profile?.id; // own category certificate
   abortUnless(allowed);
 
   const base = path.join(config.storageDir, 'application_documents');

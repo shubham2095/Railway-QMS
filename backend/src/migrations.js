@@ -129,6 +129,18 @@ const MIGRATIONS = [
       return true;
     },
   },
+  {
+    name: 'employee_profiles.employee_id optional',
+    async run() {
+      const nullable = await scalar(
+        "SELECT is_nullable FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'employee_profiles' AND column_name = 'employee_id'",
+      );
+      if (nullable !== 'NO') return false;
+      await query('ALTER TABLE employee_profiles MODIFY employee_id VARCHAR(255) NULL');
+      return true;
+    },
+  },
+  addColumn('employee_profiles', 'category_certificate_id', 'BIGINT UNSIGNED NULL AFTER retirement_date'),
   addColumn('quarters', 'pool', 'VARCHAR(50) NULL AFTER floor'),
   addColumn('quarters', 'remarks', 'VARCHAR(500) NULL AFTER pool'),
   addColumn('employee_profiles', 'pf_number', 'VARCHAR(50) NULL AFTER employee_id'),

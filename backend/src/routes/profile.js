@@ -1,23 +1,29 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import fsp from 'node:fs/promises';
+import path from 'node:path';
 import { Router } from 'express';
+import multer from 'multer';
+import { config } from '../config/index.js';
 import { z } from 'zod';
 import { find, first, insert, query, scalar, transaction, update } from '../db.js';
-import { CATEGORIES, SERVICE_TYPES } from '../domain.js';
+import { CATEGORIES, PAY_LEVELS, SERVICE_TYPES } from '../domain.js';
 import { requireApplicant } from '../middleware/auth.js';
 import { audit, subject } from '../services/audit.js';
 import { serviceYears } from '../services/eligibility.js';
 import { isProfileComplete, missingProfileFields } from '../services/profile.js';
 import { todayStr } from '../utils/dates.js';
-import { abortUnless, bool, HttpError, idParam, optDate, phoneField, reqDate, reqEnum, reqStr, validate } from '../utils/http.js';
+import { abortUnless, bool, HttpError, idParam, optDate, optStr, phoneField, reqDate, reqEnum, reqStr, validate } from '../utils/http.js';
 
 const router = Router();
 
-// Every service field is required (keep in sync with REQUIRED_PROFILE_FIELDS in services/profile.js).
+// Every service field is required except employee id and retirement date (keep in sync with REQUIRED_PROFILE_FIELDS in services/profile.js).
 // name / mobile belong to the login account and are pre-filled from signup; the email is read-only.
 const profileSchema = z
   .object({
     name: reqStr('name', 120),
     mobile: phoneField(),
-    employee_id: reqStr('employee id', 50),
+    employee_id: optStr('employee id', 50), // optional
     pf_number: reqStr('PF number', 50),
     father_name: reqStr("father's name", 120),
     date_of_birth: reqDate('date of birth'),
@@ -33,14 +39,14 @@ const profileSchema = z
       (v) => (v === '' || v === null ? undefined : v),
       z.coerce.number({ error: 'The grade pay field is required.' }).int('The grade pay must be a whole number.').min(0, 'The grade pay must be at least 0.'),
     ),
-    pay_level: reqStr('pay level', 50),
+    pay_level: reqEnum('pay level', PAY_LEVELS),
     date_of_joining: reqDate('date of joining'),
-    retirement_date: reqDate('retirement date'),
+    retirement_date: optDate('retirement date'), // optional
   })
   .refine((d) => d.date_of_birth < todayStr(), { message: 'The date of birth must be in the past.', path: ['date_of_birth'] })
   .refine((d) => d.date_of_joining > d.date_of_birth, { message: 'The date of joining must be after the date of birth.', path: ['date_of_joining'] })
   .refine((d) => d.date_of_joining <= todayStr(), { message: 'The date of joining cannot be in the future.', path: ['date_of_joining'] })
-  .refine((d) => d.retirement_date > d.date_of_joining, { message: 'The retirement date must be after the date of joining.', path: ['retirement_date'] });
+  .refine((d) => !d.retirement_date || d.retirement_date > d.date_of_joining, { message: 'The retirement date must be after the date of joining.', path: ['retirement_date'] });
 
 const familySchema = z.object({
   name: reqStr('name', 120),
@@ -48,6 +54,38 @@ const familySchema = z.object({
   date_of_birth: optDate('date of birth'),
   is_dependent: bool,
 });
+
+// ---- category certificate (SC / ST / OBC): PDF / JPG / PNG up to 5 MB, kept with the application documents ----
+const uploadDir = path.join(config.storageDir, 'application_documents');
+fs.mkdirSync(uploadDir, { recursive: true });
+const CERT_TYPES = { '.pdf': 'application/pdf', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png' };
+const uploadCertificate = multer({
+  storage: multer.diskStorage({
+    destination: uploadDir,
+    filename: (_req, file, cb) => cb(null, `${crypto.randomBytes(20).toString('hex')}${path.extname(file.originalname).toLowerCase()}`),
+  }),
+  limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+  fileFilter: (_req, file, cb) => {
+    if (!CERT_TYPES[path.extname(file.originalname).toLowerCase()]) {
+      return cb(new HttpError(422, 'The certificate must be a pdf, jpg, jpeg or png file.', { certificate: ['Only pdf, jpg, jpeg and png files are allowed.'] }));
+    }
+    cb(null, true);
+  },
+}).single('certificate');
+
+/** Remove the profile's category certificate (document row + file) and clear the pointer. */
+async function dropCertificate(profile) {
+  if (!profile.category_certificate_id) return;
+  const doc = await first('SELECT * FROM documents WHERE id = ?', [profile.category_certificate_id]);
+  if (doc) {
+    await query('DELETE FROM documents WHERE id = ?', [doc.id]);
+    await fsp.rm(path.resolve(config.storageDir, doc.path), { force: true }).catch(() => {});
+  }
+  await update('employee_profiles', profile.id, { category_certificate_id: null });
+}
+
+export const certificateOf = (profileId, docId) =>
+  docId ? first('SELECT id, original_name, size, mime, created_at FROM documents WHERE id = ?', [docId]) : null;
 
 const shapeProfile = (p) => p && { ...p, has_active_allotment: !!p.has_active_allotment, service_years: serviceYears(p) };
 
@@ -64,6 +102,7 @@ router.get('/', async (req, res) => {
   res.json({
     user: { id: req.user.id, name: req.user.name, email: req.user.email, mobile: req.user.mobile },
     profile: shapeProfile(profile),
+    category_certificate: profile ? await certificateOf(profile.id, profile.category_certificate_id) : null,
     verification: profile && {
       status: profile.verification_status,
       remarks: profile.verification_remarks,
@@ -83,7 +122,7 @@ router.put('/', requireApplicant, async (req, res) => {
 
   const taken = (field, label) =>
     new HttpError(422, `The ${label} has already been taken.`, { [field]: [`The ${label} has already been taken.`] });
-  if (await scalar('SELECT COUNT(*) FROM employee_profiles WHERE employee_id = ? AND user_id <> ?', [data.employee_id, user.id])) {
+  if (data.employee_id && await scalar('SELECT COUNT(*) FROM employee_profiles WHERE employee_id = ? AND user_id <> ?', [data.employee_id, user.id])) {
     throw taken('employee_id', 'employee id');
   }
   if (await scalar('SELECT COUNT(*) FROM employee_profiles WHERE pf_number = ? AND user_id <> ?', [data.pf_number, user.id])) {
@@ -91,7 +130,7 @@ router.put('/', requireApplicant, async (req, res) => {
   }
 
   const fields = {
-    employee_id: data.employee_id,
+    employee_id: data.employee_id ?? null,
     pf_number: data.pf_number,
     father_name: data.father_name,
     date_of_birth: data.date_of_birth,
@@ -106,8 +145,12 @@ router.put('/', requireApplicant, async (req, res) => {
     grade_pay: data.grade_pay,
     pay_level: data.pay_level,
     date_of_joining: data.date_of_joining,
-    retirement_date: data.retirement_date,
+    retirement_date: data.retirement_date ?? null,
   };
+
+  // A different category needs its own certificate: the old one is dropped (and General needs none).
+  const categoryChanged = !!user.profile && user.profile.category !== data.category;
+  if (categoryChanged) await dropCertificate(user.profile);
 
   await transaction(async () => {
     // Name and phone come from signup and may be corrected here; the email (login identity) is never changed.
@@ -119,6 +162,44 @@ router.put('/', requireApplicant, async (req, res) => {
 
   await audit('profile.update', subject('user', user.id), 'Employee profile updated');
   res.json({ message: 'Profile saved.' });
+});
+
+// POST /api/profile/category-certificate  (multipart: certificate) - SC / ST / OBC employees only
+router.post('/category-certificate', requireApplicant, (req, res, next) => {
+  uploadCertificate(req, res, (err) => {
+    if (err) return next(err instanceof multer.MulterError ? new HttpError(422, err.code === 'LIMIT_FILE_SIZE' ? 'The certificate must not be greater than 5 MB.' : err.message, { certificate: [err.message] }) : err);
+    return next();
+  });
+}, async (req, res) => {
+  const file = req.file;
+  try {
+    const profile = req.user.profile;
+    if (!profile) throw new HttpError(422, 'Save your profile first, then upload the certificate.', { certificate: ['Save your profile first.'] });
+    if (profile.category === 'GENERAL') throw new HttpError(422, 'A category certificate is needed only for SC, ST or OBC.', { certificate: ['Not needed for the General category.'] });
+    if (!file) throw new HttpError(422, 'Choose the certificate file to upload.', { certificate: ['The certificate field is required.'] });
+
+    const hash = crypto.createHash('sha256').update(await fsp.readFile(file.path)).digest('hex');
+    await dropCertificate(profile); // replaces an earlier upload
+    const id = await insert('documents', {
+      documentable_type: 'profile',
+      documentable_id: profile.id,
+      category: 'category_certificate',
+      title: `Category certificate (${profile.category})`,
+      original_name: file.originalname,
+      path: `application_documents/${file.filename}`,
+      disk: 'local',
+      mime: CERT_TYPES[path.extname(file.originalname).toLowerCase()] ?? file.mimetype,
+      size: file.size,
+      hash,
+      uploaded_by: req.user.id,
+    });
+    await update('employee_profiles', profile.id, { category_certificate_id: id });
+    await audit('profile.certificate', subject('user', req.user.id), `Category certificate (${profile.category}) uploaded`);
+    res.status(201).json({ id, message: 'Category certificate uploaded.' });
+  } catch (err) {
+    if (file) await fsp.rm(file.path, { force: true }).catch(() => {});
+    throw err;
+  }
 });
 
 // POST /api/profile/family

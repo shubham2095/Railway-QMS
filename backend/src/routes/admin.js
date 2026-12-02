@@ -159,6 +159,8 @@ router.delete('/users/:id', requireRole('super_admin'), async (req, res) => {
     if (profile) {
       const appIds = (await query('SELECT id FROM quarter_applications WHERE employee_profile_id = ?', [profile.id])).map((r) => r.id);
       const allotIds = (await query('SELECT id FROM allotments WHERE employee_profile_id = ?', [profile.id])).map((r) => r.id);
+      files.push(...await query("SELECT path FROM documents WHERE documentable_type = 'profile' AND documentable_id = ?", [profile.id]));
+      await query("DELETE FROM documents WHERE documentable_type = 'profile' AND documentable_id = ?", [profile.id]);
       if (appIds.length) {
         files.push(...await query("SELECT path FROM documents WHERE documentable_type = 'application' AND documentable_id IN (?)", [appIds]));
         await query("DELETE FROM documents WHERE documentable_type = 'application' AND documentable_id IN (?)", [appIds]);

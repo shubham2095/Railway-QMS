@@ -9,7 +9,6 @@
  * validation in routes/profile.js + the form in frontend/src/pages/ProfileEdit.jsx).
  */
 export const REQUIRED_PROFILE_FIELDS = {
-  employee_id: 'Employee ID',
   pf_number: 'PF number',
   father_name: "Father's name",
   date_of_birth: 'Date of birth',
@@ -24,21 +23,25 @@ export const REQUIRED_PROFILE_FIELDS = {
   grade_pay: 'Grade pay',
   pay_level: 'Pay level',
   date_of_joining: 'Date of joining',
-  retirement_date: 'Retirement date',
 };
 
 const filled = (v) => v !== null && v !== undefined && String(v).trim() !== '';
 
 /** Labels of the required fields that are still empty (all of them when there is no profile yet). */
-export const missingProfileFields = (profile) =>
-  Object.entries(REQUIRED_PROFILE_FIELDS)
+export const missingProfileFields = (profile) => {
+  const missing = Object.entries(REQUIRED_PROFILE_FIELDS)
     .filter(([key]) => !profile || !filled(profile[key]))
     .map(([, label]) => label);
+  // SC / ST / OBC employees must upload their category certificate (General needs none)
+  if (profile && filled(profile.category) && profile.category !== 'GENERAL' && !filled(profile.category_certificate_id)) missing.push('Category certificate');
+  return missing;
+};
 
 /** SQL condition: every required field of the profile aliased `alias` is filled in (used by the clerk's queue). */
 export const completeProfileSql = (alias = 'p') =>
   Object.keys(REQUIRED_PROFILE_FIELDS)
     .map((k) => `(${alias}.${k} IS NOT NULL AND TRIM(CAST(${alias}.${k} AS CHAR)) <> '')`)
+    .concat(`(${alias}.category = 'GENERAL' OR ${alias}.category_certificate_id IS NOT NULL)`)
     .join(' AND ');
 
 export const VERIFICATION_STATUSES = ['pending', 'verified', 'changes_requested'];

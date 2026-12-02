@@ -4,12 +4,12 @@ import { useHeader } from '../components/Layout.jsx';
 import { Async, Card, ErrorBanner, Required } from '../components/ui.jsx';
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
-import { CATEGORIES, SERVICE_TYPES } from '../lib/constants.js';
+import { CATEGORIES, PAY_LEVELS, SERVICE_TYPES } from '../lib/constants.js';
 import { todayIso } from '../lib/format.js';
 import { useAction, useApi } from '../lib/hooks.js';
 
 // Name, email and phone come from signup (pre-filled); the rest are personal and service particulars.
-// Every field is required - keep in sync with REQUIRED_PROFILE_FIELDS in backend/src/services/profile.js.
+// Every field is required except employee ID and retirement date - keep in sync with REQUIRED_PROFILE_FIELDS in backend/src/services/profile.js.
 const EMPTY = {
   name: '', email: '', mobile: '', father_name: '', date_of_birth: '', current_address: '',
   employee_id: '', pf_number: '', designation: '', department: '', station: '', division: '', railway_zone: '',
@@ -18,11 +18,16 @@ const EMPTY = {
 // stored on the employee profile (name / email / mobile live on the login account)
 const PROFILE_FIELDS = Object.keys(EMPTY).filter((k) => !['name', 'email', 'mobile'].includes(k));
 
-function Text({ label, name, f, set, mono = false, ...rest }) {
+const levelOf = (v) => {
+  const n = Number(String(v ?? '').match(/\d{1,2}/)?.[0]);
+  return n >= 1 && n <= 18 ? `Level-${n}` : '';
+};
+
+function Text({ label, name, f, set, mono = false, optional = false, ...rest }) {
   return (
     <div>
-      <label className="lbl" htmlFor={name}>{label}<Required /></label>
-      <input id={name} name={name} required className={`input ${mono ? 'mono' : ''}`} value={f[name]} onChange={set(name)} {...rest} />
+      <label className="lbl" htmlFor={name}>{label}{optional ? <span className="font-normal text-slate-400"> (optional)</span> : <Required />}</label>
+      <input id={name} name={name} required={!optional} className={`input ${mono ? 'mono' : ''}`} value={f[name]} onChange={set(name)} {...rest} />
     </div>
   );
 }
@@ -35,6 +40,7 @@ export default function ProfileEdit() {
   useHeader(firstTime ? 'Complete your profile' : 'Edit Profile', firstTime ? 'Step 1 — required before you can use the system' : 'Update your details');
   const save = useAction();
   const [f, setF] = useState(EMPTY);
+  const [certFile, setCertFile] = useState(null); // SC / ST / OBC certificate chosen in this form
   const set = (k) => (e) => setF((s) => ({ ...s, [k]: e.target.value }));
 
   useEffect(() => {
@@ -42,15 +48,30 @@ export default function ProfileEdit() {
     const { profile: p, user } = q.data;
     // signup details (name, email, phone) are pre-filled from the account; service fields from the saved profile
     const saved = Object.fromEntries(PROFILE_FIELDS.map((k) => [k, p?.[k] ?? '']));
+    saved.pay_level = levelOf(saved.pay_level); // older free-text values such as "level 6" map onto the list
     setF({ ...EMPTY, ...saved, name: user.name ?? '', email: user.email ?? '', mobile: user.mobile ?? '' });
   }, [q.data]);
   // staff accounts (no employee role, no profile) have nothing to complete
   if (!canApply && !me.profile) return <Navigate to="/profile" replace />;
 
+  // SC / ST / OBC need a certificate: the one already on file counts only while the category is unchanged
+  const savedCategory = q.data?.profile?.category;
+  const savedCert = q.data?.category_certificate;
+  const needsCert = !!f.category && f.category !== 'GENERAL';
+  const haveCert = !!savedCert && f.category === savedCategory;
+
   const submit = async (e) => {
     e.preventDefault();
     const { email: _email, ...payload } = f; // the email (login ID) is not editable
-    const ok = await save.run(() => api.put('/profile', payload));
+    const ok = await save.run(async () => {
+      const res = await api.put('/profile', payload);
+      if (needsCert && certFile) {
+        const fd = new FormData();
+        fd.append('certificate', certFile);
+        await api.upload('/profile/category-certificate', fd);
+      }
+      return res;
+    });
     if (ok) {
       await refresh();
       navigate(firstTime ? '/dashboard' : '/profile', {
@@ -92,7 +113,7 @@ export default function ProfileEdit() {
 
           <Card title="Service details" subtitle="Used by the eligibility & priority engine">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <Text label="Employee ID" name="employee_id" f={f} set={set} mono maxLength={50} />
+              <Text label="Employee ID" name="employee_id" f={f} set={set} mono maxLength={50} optional />
               <Text label="PF Number" name="pf_number" f={f} set={set} mono maxLength={50} />
               <Text label="Designation" name="designation" f={f} set={set} maxLength={120} />
               <Text label="Department" name="department" f={f} set={set} maxLength={120} />
@@ -113,10 +134,30 @@ export default function ProfileEdit() {
                   {Object.entries(SERVICE_TYPES).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                 </select>
               </div>
+              {needsCert && (
+                <div className="sm:col-span-2 rounded-lg border border-amber-200 bg-amber-50/60 p-3">
+                  <label className="lbl" htmlFor="category_certificate">
+                    {CATEGORIES[f.category]} certificate<Required />
+                  </label>
+                  <p className="mt-0.5 text-xs text-slate-500">Upload your caste / category certificate (PDF, JPG or PNG, up to 5 MB). It is required for {CATEGORIES[f.category]}.</p>
+                  {haveCert && !certFile && (
+                    <p className="mt-2 text-sm text-emerald-700">Already uploaded: <a className="font-semibold underline" href={`/api/documents/${savedCert.id}`}>{savedCert.original_name}</a>. Choose a file only to replace it.</p>
+                  )}
+                  <input id="category_certificate" type="file" accept=".pdf,.jpg,.jpeg,.png" required={!haveCert}
+                    onChange={(e) => setCertFile(e.target.files[0] ?? null)}
+                    className="mt-2 w-full min-w-0 text-sm text-slate-600 file:mr-3 file:rounded-md file:border-0 file:bg-rail file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:bg-ink" />
+                </div>
+              )}
               <Text label="Grade Pay (₹)" name="grade_pay" f={f} set={set} type="number" min="0" step="1" inputMode="numeric" />
-              <Text label="Pay Level" name="pay_level" f={f} set={set} maxLength={50} placeholder="e.g. Level-6" />
+              <div>
+                <label className="lbl" htmlFor="pay_level">Pay Level<Required /></label>
+                <select id="pay_level" name="pay_level" required className="input" value={f.pay_level} onChange={set('pay_level')}>
+                  <option value="" disabled>Select pay level…</option>
+                  {PAY_LEVELS.map((l) => <option key={l} value={l}>{l}</option>)}
+                </select>
+              </div>
               <Text label="Date of Joining" name="date_of_joining" f={f} set={set} type="date" min={f.date_of_birth || undefined} max={todayIso()} />
-              <Text label="Retirement Date" name="retirement_date" f={f} set={set} type="date" min={f.date_of_joining || undefined} />
+              <Text label="Retirement Date" name="retirement_date" f={f} set={set} type="date" min={f.date_of_joining || undefined} optional />
             </div>
             <div className="mt-5 flex justify-end gap-2 border-t border-edge pt-4">
               {!firstTime && <Link to="/profile" className="btn-ghost">Cancel</Link>}

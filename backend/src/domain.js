@@ -13,6 +13,8 @@ export const APPLICATION_STATUSES = [
 ];
 
 export const CATEGORIES = { SC: 'Scheduled Caste', ST: 'Scheduled Tribe', OBC: 'Other Backward Class', GENERAL: 'General' };
+// 7th CPC pay levels 1-18 (the profile's pay level is chosen from this list)
+export const PAY_LEVELS = Array.from({ length: 18 }, (_, i) => `Level-${i + 1}`);
 export const SERVICE_TYPES = { essential: 'Essential Service', non_essential: 'Non-Essential Service' };
 
 export const ALLOTMENT_STATUSES = ['offered', 'accepted', 'rejected', 'possession_taken', 'vacated'];

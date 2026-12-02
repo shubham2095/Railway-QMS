@@ -334,6 +334,93 @@ describe('pending requests (old list): filter by request-number type', () => {
   });
 });
 
+describe('profile: employee id and retirement date are optional, pay level is a list', () => {
+  test('a profile without them is complete; pay levels 1-18 only; employee id still unique when given', async () => {
+    const roles = (await as.super.get('/api/admin/roles')).json.roles;
+    const made = await as.super.post('/api/admin/users', { name: 'No Ids', email: 'noids@rqms.test', mobile: '9000022222', password: 'secret123', is_active: true, roles: [roles.find((r) => r.slug === 'employee').id] });
+    assert.equal(made.status, 201, made.text);
+    const c = client(); await c.login('noids@rqms.test', 'secret123');
+    const base = fullProfile({ name: 'No Ids', mobile: '9000022222', pf_number: 'PFNOIDS1', employee_id: '', retirement_date: '' });
+    assert.equal((await c.put('/api/profile', { ...base, pay_level: 'level 6' })).status, 422, 'free text is refused');
+    assert.equal((await c.put('/api/profile', { ...base, pay_level: 'Level-19' })).status, 422);
+    const ok = await c.put('/api/profile', { ...base, pay_level: 'Level-18' });
+    assert.equal(ok.status, 200, ok.text);
+    const me = (await c.get('/api/auth/me')).json.user;
+    assert.equal(me.profile_complete, true, 'complete without employee id and retirement date');
+    assert.equal(me.profile.employee_id, null);
+    assert.equal(me.profile.retirement_date, null);
+    assert.equal(me.profile.pay_level, 'Level-18');
+    // an employee id, once given, is still unique
+    assert.equal((await c.put('/api/profile', { ...base, pay_level: 'Level-3', employee_id: 'EMP1001' })).status, 422);
+    assert.equal((await c.put('/api/profile', { ...base, pay_level: 'Level-3', employee_id: 'EMPNOID9', retirement_date: isoYears(20) })).status, 200);
+    // two employees may both leave the id empty
+    const made2 = await as.super.post('/api/admin/users', { name: 'No Ids Two', email: 'noids2@rqms.test', mobile: '9000033333', password: 'secret123', is_active: true, roles: [roles.find((r) => r.slug === 'employee').id] });
+    const c2 = client(); await c2.login('noids2@rqms.test', 'secret123');
+    assert.equal((await c2.put('/api/profile', fullProfile({ name: 'No Ids Two', mobile: '9000033333', pf_number: 'PFNOIDS2', employee_id: '', retirement_date: '', pay_level: 'Level-2' }))).status, 200);
+    await as.super.del(`/api/admin/users/${made.json.id}`); await as.super.del(`/api/admin/users/${made2.json.id}`);
+  });
+});
+
+describe('profile: SC / ST / OBC must upload a category certificate', () => {
+  test('General needs none; other categories are incomplete until the certificate is uploaded; a new category needs a new one', async () => {
+    const roles = (await as.super.get('/api/admin/roles')).json.roles;
+    const made = await as.super.post('/api/admin/users', { name: 'Cert Test', email: 'cert@rqms.test', mobile: '9000044444', password: 'secret123', is_active: true, roles: [roles.find((r) => r.slug === 'employee').id] });
+    assert.equal(made.status, 201, made.text);
+    const c = client(); await c.login('cert@rqms.test', 'secret123');
+    const base = { name: 'Cert Test', mobile: '9000044444', pf_number: 'PFCERT1' };
+    const file = (name = 'certificate.pdf', body = '%PDF-1.1 test') => { const fd = new FormData(); fd.append('certificate', new Blob([body], { type: 'application/pdf' }), name); return fd; };
+
+    // General: complete straight away, no certificate wanted
+    assert.equal((await c.put('/api/profile', fullProfile({ ...base, category: 'GENERAL' }))).status, 200);
+    assert.equal((await c.get('/api/auth/me')).json.user.profile_complete, true);
+    assert.equal((await c.form('/api/profile/category-certificate', file())).status, 422, 'General has no certificate to upload');
+
+    // SC: the profile saves but is incomplete until the certificate is on file
+    assert.equal((await c.put('/api/profile', fullProfile({ ...base, category: 'SC' }))).status, 200);
+    let me = (await c.get('/api/auth/me')).json.user;
+    assert.equal(me.profile_complete, false);
+    assert.deepEqual(me.missing_profile_fields, ['Category certificate']);
+    const fdApply = new FormData(); fdApply.append('preferred_quarter_type', 'III'); fdApply.append('colony_1', 'Railway Colony A');
+    assert.equal((await c.form('/api/applications', fdApply)).status, 422, 'cannot apply without the certificate');
+
+    // upload rules: a pdf / jpg / png, and a file must be sent
+    assert.equal((await c.form('/api/profile/category-certificate', new FormData())).status, 422);
+    const bad = new FormData(); bad.append('certificate', new Blob(['x'], { type: 'text/plain' }), 'cert.txt');
+    assert.equal((await c.form('/api/profile/category-certificate', bad)).status, 422);
+    assert.equal((await as.employee.form('/api/profile/category-certificate', file())).status, 201, 'the demo OBC employee may replace theirs');
+
+    const up = await c.form('/api/profile/category-certificate', file('sc-certificate.pdf'));
+    assert.equal(up.status, 201, up.text);
+    me = (await c.get('/api/auth/me')).json.user;
+    assert.equal(me.profile_complete, true);
+    const prof = (await c.get('/api/profile')).json;
+    assert.equal(prof.category_certificate.original_name, 'sc-certificate.pdf');
+
+    // who can open it: the owner and the staff, nobody else
+    const docId = prof.category_certificate.id;
+    assert.equal((await c.get(`/api/documents/${docId}`)).status, 200);
+    assert.equal((await as.clerk.get(`/api/documents/${docId}`)).status, 200);
+    assert.equal((await as.employee2.get(`/api/documents/${docId}`)).status, 403);
+    const pid = (await pool.query("SELECT id FROM employee_profiles WHERE pf_number = 'PFCERT1'"))[0][0].id;
+    assert.equal((await as.clerk.get(`/api/employees/${pid}`)).json.category_certificate.id, docId, 'the clerk sees it on the employee page');
+
+    // saving again with the same category keeps it; another category needs a new certificate
+    assert.equal((await c.put('/api/profile', fullProfile({ ...base, category: 'SC' }))).status, 200);
+    assert.equal((await c.get('/api/auth/me')).json.user.profile_complete, true);
+    assert.equal((await c.put('/api/profile', fullProfile({ ...base, category: 'OBC' }))).status, 200);
+    assert.equal((await c.get('/api/auth/me')).json.user.profile_complete, false, 'OBC needs its own certificate');
+    assert.equal((await pool.query('SELECT COUNT(*) AS n FROM documents WHERE id = ?', [docId]))[0][0].n, 0, 'the old certificate was removed');
+    assert.equal((await c.form('/api/profile/category-certificate', file('obc.pdf'))).status, 201);
+    assert.equal((await c.get('/api/auth/me')).json.user.profile_complete, true);
+    // back to General: the certificate is dropped, nothing is needed
+    assert.equal((await c.put('/api/profile', fullProfile({ ...base, category: 'GENERAL' }))).status, 200);
+    assert.equal((await c.get('/api/auth/me')).json.user.profile_complete, true);
+    assert.equal((await c.get('/api/profile')).json.category_certificate, null);
+
+    await as.super.del(`/api/admin/users/${made.json.id}`);
+  });
+});
+
 describe('application lifecycle (new employee, upload, verify, ineligible)', () => {
   let newUser;
   before(async () => {
@@ -362,9 +449,10 @@ describe('application lifecycle (new employee, upload, verify, ineligible)', () 
     const early = await newUser.form('/api/applications', Object.assign(new FormData(), {}));
     assert.equal(early.status, 422);
 
-    const bad = await newUser.put('/api/profile', { employee_id: '', category: 'X', service_type: 'essential' });
+    const bad = await newUser.put('/api/profile', { employee_id: '', category: 'X', service_type: 'essential', pay_level: 'Level-99' });
     assert.equal(bad.status, 422);
-    assert.ok(bad.json.errors.employee_id && bad.json.errors.category);
+    assert.ok(bad.json.errors.category && bad.json.errors.pay_level, 'pay level must be one of Level-1 .. Level-18');
+    assert.ok(!bad.json.errors.employee_id && !bad.json.errors.retirement_date, 'employee id and retirement date are optional');
 
     const clash = await newUser.put('/api/profile', fullProfile({ employee_id: 'EMP1001' }));
     assert.equal(clash.status, 422, 'employee id must be unique');
@@ -806,9 +894,9 @@ describe('employee self-signup', () => {
     assert.equal(me.user.profile, null);
     assert.equal(me.user.profile_complete, false);
     assert.deepEqual(me.user.missing_profile_fields, [
-      'Employee ID', 'PF number', "Father's name", 'Date of birth', 'Current address',
+      'PF number', "Father's name", 'Date of birth', 'Current address',
       'Designation', 'Department', 'Station', 'Division', 'Railway zone',
-      'Category', 'Service type', 'Grade pay', 'Pay level', 'Date of joining', 'Retirement date',
+      'Category', 'Service type', 'Grade pay', 'Pay level', 'Date of joining',
     ]);
     for (const url of ['/api/quarters', '/api/admin/users', '/api/audit', '/api/reports', '/api/waiting-list']) {
       assert.equal((await c.get(url)).status, 403, url);
@@ -833,9 +921,10 @@ describe('employee self-signup', () => {
     // 2. every field is required by the profile form
     const incomplete = await c.put('/api/profile', { name: 'Sita Verma', mobile: '9811111111', employee_id: 'EMP7777', category: 'GENERAL', service_type: 'non_essential' });
     assert.equal(incomplete.status, 422);
-    for (const f of ['pf_number', 'father_name', 'date_of_birth', 'current_address', 'designation', 'department', 'station', 'division', 'railway_zone', 'grade_pay', 'pay_level', 'date_of_joining', 'retirement_date']) {
+    for (const f of ['pf_number', 'father_name', 'date_of_birth', 'current_address', 'designation', 'department', 'station', 'division', 'railway_zone', 'grade_pay', 'pay_level', 'date_of_joining']) {
       assert.ok(incomplete.json.errors[f], `${f} is required`);
     }
+    assert.ok(!incomplete.json.errors.employee_id && !incomplete.json.errors.retirement_date, 'employee id and retirement date are not required')
     assert.equal((await c.get('/api/auth/me')).json.user.profile_complete, false);
 
     // 3. complete it
@@ -848,7 +937,7 @@ describe('employee self-signup', () => {
 
     // 4. now applying works, and login by the new employee ID works too
     const fd = new FormData();
-    fd.append('preferred_quarter_type', 'II'); fd.append('colony_1', 'Railway Colony A');
+    fd.append('preferred_quarter_type', 'II'); fd.append('colony_1', 'Railway Colony C');
     assert.equal((await c.form('/api/applications', fd)).status, 201);
     assert.equal((await client().post('/api/auth/login', { email: 'EMP7777', password: 'longenough1' })).status, 200, 'employee-id login works too');
   });
@@ -925,7 +1014,14 @@ describe('employee self-signup', () => {
     const typeIV = (await c.get('/api/colonies?type=IV')).json.data;
     assert.deepEqual(typeIV.map((x) => [x.colony_name, x.quarters]), [['Colony Z', 1], ['Railway Colony B', 2]]);
     assert.equal((await c.get('/api/colonies?type=VI')).json.data.length, 0);
-    assert.equal((await c.get('/api/colonies?station=NOWHERE')).json.data.length, 0);
+    // the employee's station is free text: it is matched against the quarter's station or division ("delhi" finds the Delhi division)
+    const byText = (await c.get('/api/colonies?type=III&station=delhi')).json;
+    assert.deepEqual(byText.data.map((x) => x.colony_name), ['Railway Colony A']);
+    assert.equal(byText.station_matched, true);
+    // a station nobody matches: every colony of the type is offered instead (and the form says so)
+    const nowhere = (await c.get('/api/colonies?type=III&station=NOWHERE')).json;
+    assert.deepEqual(nowhere.data.map((x) => x.colony_name), ['Railway Colony A']);
+    assert.equal(nowhere.station_matched, false);
     // names and counts only - nothing about occupants
     assert.deepEqual(Object.keys(all[0]).sort(), ['colony_name', 'quarters', 'vacant']);
   });
@@ -933,6 +1029,11 @@ describe('employee self-signup', () => {
   test('applying with up to 5 colonies in priority order', async () => {
     const c = client();
     await c.login('sita@example.com', 'longenough1');
+    // colonies must come from the quarter master: give Type III five more colonies for this test (removed again at the end)
+    const extra = ['Saket', 'Hauz Khas', 'Connaught Place', 'Lodhi Colony', 'Karol Bagh', 'A1', 'A2', 'A3', 'A4', 'A5'];
+    for (const [i, name] of extra.entries()) {
+      assert.equal((await as.super.post('/api/quarters', { quarter_number: `COL-${i}`, quarter_type: 'III', colony_name: name, station: 'NDLS', status: 'vacant' })).status, 201);
+    }
     const apply = async (fields) => {
       await withdrawOpen(); // one open application per employee: step aside for the next one
       const fd = new FormData(); fd.append('preferred_quarter_type', 'III');
@@ -964,7 +1065,7 @@ describe('employee self-signup', () => {
 
     // one choice is enough; two is fine
     assert.equal((await apply({ colony_1: 'Railway Colony A' })).status, 201);
-    const two = await apply({ colony_1: 'Railway Colony B', colony_2: 'Railway Colony A' });
+    const two = await apply({ colony_1: 'Railway Colony A', colony_2: 'Saket' });
     assert.equal((await c.get(`/api/applications/${two.json.id}`)).json.application.colony_preferences.length, 2);
 
     // rules: first choice required, no gaps, no repeats (case-insensitive), length limit
@@ -979,6 +1080,21 @@ describe('employee self-signup', () => {
     assert.match(dup.json.errors.colony_2[0], /different colony/);
     assert.equal((await apply({ colony_1: 'x'.repeat(256) })).status, 422);
 
+    // only colonies that have quarters of this type can be chosen (matched case-insensitively, stored as listed)
+    const unknown = await apply({ colony_1: 'Nowhere Colony' });
+    assert.equal(unknown.status, 422);
+    assert.match(unknown.json.errors.colony_1[0], /Choose from the list/);
+    assert.equal((await apply({ colony_1: 'Saket', colony_2: 'Railway Colony C' })).status, 422, 'Colony C has no Type III quarters');
+    const lower = await apply({ colony_1: 'saket', colony_2: 'HAUZ KHAS' });
+    assert.equal(lower.status, 201, lower.text);
+    assert.deepEqual((await c.get(`/api/applications/${lower.json.id}`)).json.application.colony_preferences.map((p) => p.colony_name), ['Saket', 'Hauz Khas']);
+    // a type with no colonies in the quarter master yet: no colony to choose, so none is needed
+    await withdrawOpen();
+    const noneListed = new FormData(); noneListed.append('preferred_quarter_type', 'VI');
+    const vi = await c.form('/api/applications', noneListed);
+    assert.equal(vi.status, 201, vi.text);
+    assert.equal((await c.get(`/api/applications/${vi.json.id}`)).json.application.colony_preferences.length, 0);
+
     // another employee cannot read these preferences
     const other = client(); await other.login('emp2@rqms.test');
     assert.equal((await other.get(`/api/applications/${ok.json.id}`)).status, 403);
@@ -988,6 +1104,7 @@ describe('employee self-signup', () => {
     assert.equal((await as.clerk.post(`/api/applications/${fin.json.id}/verify`)).status, 200);
     const entry = (await as.admin.get('/api/approval-queue?type=III')).json.entries.find((e) => e.application.id === fin.json.id);
     assert.deepEqual(entry.application.colony_preferences.map((p) => p.colony_name), ['Saket', 'Hauz Khas', 'Connaught Place']);
+    await pool.query("DELETE FROM quarters WHERE quarter_number LIKE 'COL-%'"); // the test colonies are not part of the inventory
   });
 
   test('validation: duplicate email, weak / mismatched password, missing fields', async () => {

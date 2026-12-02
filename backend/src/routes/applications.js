@@ -39,7 +39,7 @@ const upload = multer({
 const createSchema = z.object({
   preferred_quarter_type: reqEnum('preferred quarter type', QUARTER_TYPES),
   // Up to 5 colonies in order of priority. The 1st choice is required; no gaps, no repeats.
-  colony_1: reqStr('first choice colony', 255),
+  colony_1: optStr('first choice colony', 255), // required when the quarter type has colonies (checked in the route)
   colony_2: optStr('second choice colony', 255),
   colony_3: optStr('third choice colony', 255),
   colony_4: optStr('fourth choice colony', 255),
@@ -122,7 +122,24 @@ router.post('/', requireApplicant, upload.array('documents', 10), async (req, re
       throw new HttpError(422, msg, { profile: [msg] });
     }
     const data = validate(createSchema, req.body);
-    data.colonies = [data.colony_1, data.colony_2, data.colony_3, data.colony_4, data.colony_5].filter(Boolean);
+    // Colonies come from the quarter master only: the choices must be colonies that have quarters of this type.
+    const known = new Map(
+      (await query("SELECT DISTINCT colony_name FROM quarters WHERE quarter_type = ? AND colony_name IS NOT NULL AND colony_name <> ''", [data.preferred_quarter_type]))
+        .map((r) => [r.colony_name.trim().toLowerCase(), r.colony_name]),
+    );
+    const picks = [data.colony_1, data.colony_2, data.colony_3, data.colony_4, data.colony_5];
+    if (known.size > 0) {
+      if (!data.colony_1) throw new HttpError(422, 'The first choice colony field is required.', { colony_1: ['The first choice colony field is required.'] });
+      picks.forEach((name, i) => {
+        if (name && !known.has(name.trim().toLowerCase())) {
+          const msg = `"${name}" is not a colony with ${data.preferred_quarter_type} quarters. Choose from the list.`;
+          throw new HttpError(422, msg, { [`colony_${i + 1}`]: [msg] });
+        }
+      });
+      data.colonies = picks.filter(Boolean).map((n) => known.get(n.trim().toLowerCase()));
+    } else {
+      data.colonies = []; // no quarters of this type are listed yet: nothing to choose from
+    }
 
     const application = await applications.submitApplication(profile, req.user, data);
 
@@ -189,6 +206,9 @@ router.get('/:id', async (req, res) => {
       decided_by_name: await nameOf(app.decided_by),
     },
     documents,
+    category_certificate: (await find('employee_profiles', app.employee_profile_id))?.category_certificate_id
+      ? await first('SELECT id, original_name, size, mime, created_at FROM documents WHERE id = ?', [(await find('employee_profiles', app.employee_profile_id)).category_certificate_id])
+      : null,
     allotment,
   });
 });

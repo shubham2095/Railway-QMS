@@ -48,7 +48,6 @@ export async function submitApplication(profile, user, data) {
     division: profile.division ?? null,
     service_type: profile.service_type,
     category: profile.category,
-    medical_ground: data.medical_ground ? 1 : 0,
     special_grounds: data.special_grounds ?? null,
     status: 'submitted',
     applied_at: nowStr(),

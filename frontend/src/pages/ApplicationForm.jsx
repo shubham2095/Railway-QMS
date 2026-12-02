@@ -5,7 +5,7 @@ import ColonyPreferences, { colonyProblem } from '../components/ColonyPreference
 import { Card, ErrorBanner, Required } from '../components/ui.jsx';
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
-import { CATEGORIES, DOC_CATEGORIES, QUARTER_TYPES, entitledQuarterTypes, SERVICE_TYPES, quarterTypeLabel } from '../lib/constants.js';
+import { CATEGORIES, entitledQuarterTypes, SERVICE_TYPES, quarterTypeLabel } from '../lib/constants.js';
 import { useAction } from '../lib/hooks.js';
 
 export default function ApplicationForm() {
@@ -16,14 +16,12 @@ export default function ApplicationForm() {
   const profile = user.profile;
 
   const [f, setF] = useState({
-    preferred_quarter_type: 'I', medical_ground: false, special_grounds: '',
+    preferred_quarter_type: 'I', special_grounds: '',
   });
   const [colonies, setColonies] = useState(['', '', '', '', '']); // up to 5, in order of priority
   const [listSize, setListSize] = useState(null); // how many colonies the quarter master offers for the chosen type / station
   const [localError, setLocalError] = useState('');
-  const [docs, setDocs] = useState([{ category: 'service_certificate', file: null }]);
   const set = (k) => (e) => setF((s) => ({ ...s, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
-  const setDoc = (i, patch) => setDocs((d) => d.map((x, j) => (j === i ? { ...x, ...patch } : x)));
 
   if (!user.profile_complete) return <Navigate to="/profile/edit" replace state={{ flash: 'Please complete your profile before applying.' }} />;
 
@@ -39,10 +37,6 @@ export default function ApplicationForm() {
     const fd = new FormData();
     Object.entries(f).forEach(([k, v]) => fd.append(k, typeof v === 'boolean' ? String(v) : v));
     colonies.forEach((c, i) => c.trim() && fd.append(`colony_${i + 1}`, c.trim()));
-    docs.filter((d) => d.file).forEach((d) => {
-      fd.append('document_categories', d.category);
-      fd.append('documents', d.file);
-    });
     const res = await submit.run(() => api.upload('/applications', fd));
     if (res) navigate(`/applications/${res.id}`, { state: { flash: res.message } });
   };
@@ -63,29 +57,8 @@ export default function ApplicationForm() {
             </select>
             <p className="mt-1 text-[11px] text-slate-400">Grade pay {profile.grade_pay}: you can apply for Type-{entitledQuarterTypes(profile.grade_pay).at(-1)} or lower (Railway Board Master Circular 49).</p>
           </div>
-          <div className="flex items-end">
-            <label className="flex items-center gap-2 text-sm text-rail">
-              <input type="checkbox" checked={f.medical_ground} onChange={set('medical_ground')} className="rounded border-edge text-rail focus:ring-rail" /> Applying on medical grounds
-            </label>
-          </div>
           <ColonyPreferences value={colonies} onChange={setColonies} onLoaded={setListSize} quarterType={f.preferred_quarter_type} station="" />
           <div className="sm:col-span-2"><label className="lbl">Special Grounds / Remarks</label><textarea rows="3" className="input" value={f.special_grounds} onChange={set('special_grounds')} /></div>
-        </div>
-      </Card>
-
-      <Card title="Supporting documents" subtitle="Module 15 — PDF/JPG/PNG up to 5 MB each">
-        <div className="space-y-3">
-          {docs.map((d, i) => (
-            <div key={i} className="flex flex-wrap items-center gap-2">
-              <select className="input-sm" value={d.category} onChange={(e) => setDoc(i, { category: e.target.value })}>
-                {Object.entries(DOC_CATEGORIES).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-              </select>
-              <input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => setDoc(i, { file: e.target.files[0] ?? null })}
-                className="w-full min-w-0 text-sm text-slate-600 sm:w-auto sm:flex-1 file:mr-3 file:rounded-md file:border-0 file:bg-rail file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:bg-ink" />
-              {docs.length > 1 && <button type="button" onClick={() => setDocs((x) => x.filter((_, j) => j !== i))} className="text-xs font-medium text-signal hover:underline">Remove</button>}
-            </div>
-          ))}
-          <button type="button" onClick={() => setDocs((x) => [...x, { category: 'supporting_document', file: null }])} className="btn-ghost btn-xs">+ Add document</button>
         </div>
       </Card>
 

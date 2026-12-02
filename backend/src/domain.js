@@ -44,7 +44,7 @@ export const ALLOTMENT_STATUSES = ['offered', 'accepted', 'rejected', 'possessio
 export const VACATION_TRIGGERS = ['transfer', 'retirement', 'resignation', 'death', 'voluntary'];
 
 export const CLEARANCE_STEPS = {
-  clerk_inspection: { label: 'Quarter Clerk Inspection', role: 'quarter_clerk' },
+  clerk_inspection: { label: 'Quarter Inspection', role: 'super_admin' },
   electrical: { label: 'Electrical Clearance', role: 'electrical_dept' },
   water: { label: 'Water Clearance', role: 'water_dept' },
   accounts: { label: 'Accounts Clearance', role: 'accounts_dept' },
@@ -73,7 +73,7 @@ export const ALL_STAFF_ROLES = [...STAFF_ROLES, ...DEPT_ROLES];
 
 // role -> clearance step owned by that department
 export const STEP_FOR_ROLE = {
-  quarter_clerk: 'clerk_inspection',
+  super_admin: 'clerk_inspection', // the inspection step is no longer the clerk's
   electrical_dept: 'electrical',
   water_dept: 'water',
   accounts_dept: 'accounts',

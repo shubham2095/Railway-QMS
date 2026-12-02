@@ -57,7 +57,8 @@ const PERMISSIONS = {
 
 const ROLE_PERMISSIONS = {
   employee: [],
-  quarter_clerk: ['application.verify', 'quarter.manage', 'allotment.possession', 'vacation.clerk_inspection'],
+  // The clerk checks applications and records possession; quarter master changes, retirements and the vacation inspection step are not the clerk's.
+  quarter_clerk: ['application.verify', 'allotment.possession'],
   estate_officer: ['application.decide', 'allotment.approve', 'allotment.possession', 'vacation.estate_officer', 'reports.view'],
   electrical_dept: ['vacation.electrical'],
   water_dept: ['vacation.water'],
@@ -217,8 +218,8 @@ export async function seedDemo(roleIds) {
     const clerk = await first("SELECT id FROM users WHERE email = 'clerk@rqms.test'");
     if (checked.status === 'waitlisted' && clerk) await forwardApplication(checked, clerk, null);
   };
-  await applyFor(employee.userId, employee.profileId, { medical_ground: false, colonies: ['Railway Colony A', 'Railway Colony B'] });
-  await applyFor(user2, profile2, { medical_ground: true, colonies: ['Railway Colony B', 'Railway Colony A'] });
+  await applyFor(employee.userId, employee.profileId, { colonies: ['Railway Colony A', 'Railway Colony B'] });
+  await applyFor(user2, profile2, { colonies: ['Railway Colony B', 'Railway Colony A'] });
 }
 
 /** Create (or reset the password of) a super_admin account - used for the first login on a real deployment. */

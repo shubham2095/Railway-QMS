@@ -72,7 +72,7 @@ export default function Dashboard() {
                       </Link>
                       <Link to="/quarters" className="block rounded-lg border border-edge px-3 py-2.5 hover:bg-canvas">Quarter inventory</Link>
                       <Link to="/waiting-list" className="block rounded-lg border border-edge px-3 py-2.5 hover:bg-canvas">Approved applicants</Link>
-                      {hasRole('quarter_clerk', 'estate_officer', 'electrical_dept', 'water_dept', 'accounts_dept') && (
+                      {hasRole('super_admin', 'estate_officer', 'electrical_dept', 'water_dept', 'accounts_dept') && (
                         <Link to="/vacations?mine_to_action=1" className="flex items-center justify-between rounded-lg border border-edge px-3 py-2.5 hover:bg-canvas">
                           <span>Clearances for me</span><Badge n={badges.clearances_for_me ?? 0} />
                         </Link>

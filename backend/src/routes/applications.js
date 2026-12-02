@@ -45,7 +45,6 @@ const createSchema = z.object({
   colony_4: optStr('fourth choice colony', 255),
   colony_5: optStr('fifth choice colony', 255),
   station: optStr('station'),
-  medical_ground: bool,
   special_grounds: optStr('special grounds', 2000),
 }).superRefine((d, ctx) => {
   const picks = [d.colony_1, d.colony_2, d.colony_3, d.colony_4, d.colony_5];
@@ -203,7 +202,6 @@ router.get('/:id', async (req, res) => {
     application: {
       ...app,
       eligibility_result: undefined, // legacy column: there is no eligibility step any more
-      medical_ground: !!app.medical_ground,
       priority_breakdown: parseJson(app.priority_breakdown),
       employee_name: owner?.name ?? null,
       employee_id: owner?.employee_id ?? null,

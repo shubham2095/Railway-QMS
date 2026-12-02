@@ -60,7 +60,6 @@ export default function ApplicationDetail() {
                   <Dl label="Employee ID" mono>{a.employee_id}</Dl>
                   <Dl label="Category">{a.category}</Dl>
                   <Dl label="Service">{SERVICE_TYPES[a.service_type]}</Dl>
-                  <Dl label="Medical Ground">{a.medical_ground ? 'Yes' : 'No'}</Dl>
                 </dl>
                 {a.colony_preferences?.length > 0 && (
                   <div className="mt-4 border-t border-edge pt-4">

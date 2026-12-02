@@ -86,7 +86,6 @@ export const config = {
     // Module 4 - Priority Matrix weights
     priorityWeights: {
       essential_service: num('RQMS_W_ESSENTIAL', 50),
-      medical_ground: num('RQMS_W_MEDICAL', 30),
       sc_st: num('RQMS_W_SC_ST', 20),
       viklang: num('RQMS_W_VIKLANG', 20),
       general: num('RQMS_W_GENERAL', 0),

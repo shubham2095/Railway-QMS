@@ -8,7 +8,7 @@ import { DomainError, abortUnless, validate } from '../utils/http.js';
 import { paginate } from '../utils/paginate.js';
 
 const router = Router();
-router.use(requireRole('quarter_clerk', 'estate_officer', 'admin', 'super_admin'));
+router.use(requireRole('estate_officer', 'admin', 'super_admin'));
 
 // GET /api/retirements
 router.get('/', async (req, res) => {

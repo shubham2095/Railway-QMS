@@ -114,7 +114,7 @@ export default function App() {
         <Route path="/vacations/new" element={<VacationForm />} />
         <Route path="/vacations/:id" element={<VacationDetail />} />
 
-        <Route path="/retirements" element={<Guard roles={STAFF}><Retirements /></Guard>} />
+        <Route path="/retirements" element={<Guard roles={['estate_officer', 'admin', 'super_admin']}><Retirements /></Guard>} />
         <Route path="/certificates" element={<Certificates />} />
         <Route path="/notifications" element={<Notifications />} />
         <Route path="/reports" element={<Guard permission="reports.view"><Reports /></Guard>} />

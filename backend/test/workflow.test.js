@@ -147,7 +147,7 @@ describe('authentication & RBAC', () => {
     assert.equal((await as.admin.get('/api/reports')).status, 403);
     assert.equal((await as.admin.get('/api/audit')).status, 403);
     const body = { quarter_number: 'ADM-1', quarter_type: 'III', colony_name: 'Colony A', station: 'NDLS', status: 'vacant' };
-    assert.equal((await as.admin.post('/api/quarters', body)).status, 403, 'only the super admin / clerk change the quarter master');
+    assert.equal((await as.admin.post('/api/quarters', body)).status, 403, 'only the super admin changes the quarter master');
     assert.equal((await as.admin.get('/api/quarters')).status, 200, 'but the admin can see the quarters to offer one');
     assert.equal((await as.admin.get('/api/approval-queue')).status, 200);
     // the super admin never applies (everybody else may; see the tests below)
@@ -185,12 +185,12 @@ describe('seeded data & priority engine', () => {
     assert.equal(wl.json.vacant_quarters, 2);
     assert.equal(wl.json.entries.length, 2);
     const [first, second] = wl.json.entries;
-    // Ravi: essential 50 + SC/ST 20 + seniority 10 = 80 ; Meena: SC/ST 20 + medical 30 + seniority 15 (cap) = 65
+    // Ravi: essential 50 + SC/ST 20 + seniority 10 = 80 ; Meena: SC/ST 20 + seniority 15 (cap) = 35
     assert.equal(first.application.employee_name, 'Ravi Kumar');
     assert.equal(first.priority_score, 80);
     assert.equal(first.rank, 1);
     assert.equal(second.application.employee_name, 'Meena Iyer');
-    assert.equal(second.priority_score, 65);
+    assert.equal(second.priority_score, 35);
     assert.equal(second.rank, 2);
   });
 
@@ -216,7 +216,7 @@ describe('seeded data & priority engine', () => {
     // once submitted, the employee cannot change the application (there is no edit endpoint)
     assert.equal((await as.employee.put(`/api/applications/${a.id}`, { preferred_quarter_type: 'I' })).status, 404, 'no edit endpoint');
     assert.equal((await as.employee.get(`/api/applications/${a.id}`)).json.application.preferred_quarter_type, 'III');
-    assert.deepEqual(a.priority_breakdown, { essential_service: 50, medical_ground: 0, category: 20, seniority: 10, application_age: 0 });
+    assert.deepEqual(a.priority_breakdown, { essential_service: 50, category: 20, seniority: 10, application_age: 0 });
     // other employee cannot read it
     assert.equal((await as.employee2.get(`/api/applications/${a.id}`)).status, 403);
   });
@@ -583,7 +583,6 @@ describe('application lifecycle (new employee, upload, verify, forward)', () => 
     const fd = new FormData();
     fd.append('preferred_quarter_type', 'IV'); fd.append('colony_1', 'Railway Colony B');
     fd.append('family_size', '3');
-    fd.append('medical_ground', 'true');
     fd.append('document_categories', 'service_certificate');
     fd.append('documents', new Blob([Buffer.from('%PDF-1.4 fake')], { type: 'application/pdf' }), 'cert.pdf');
     const created = await newUser.form('/api/applications', fd);
@@ -598,7 +597,6 @@ describe('application lifecycle (new employee, upload, verify, forward)', () => 
 
     const detail = await newUser.get(`/api/applications/${appId}`);
     assert.equal(detail.json.application.status, 'submitted');
-    assert.equal(detail.json.application.medical_ground, true);
     assert.equal(detail.json.documents.length, 1);
     const doc = await newUser.get(`/api/documents/${detail.json.documents[0].id}`);
     assert.equal(doc.status, 200);
@@ -628,10 +626,11 @@ describe('application lifecycle (new employee, upload, verify, forward)', () => 
 describe('quarter master', () => {
   test('create / update / duplicate / filter', async () => {
     const body = { quarter_number: 'Q-501', quarter_type: 'IV', colony_name: 'Colony Z', station: 'NDLS', status: 'vacant' };
-    const created = await as.clerk.post('/api/quarters', body);
+    assert.equal((await as.clerk.post('/api/quarters', body)).status, 403, 'the clerk no longer adds quarters');
+    const created = await as.super.post('/api/quarters', body);
     assert.equal(created.status, 201, created.text);
-    assert.equal((await as.clerk.post('/api/quarters', body)).status, 422, 'duplicate quarter');
-    assert.equal((await as.clerk.post('/api/quarters', { ...body, quarter_number: 'Q-502', quarter_type: 'IX' })).status, 422);
+    assert.equal((await as.super.post('/api/quarters', body)).status, 422, 'duplicate quarter');
+    assert.equal((await as.super.post('/api/quarters', { ...body, quarter_number: 'Q-502', quarter_type: 'IX' })).status, 422);
     assert.equal((await as.estate.post('/api/quarters', { ...body, quarter_number: 'Q-503' })).status, 403, 'estate officer lacks quarter.manage');
 
     assert.equal((await as.super.put(`/api/quarters/${created.json.id}`, { ...body, status: 'under_maintenance' })).status, 200);
@@ -772,21 +771,23 @@ describe('allotment -> occupancy -> vacation -> clearance (the full chain)', () 
     assert.equal(v.vacation.current_step, 'clerk_inspection');
     assert.equal((await as.employee2.get(`/api/vacations/${vacationId}`)).status, 403);
 
-    // badges: clerk has one clearance waiting
-    assert.equal((await as.clerk.get('/api/auth/me')).json.badges.clearances_for_me, 1);
+    // the inspection step is the super admin's now, not the clerk's
+    assert.equal((await as.super.get('/api/auth/me')).json.badges.clearances_for_me, 1);
+    assert.equal((await as.clerk.get('/api/auth/me')).json.badges.clearances_for_me, 0);
+    assert.equal((await as.clerk.post(`/api/vacations/${vacationId}/act`, { step: 'clerk_inspection', decision: 'approve' })).status, 403, 'the clerk no longer does the inspection');
     assert.equal((await as.electrical.get('/api/auth/me')).json.badges.clearances_for_me, 0);
 
     // wrong department / wrong order
     assert.equal((await as.electrical.post(`/api/vacations/${vacationId}/act`, { step: 'clerk_inspection', decision: 'approve' })).status, 403);
     assert.equal((await as.electrical.post(`/api/vacations/${vacationId}/act`, { step: 'electrical', decision: 'approve', meter_reading: 100 })).status, 422, 'not the current step');
     assert.equal((await as.employee.post(`/api/vacations/${vacationId}/act`, { step: 'clerk_inspection', decision: 'approve' })).status, 403);
-    assert.equal((await as.clerk.get(`/api/vacations?mine_to_action=1`)).json.data.length, 1);
+    assert.equal((await as.super.get(`/api/vacations?mine_to_action=1`)).json.data.length, 1);
     assert.equal((await as.electrical.get(`/api/vacations?mine_to_action=1`)).json.data.length, 0);
   });
 
   test('five-level clearance completes: NOC set issued, quarter vacant, occupancy closed', async () => {
     const act = (who, step, extra = {}) => as[who].post(`/api/vacations/${vacationId}/act`, { step, decision: 'approve', ...extra });
-    assert.equal((await act('clerk', 'clerk_inspection', { has_damage: true, remarks: 'Minor' })).status, 200);
+    assert.equal((await act('super', 'clerk_inspection', { has_damage: true, remarks: 'Minor' })).status, 200);
     assert.equal((await act('electrical', 'electrical', { meter_reading: 1234.5, dues_amount: 0 })).status, 200);
     assert.equal((await act('water', 'water', { meter_reading: 77 })).status, 200);
     assert.equal((await act('accounts', 'accounts', { dues_amount: 0 })).status, 200);
@@ -797,7 +798,7 @@ describe('allotment -> occupancy -> vacation -> clearance (the full chain)', () 
     assert.equal(v.certificates.length, 2); // electrical + water clearance
     const clerkStep = v.clearances.find((c) => c.step === 'clerk_inspection');
     assert.equal(clerkStep.has_damage, true);
-    assert.equal(clerkStep.handler_name, 'Sunita Devi');
+    assert.equal(clerkStep.handler_name, 'Super Admin');
 
     assert.equal((await act('estate', 'estate_officer', { remarks: 'Handed over' })).status, 200);
 
@@ -859,7 +860,7 @@ describe('allotment -> occupancy -> vacation -> clearance (the full chain)', () 
     assert.equal(vac.status, 201, vac.text);
 
     // ... and the clerk rejects at inspection.
-    const rej = await as.clerk.post(`/api/vacations/${vac.json.id}/act`, { step: 'clerk_inspection', decision: 'reject', remarks: 'Heavy damage' });
+    const rej = await as.super.post(`/api/vacations/${vac.json.id}/act`, { step: 'clerk_inspection', decision: 'reject', remarks: 'Heavy damage' });
     assert.equal(rej.status, 200);
     const v = (await nu.get(`/api/vacations/${vac.json.id}`)).json;
     assert.equal(v.vacation.status, 'rejected');
@@ -888,14 +889,14 @@ describe('retirement, reports, audit, notifications', () => {
 
     const meena = (await pool.query("SELECT id FROM employee_profiles WHERE employee_id = 'EMP1002'"))[0][0].id;
     // meena's retirement date is in the past -> not "upcoming"; record directly with retention
-    assert.equal((await as.clerk.post('/api/retirements', { employee_profile_id: meena, grant_retention: true })).status, 201);
-    assert.equal((await as.clerk.post('/api/retirements', { employee_profile_id: 99999 })).status, 422);
-    assert.equal((await as.clerk.post('/api/retirements', { employee_profile_id: clerkRow.id, grant_retention: false })).status, 201);
+    assert.equal((await as.admin.post('/api/retirements', { employee_profile_id: meena, grant_retention: true })).status, 201);
+    assert.equal((await as.admin.post('/api/retirements', { employee_profile_id: 99999 })).status, 422);
+    assert.equal((await as.admin.post('/api/retirements', { employee_profile_id: clerkRow.id, grant_retention: false })).status, 201);
 
     // shorten Meena's retention window so she is overstaying by 4 days
     await pool.query("UPDATE retirement_records SET retention_expiry_date = DATE_SUB(CURDATE(), INTERVAL 4 DAY) WHERE employee_profile_id = ?", [meena]);
 
-    assert.equal((await as.clerk.post('/api/retirements/run-cycle')).status, 403, 'clerk may not run the cycle');
+    assert.equal((await as.clerk.post('/api/retirements/run-cycle')).status, 403, 'the clerk has no access to retirements');
     const run = await as.admin.post('/api/retirements/run-cycle');
     assert.equal(run.status, 200);
     assert.match(run.json.message, /processed 1 record/);

@@ -11,7 +11,6 @@ export function calculatePriority(application, profile) {
   const breakdown = {};
 
   breakdown.essential_service = application.service_type === 'essential' ? Math.trunc(w.essential_service) : 0;
-  breakdown.medical_ground = application.medical_ground ? Math.trunc(w.medical_ground) : 0;
 
   const catWeights = { SC_ST: w.sc_st, VIKLANG: w.viklang, GENERAL: w.general };
   breakdown.category = Math.trunc(catWeights[application.category] ?? 0);

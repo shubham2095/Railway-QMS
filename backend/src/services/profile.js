@@ -9,15 +9,14 @@
  * validation in routes/profile.js + the form in frontend/src/pages/ProfileEdit.jsx).
  */
 export const REQUIRED_PROFILE_FIELDS = {
-  pf_number: 'PF number',
+  hrms_id: 'HRMS ID',
   father_name: "Father's name",
   date_of_birth: 'Date of birth',
+  address_type: 'Current residence',
   current_address: 'Current address',
   designation: 'Designation',
   department: 'Department',
   station: 'Station',
-  division: 'Division',
-  railway_zone: 'Railway zone',
   category: 'Category',
   service_type: 'Service type',
   grade_pay: 'Grade pay',

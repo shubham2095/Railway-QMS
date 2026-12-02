@@ -7,7 +7,7 @@ import multer from 'multer';
 import { config } from '../config/index.js';
 import { z } from 'zod';
 import { find, first, insert, query, scalar, transaction, update } from '../db.js';
-import { CATEGORIES, PAY_LEVELS, SERVICE_TYPES } from '../domain.js';
+import { ADDRESS_TYPES, CATEGORIES, DEPARTMENTS, DESIGNATIONS, GRADE_PAYS, PAY_LEVELS, QUARTER_TYPES, STATIONS, serviceTypeFor } from '../domain.js';
 import { requireApplicant } from '../middleware/auth.js';
 import { audit, subject } from '../services/audit.js';
 import { serviceYears } from '../services/eligibility.js';
@@ -19,29 +19,44 @@ const router = Router();
 
 // Every service field is required except employee id and retirement date (keep in sync with REQUIRED_PROFILE_FIELDS in services/profile.js).
 // name / mobile belong to the login account and are pre-filled from signup; the email is read-only.
+// Designation, department, station, grade pay and pay level are drop-downs; the service type is NOT sent by the employee:
+// it is set from the designation. Division, railway zone and the old PF number are no longer asked.
 const profileSchema = z
   .object({
     name: reqStr('name', 120),
     mobile: phoneField(),
     employee_id: optStr('employee id', 50), // optional
-    pf_number: reqStr('PF number', 50),
+    hrms_id: z.preprocess(
+      (v) => (typeof v === 'string' ? v.trim().toUpperCase() : v),
+      z.string({ error: 'The HRMS ID field is required.' }).min(1, 'The HRMS ID field is required.').regex(/^[A-Z0-9]{6}$/, 'The HRMS ID must be exactly 6 letters or digits (no spaces or symbols).'),
+    ),
     father_name: reqStr("father's name", 120),
     date_of_birth: reqDate('date of birth'),
-    current_address: reqStr('current address', 500),
-    designation: reqStr('designation', 120),
-    department: reqStr('department', 120),
-    station: reqStr('station', 120),
-    division: reqStr('division', 120),
-    railway_zone: reqStr('railway zone', 120),
+    address_type: reqEnum('current residence', Object.keys(ADDRESS_TYPES)),
+    current_address: optStr('current address', 500),
+    quarter_type: optStr('quarter type', 10),
+    quarter_colony: optStr('colony', 255),
+    quarter_number: optStr('quarter number', 50),
+    designation: reqEnum('designation', DESIGNATIONS.map((d) => d.name)),
+    department: reqEnum('department', DEPARTMENTS),
+    station: reqEnum('station', STATIONS),
     category: reqEnum('category', Object.keys(CATEGORIES)),
-    service_type: reqEnum('service type', Object.keys(SERVICE_TYPES)),
     grade_pay: z.preprocess(
       (v) => (v === '' || v === null ? undefined : v),
-      z.coerce.number({ error: 'The grade pay field is required.' }).int('The grade pay must be a whole number.').min(0, 'The grade pay must be at least 0.'),
+      z.coerce.number({ error: 'The grade pay field is required.' }).refine((n) => GRADE_PAYS.includes(n), 'Choose the grade pay from the list.'),
     ),
     pay_level: reqEnum('pay level', PAY_LEVELS),
     date_of_joining: reqDate('date of joining'),
     retirement_date: optDate('retirement date'), // optional
+  })
+  .superRefine((d, ctx) => {
+    const need = (field, label) => { if (!d[field]) ctx.addIssue({ code: 'custom', path: [field], message: `The ${label} field is required.` }); };
+    if (d.address_type === 'govt_quarter') {
+      need('quarter_type', 'quarter type'); need('quarter_colony', 'colony'); need('quarter_number', 'quarter number');
+      if (d.quarter_type && !QUARTER_TYPES.includes(d.quarter_type)) ctx.addIssue({ code: 'custom', path: ['quarter_type'], message: 'Choose a valid quarter type.' });
+    } else {
+      need('current_address', 'address');
+    }
   })
   .refine((d) => d.date_of_birth < todayStr(), { message: 'The date of birth must be in the past.', path: ['date_of_birth'] })
   .refine((d) => d.date_of_joining > d.date_of_birth, { message: 'The date of joining must be after the date of birth.', path: ['date_of_joining'] })
@@ -89,6 +104,19 @@ export const certificateOf = (profileId, docId) =>
 
 const shapeProfile = (p) => p && { ...p, has_active_allotment: !!p.has_active_allotment, service_years: serviceYears(p) };
 
+// GET /api/profile/options - the drop-down lists of the profile form
+router.get('/options', (_req, res) => {
+  res.json({
+    designations: DESIGNATIONS,
+    departments: DEPARTMENTS,
+    stations: STATIONS,
+    grade_pays: GRADE_PAYS,
+    pay_levels: PAY_LEVELS,
+    address_types: ADDRESS_TYPES,
+    quarter_types: QUARTER_TYPES,
+  });
+});
+
 // GET /api/profile
 router.get('/', async (req, res) => {
   const profile = req.user.profile;
@@ -125,23 +153,40 @@ router.put('/', requireApplicant, async (req, res) => {
   if (data.employee_id && await scalar('SELECT COUNT(*) FROM employee_profiles WHERE employee_id = ? AND user_id <> ?', [data.employee_id, user.id])) {
     throw taken('employee_id', 'employee id');
   }
-  if (await scalar('SELECT COUNT(*) FROM employee_profiles WHERE pf_number = ? AND user_id <> ?', [data.pf_number, user.id])) {
-    throw taken('pf_number', 'PF number');
+  if (await scalar('SELECT COUNT(*) FROM employee_profiles WHERE hrms_id = ? AND user_id <> ?', [data.hrms_id, user.id])) {
+    throw taken('hrms_id', 'HRMS ID');
+  }
+
+  // Current residence: Govt. Quarter is described by colony + quarter number + type (the colony comes from the quarter list);
+  // Private / Govt. Quarter Outside Delhi are a typed address.
+  let currentAddress = data.current_address ?? null;
+  const quarter = { quarter_type: null, quarter_colony: null, quarter_number: null };
+  if (data.address_type === 'govt_quarter') {
+    const colonies = (await query("SELECT DISTINCT colony_name FROM quarters WHERE quarter_type = ? AND colony_name IS NOT NULL AND colony_name <> ''", [data.quarter_type])).map((r) => r.colony_name);
+    const match = colonies.find((c) => c.trim().toLowerCase() === data.quarter_colony.trim().toLowerCase());
+    if (colonies.length && !match) {
+      const msg = `"${data.quarter_colony}" is not a colony with Type ${data.quarter_type} quarters. Choose from the list.`;
+      throw new HttpError(422, msg, { quarter_colony: [msg] });
+    }
+    quarter.quarter_type = data.quarter_type;
+    quarter.quarter_colony = match ?? data.quarter_colony;
+    quarter.quarter_number = data.quarter_number;
+    currentAddress = `Quarter ${data.quarter_number}, ${quarter.quarter_colony} (Type ${data.quarter_type}) - Govt. Quarter`;
   }
 
   const fields = {
     employee_id: data.employee_id ?? null,
-    pf_number: data.pf_number,
+    hrms_id: data.hrms_id,
     father_name: data.father_name,
     date_of_birth: data.date_of_birth,
-    current_address: data.current_address,
+    address_type: data.address_type,
+    ...quarter,
+    current_address: currentAddress,
     designation: data.designation,
     department: data.department,
     station: data.station,
-    division: data.division,
-    railway_zone: data.railway_zone,
     category: data.category,
-    service_type: data.service_type,
+    service_type: serviceTypeFor(data.designation), // set from the designation, never typed
     grade_pay: data.grade_pay,
     pay_level: data.pay_level,
     date_of_joining: data.date_of_joining,

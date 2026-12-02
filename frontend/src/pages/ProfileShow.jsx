@@ -9,6 +9,8 @@ import { CATEGORIES, SERVICE_TYPES } from '../lib/constants.js';
 import { fmtDate, inr } from '../lib/format.js';
 import { useAction, useApi } from '../lib/hooks.js';
 
+const ADDRESS_LABELS = { private: 'Private', govt_quarter: 'Govt. Quarter', govt_quarter_outside_delhi: 'Govt. Quarter Outside Delhi' };
+
 export default function ProfileShow() {
   useHeader('My Profile', 'Employee details and family particulars');
   const q = useApi('/profile');
@@ -67,18 +69,17 @@ export default function ProfileShow() {
         }
         const rows = [
           ['Employee ID', profile.employee_id ? <span className="mono">{profile.employee_id}</span> : '—'],
-          ['PF Number', profile.pf_number ? <span className="mono">{profile.pf_number}</span> : '—'],
+          ['HRMS ID', profile.hrms_id ? <span className="mono">{profile.hrms_id}</span> : '—'],
           ['Name', user.name],
           ["Father's Name", profile.father_name || '—'],
           ['Date of Birth', fmtDate(profile.date_of_birth)],
           ['Phone number', user.mobile || '—'],
           ['Email ID', user.email],
+          ['Current Residence', ADDRESS_LABELS[profile.address_type] ?? '—'],
           ['Current Address', profile.current_address || '—', 'col-span-2 sm:col-span-3 whitespace-pre-line'],
           ['Designation', profile.designation || '—'],
           ['Department', profile.department || '—'],
           ['Station', profile.station || '—'],
-          ['Division', profile.division || '—'],
-          ['Railway Zone', profile.railway_zone || '—'],
           ['Category', CATEGORIES[profile.category] ?? '—'],
           ...(profile.category && profile.category !== 'GENERAL'
             ? [['Category certificate', certificate ? <a className="font-semibold text-rail underline" href={`/api/documents/${certificate.id}`}>{certificate.original_name}</a> : <span className="text-signal">Not uploaded</span>]]

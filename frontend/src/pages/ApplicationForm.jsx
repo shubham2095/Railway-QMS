@@ -16,8 +16,7 @@ export default function ApplicationForm() {
   const profile = user.profile;
 
   const [f, setF] = useState({
-    preferred_quarter_type: 'I', station: profile?.station ?? '', division: profile?.division ?? '',
-    family_size: 1, medical_ground: false, special_grounds: '',
+    preferred_quarter_type: 'I', medical_ground: false, special_grounds: '',
   });
   const [colonies, setColonies] = useState(['', '', '', '', '']); // up to 5, in order of priority
   const [listSize, setListSize] = useState(null); // how many colonies the quarter master offers for the chosen type / station
@@ -63,15 +62,12 @@ export default function ApplicationForm() {
               {QUARTER_TYPES.map((t) => <option key={t} value={t}>{quarterTypeLabel(t)}</option>)}
             </select>
           </div>
-          <div><label className="lbl">Station</label><input className="input" value={f.station} onChange={set('station')} /></div>
-          <div><label className="lbl">Division</label><input className="input" value={f.division} onChange={set('division')} /></div>
-          <div><label className="lbl">Family Size</label><input type="number" min="1" max="30" className="input" value={f.family_size} onChange={set('family_size')} /></div>
           <div className="flex items-end">
             <label className="flex items-center gap-2 text-sm text-rail">
               <input type="checkbox" checked={f.medical_ground} onChange={set('medical_ground')} className="rounded border-edge text-rail focus:ring-rail" /> Applying on medical grounds
             </label>
           </div>
-          <ColonyPreferences value={colonies} onChange={setColonies} onLoaded={setListSize} quarterType={f.preferred_quarter_type} station={f.station} />
+          <ColonyPreferences value={colonies} onChange={setColonies} onLoaded={setListSize} quarterType={f.preferred_quarter_type} station="" />
           <div className="sm:col-span-2"><label className="lbl">Special Grounds / Remarks</label><textarea rows="3" className="input" value={f.special_grounds} onChange={set('special_grounds')} /></div>
         </div>
       </Card>

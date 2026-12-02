@@ -4,16 +4,17 @@ import { useHeader } from '../components/Layout.jsx';
 import { Async, Card, ErrorBanner, Required } from '../components/ui.jsx';
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
-import { CATEGORIES, PAY_LEVELS, SERVICE_TYPES } from '../lib/constants.js';
+import { CATEGORIES, PAY_LEVELS, QUARTER_TYPES, SERVICE_TYPES, quarterTypeLabel } from '../lib/constants.js';
 import { todayIso } from '../lib/format.js';
 import { useAction, useApi } from '../lib/hooks.js';
 
 // Name, email and phone come from signup (pre-filled); the rest are personal and service particulars.
 // Every field is required except employee ID and retirement date - keep in sync with REQUIRED_PROFILE_FIELDS in backend/src/services/profile.js.
 const EMPTY = {
-  name: '', email: '', mobile: '', father_name: '', date_of_birth: '', current_address: '',
-  employee_id: '', pf_number: '', designation: '', department: '', station: '', division: '', railway_zone: '',
-  category: '', service_type: '', grade_pay: '', pay_level: '', date_of_joining: '', retirement_date: '',
+  name: '', email: '', mobile: '', father_name: '', date_of_birth: '',
+  address_type: '', current_address: '', quarter_type: '', quarter_colony: '', quarter_number: '',
+  employee_id: '', hrms_id: '', designation: '', department: '', station: '',
+  category: '', grade_pay: '', pay_level: '', date_of_joining: '', retirement_date: '',
 };
 // stored on the employee profile (name / email / mobile live on the login account)
 const PROFILE_FIELDS = Object.keys(EMPTY).filter((k) => !['name', 'email', 'mobile'].includes(k));
@@ -22,6 +23,49 @@ const levelOf = (v) => {
   const n = Number(String(v ?? '').match(/\d{1,2}/)?.[0]);
   return n >= 1 && n <= 18 ? `Level-${n}` : '';
 };
+
+function Pick({ label, name, f, set, options, placeholder, optional = false, render = (o) => o }) {
+  return (
+    <div>
+      <label className="lbl" htmlFor={name}>{label}{optional ? <span className="font-normal text-slate-400"> (optional)</span> : <Required />}</label>
+      <select id={name} name={name} required={!optional} className="input" value={f[name]} onChange={set(name)}>
+        <option value="" disabled>{placeholder}</option>
+        {options.map((o) => <option key={String(o)} value={o}>{render(o)}</option>)}
+      </select>
+    </div>
+  );
+}
+
+/** Govt. Quarter: type of quarter, its colony (from the quarter list) and the quarter number. */
+function QuarterResidence({ f, set, setF }) {
+  const colonies = useApi('/colonies', { type: f.quarter_type }, { enabled: !!f.quarter_type });
+  const list = colonies.data?.data ?? [];
+  return (
+    <>
+      <div>
+        <label className="lbl" htmlFor="quarter_type">Quarter Type<Required /></label>
+        <select id="quarter_type" name="quarter_type" required className="input" value={f.quarter_type}
+          onChange={(e) => setF((s) => ({ ...s, quarter_type: e.target.value, quarter_colony: '' }))}>
+          <option value="" disabled>Select quarter type…</option>
+          {QUARTER_TYPES.map((t) => <option key={t} value={t}>{quarterTypeLabel(t)}</option>)}
+        </select>
+      </div>
+      <div>
+        <label className="lbl" htmlFor="quarter_colony">Colony<Required /></label>
+        {list.length > 0 || !f.quarter_type ? (
+          <select id="quarter_colony" name="quarter_colony" required className="input" value={f.quarter_colony} onChange={set('quarter_colony')} disabled={!f.quarter_type}>
+            <option value="" disabled>{f.quarter_type ? 'Select colony…' : 'Choose the quarter type first'}</option>
+            {list.map((c) => <option key={c.colony_name} value={c.colony_name}>{c.colony_name}</option>)}
+          </select>
+        ) : (
+          <input id="quarter_colony" name="quarter_colony" required className="input" maxLength={255} value={f.quarter_colony} onChange={set('quarter_colony')}
+            placeholder={colonies.loading ? 'Loading…' : 'No colony is listed for this type - type its name'} />
+        )}
+      </div>
+      <Text label="Quarter No." name="quarter_number" f={f} set={set} mono maxLength={50} placeholder="e.g. T-25/B" />
+    </>
+  );
+}
 
 function Text({ label, name, f, set, mono = false, optional = false, ...rest }) {
   return (
@@ -39,6 +83,8 @@ export default function ProfileEdit() {
   const firstTime = !me.profile_complete; // finishing the profile for the first time -> unlocks the app
   useHeader(firstTime ? 'Complete your profile' : 'Edit Profile', firstTime ? 'Step 1 — required before you can use the system' : 'Update your details');
   const save = useAction();
+  const opts = useApi('/profile/options');
+  const lists = opts.data ?? { designations: [], departments: [], stations: [], grade_pays: [] };
   const [f, setF] = useState(EMPTY);
   const [certFile, setCertFile] = useState(null); // SC / ST / OBC certificate chosen in this form
   const set = (k) => (e) => setF((s) => ({ ...s, [k]: e.target.value }));
@@ -49,14 +95,23 @@ export default function ProfileEdit() {
     // signup details (name, email, phone) are pre-filled from the account; service fields from the saved profile
     const saved = Object.fromEntries(PROFILE_FIELDS.map((k) => [k, p?.[k] ?? '']));
     saved.pay_level = levelOf(saved.pay_level); // older free-text values such as "level 6" map onto the list
+    // drop-down fields keep a saved value only when it is on the list; an older free-text value must be chosen again
+    const same = (list, v) => list.find((x) => String(x).toLowerCase() === String(v ?? '').trim().toLowerCase()) ?? '';
+    if (opts.data) {
+      saved.designation = same(opts.data.designations.map((d) => d.name), saved.designation);
+      saved.department = same(opts.data.departments, saved.department);
+      saved.station = same(opts.data.stations, saved.station);
+      saved.grade_pay = same(opts.data.grade_pays, saved.grade_pay);
+    }
     setF({ ...EMPTY, ...saved, name: user.name ?? '', email: user.email ?? '', mobile: user.mobile ?? '' });
-  }, [q.data]);
+  }, [q.data, opts.data]);
   // staff accounts (no employee role, no profile) have nothing to complete
   if (!canApply && !me.profile) return <Navigate to="/profile" replace />;
 
   // SC / ST / OBC need a certificate: the one already on file counts only while the category is unchanged
   const savedCategory = q.data?.profile?.category;
   const savedCert = q.data?.category_certificate;
+  const serviceType = lists.designations.find((d) => d.name === f.designation)?.essential === undefined ? '' : (lists.designations.find((d) => d.name === f.designation).essential ? 'essential' : 'non_essential');
   const needsCert = !!f.category && f.category !== 'GENERAL';
   const haveCert = !!savedCert && f.category === savedCategory;
 
@@ -104,22 +159,38 @@ export default function ProfileEdit() {
               <Text label="Father's Name" name="father_name" f={f} set={set} maxLength={120} />
               <Text label="Date of Birth" name="date_of_birth" f={f} set={set} type="date" max={todayIso()} autoComplete="bday" />
               <div className="sm:col-span-2">
-                <label className="lbl" htmlFor="current_address">Current Address<Required /></label>
-                <textarea id="current_address" name="current_address" required rows="3" maxLength={500} className="input"
-                  placeholder="House / quarter no., street, city, state, PIN code" value={f.current_address} onChange={set('current_address')} />
+                <label className="lbl" htmlFor="address_type">Current Residence<Required /></label>
+                <select id="address_type" name="address_type" required className="input" value={f.address_type} onChange={set('address_type')}>
+                  <option value="" disabled>Where do you live now?</option>
+                  <option value="private">Private</option>
+                  <option value="govt_quarter">Govt. Quarter</option>
+                  <option value="govt_quarter_outside_delhi">Govt. Quarter Outside Delhi</option>
+                </select>
               </div>
+              {f.address_type === 'govt_quarter' && <QuarterResidence f={f} set={set} setF={setF} />}
+              {(f.address_type === 'private' || f.address_type === 'govt_quarter_outside_delhi') && (
+                <div className="sm:col-span-2">
+                  <label className="lbl" htmlFor="current_address">Current Address<Required /></label>
+                  <textarea id="current_address" name="current_address" required rows="3" maxLength={500} className="input"
+                    placeholder="House / quarter no., street, city, state, PIN code" value={f.current_address} onChange={set('current_address')} />
+                </div>
+              )}
             </div>
           </Card>
 
           <Card title="Service details" subtitle="Used by the eligibility & priority engine">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Text label="Employee ID" name="employee_id" f={f} set={set} mono maxLength={50} optional />
-              <Text label="PF Number" name="pf_number" f={f} set={set} mono maxLength={50} />
-              <Text label="Designation" name="designation" f={f} set={set} maxLength={120} />
-              <Text label="Department" name="department" f={f} set={set} maxLength={120} />
-              <Text label="Station" name="station" f={f} set={set} maxLength={120} />
-              <Text label="Division" name="division" f={f} set={set} maxLength={120} />
-              <Text label="Railway Zone" name="railway_zone" f={f} set={set} maxLength={120} />
+              <div>
+                <label className="lbl" htmlFor="hrms_id">HRMS ID<Required /></label>
+                <input id="hrms_id" name="hrms_id" required className="input mono uppercase" maxLength={6} minLength={6} pattern="[A-Za-z0-9]{6}"
+                  title="Exactly 6 letters or digits" placeholder="6 letters / digits" autoComplete="off"
+                  value={f.hrms_id} onChange={(e) => setF((s) => ({ ...s, hrms_id: e.target.value.replace(/[^A-Za-z0-9]/g, '').slice(0, 6).toUpperCase() }))} />
+                <p className="mt-1 text-[11px] text-slate-400">Exactly 6 characters, letters and digits only.</p>
+              </div>
+              <Pick label="Designation" name="designation" f={f} set={set} options={lists.designations.map((d) => d.name)} placeholder="Select designation…" />
+              <Pick label="Department" name="department" f={f} set={set} options={lists.departments} placeholder="Select department…" />
+              <Pick label="Station" name="station" f={f} set={set} options={lists.stations} placeholder="Select station…" />
               <div>
                 <label className="lbl" htmlFor="category">Category<Required /></label>
                 <select id="category" name="category" required className="input" value={f.category} onChange={set('category')}>
@@ -128,11 +199,10 @@ export default function ProfileEdit() {
                 </select>
               </div>
               <div>
-                <label className="lbl" htmlFor="service_type">Service Type<Required /></label>
-                <select id="service_type" name="service_type" required className="input" value={f.service_type} onChange={set('service_type')}>
-                  <option value="" disabled>Select service type…</option>
-                  {Object.entries(SERVICE_TYPES).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-                </select>
+                <label className="lbl">Service Type</label>
+                <div className="input flex items-center bg-canvas text-slate-600" aria-live="polite">
+                  {serviceType ? SERVICE_TYPES[serviceType] : <span className="text-slate-400">Set automatically from the designation</span>}
+                </div>
               </div>
               {needsCert && (
                 <div className="sm:col-span-2 rounded-lg border border-amber-200 bg-amber-50/60 p-3">
@@ -148,7 +218,7 @@ export default function ProfileEdit() {
                     className="mt-2 w-full min-w-0 text-sm text-slate-600 file:mr-3 file:rounded-md file:border-0 file:bg-rail file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:bg-ink" />
                 </div>
               )}
-              <Text label="Grade Pay (₹)" name="grade_pay" f={f} set={set} type="number" min="0" step="1" inputMode="numeric" />
+              <Pick label="Grade Pay (₹)" name="grade_pay" f={f} set={set} options={lists.grade_pays} placeholder="Select grade pay…" />
               <div>
                 <label className="lbl" htmlFor="pay_level">Pay Level<Required /></label>
                 <select id="pay_level" name="pay_level" required className="input" value={f.pay_level} onChange={set('pay_level')}>

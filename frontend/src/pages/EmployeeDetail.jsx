@@ -35,6 +35,7 @@ export default function EmployeeDetail() {
                   <Dl label="Father's name">{p.father_name}</Dl>
                   <Dl label="Date of birth">{fmtDate(p.date_of_birth)}</Dl>
                   <Dl label="Account">{user.is_active ? 'Active' : 'Inactive'}</Dl>
+                  <Dl label="Current residence">{{ private: 'Private', govt_quarter: 'Govt. Quarter', govt_quarter_outside_delhi: 'Govt. Quarter Outside Delhi' }[p.address_type]}</Dl>
                   <Dl label="Current address" className="col-span-2 whitespace-pre-line sm:col-span-3">{p.current_address}</Dl>
                 </dl>
               </Card>
@@ -42,12 +43,10 @@ export default function EmployeeDetail() {
               <Card title="Service details">
                 <dl className="grid grid-cols-2 gap-x-6 gap-y-4 text-sm sm:grid-cols-3">
                   <Dl label="Employee ID" mono>{p.employee_id}</Dl>
-                  <Dl label="PF number" mono>{p.pf_number}</Dl>
+                  <Dl label="HRMS ID" mono>{p.hrms_id}</Dl>
                   <Dl label="Designation">{p.designation}</Dl>
                   <Dl label="Department">{p.department}</Dl>
                   <Dl label="Station">{p.station}</Dl>
-                  <Dl label="Division">{p.division}</Dl>
-                  <Dl label="Railway zone">{p.railway_zone}</Dl>
                   <Dl label="Category">{CATEGORIES[p.category]}</Dl>
                   {p.category !== 'GENERAL' && (
                     <Dl label="Category certificate">

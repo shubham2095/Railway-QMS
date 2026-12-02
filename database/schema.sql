@@ -69,10 +69,15 @@ CREATE TABLE permission_role (
 CREATE TABLE employee_profiles (
   id                   BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   user_id              BIGINT UNSIGNED NOT NULL,
-  employee_id          VARCHAR(255) NULL,                              -- optional (the PF number identifies the employee)
-  pf_number            VARCHAR(50)  NULL,                              -- Provident Fund number
+  employee_id          VARCHAR(255) NULL,                              -- optional (the HRMS ID identifies the employee)
+  pf_number            VARCHAR(50)  NULL,                              -- (old) Provident Fund number, no longer asked
+  hrms_id              VARCHAR(6)   NULL,                              -- HRMS ID: 6 letters / digits
   father_name          VARCHAR(120) NULL,
   date_of_birth        DATE NULL,
+  address_type         VARCHAR(30)  NULL,                              -- private / govt_quarter / govt_quarter_outside_delhi
+  quarter_type         VARCHAR(10)  NULL,                              -- govt_quarter: the quarter lived in now
+  quarter_colony       VARCHAR(255) NULL,
+  quarter_number       VARCHAR(50)  NULL,
   current_address      VARCHAR(500) NULL,
   designation          VARCHAR(255) NULL,
   department           VARCHAR(255) NULL,
@@ -94,6 +99,7 @@ CREATE TABLE employee_profiles (
   created_at           DATETIME NULL,
   updated_at           DATETIME NULL,
   UNIQUE KEY employee_profiles_employee_id_unique (employee_id),
+  UNIQUE KEY employee_profiles_hrms_id_unique (hrms_id),
   KEY employee_profiles_verification_index (verification_status),
   KEY employee_profiles_station_division_index (station, division),
   CONSTRAINT employee_profiles_user_fk FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,

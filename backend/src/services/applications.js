@@ -46,10 +46,9 @@ export async function submitApplication(profile, user, data) {
     preferred_quarter_type: data.preferred_quarter_type,
     preferred_colony: data.colonies?.[0] ?? null, // first choice, kept on the application for quick display
     station: data.station ?? profile.station ?? null,
-    division: data.division ?? profile.division ?? null,
+    division: profile.division ?? null,
     service_type: profile.service_type,
     category: profile.category,
-    family_size: data.family_size ?? 1,
     medical_ground: data.medical_ground ? 1 : 0,
     special_grounds: data.special_grounds ?? null,
     status: 'submitted',

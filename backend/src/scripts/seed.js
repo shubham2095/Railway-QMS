@@ -115,22 +115,21 @@ export async function seedDemo(roleIds) {
 
   let employee = null; // { user, profile }
   for (const [roleSlug, name, email, empId] of accounts) {
-    const userId = await upsert('users', { email }, { name, mobile: `90000${empId.slice(-5)}`, password: passwordHash, is_active: 1 });
+    const userId = await upsert('users', { email }, { name, mobile: `90000${empId.replace(/\D/g, '').padStart(5, '0')}`, password: passwordHash, is_active: 1 });
     await assignRole(userId, roleIds[roleSlug]);
 
     const profileId = await upsert('employee_profiles', { employee_id: empId }, {
       user_id: userId,
-      pf_number: `PF${empId.replace(/\D/g, '')}`,
+      hrms_id: `HR${empId.replace(/\D/g, '').padStart(4, '0')}`,
       verification_status: 'verified',
       verified_at: nowStr(),
       father_name: 'Ram Prasad',
       date_of_birth: yearsAgo(32),
+      address_type: 'private',
       current_address: 'Railway Colony, New Delhi - 110001',
-      designation: roleSlug.charAt(0).toUpperCase() + roleSlug.slice(1).replaceAll('_', ' '),
-      department: 'Railways',
-      station: 'NDLS',
-      division: 'Delhi',
-      railway_zone: 'Northern Railway',
+      designation: roleSlug === 'employee' ? 'Signal Maintainer' : 'Office Superintendent',
+      department: roleSlug === 'employee' ? 'Signal & Telecommunication' : 'General Administration',
+      station: 'New Delhi (NDLS)',
       category: roleSlug === 'employee' ? 'OBC' : 'GENERAL',
       service_type: roleSlug === 'employee' ? 'essential' : 'non_essential',
       grade_pay: 4200,
@@ -146,17 +145,16 @@ export async function seedDemo(roleIds) {
   await assignRole(user2, roleIds.employee);
   const profile2 = await upsert('employee_profiles', { employee_id: 'EMP1002' }, {
     user_id: user2,
-    pf_number: 'PF1002',
+    hrms_id: 'HR1002',
     verification_status: 'verified',
     verified_at: nowStr(),
     father_name: 'Suresh Iyer',
     date_of_birth: yearsAgo(42),
+    address_type: 'private',
     current_address: 'Railway Colony A, New Delhi - 110001',
-    designation: 'Senior Technician',
-    department: 'Railways',
-    station: 'NDLS',
-    division: 'Delhi',
-    railway_zone: 'Northern Railway',
+    designation: 'Senior Clerk',
+    department: 'Personnel',
+    station: 'New Delhi (NDLS)',
     category: 'SC',
     service_type: 'non_essential',
     grade_pay: 2800,
@@ -215,8 +213,8 @@ export async function seedDemo(roleIds) {
     const clerk = await first("SELECT id FROM users WHERE email = 'clerk@rqms.test'");
     if (checked.status === 'waitlisted' && clerk) await forwardApplication(checked, clerk, null);
   };
-  await applyFor(employee.userId, employee.profileId, { family_size: 4, medical_ground: false, colonies: ['Railway Colony A', 'Railway Colony B'] });
-  await applyFor(user2, profile2, { family_size: 3, medical_ground: true, colonies: ['Railway Colony B', 'Railway Colony A'] });
+  await applyFor(employee.userId, employee.profileId, { medical_ground: false, colonies: ['Railway Colony A', 'Railway Colony B'] });
+  await applyFor(user2, profile2, { medical_ground: true, colonies: ['Railway Colony B', 'Railway Colony A'] });
 }
 
 /** Create (or reset the password of) a super_admin account - used for the first login on a real deployment. */

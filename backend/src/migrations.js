@@ -141,6 +141,19 @@ const MIGRATIONS = [
     },
   },
   addColumn('employee_profiles', 'category_certificate_id', 'BIGINT UNSIGNED NULL AFTER retirement_date'),
+  addColumn('employee_profiles', 'hrms_id', 'VARCHAR(6) NULL AFTER employee_id'),
+  {
+    name: 'employee_profiles.employee_profiles_hrms_id_unique',
+    async run() {
+      if (await indexExists('employee_profiles', 'employee_profiles_hrms_id_unique')) return false;
+      await query('ALTER TABLE employee_profiles ADD UNIQUE KEY employee_profiles_hrms_id_unique (hrms_id)');
+      return true;
+    },
+  },
+  addColumn('employee_profiles', 'address_type', 'VARCHAR(30) NULL AFTER date_of_birth'),
+  addColumn('employee_profiles', 'quarter_type', 'VARCHAR(10) NULL AFTER address_type'),
+  addColumn('employee_profiles', 'quarter_colony', 'VARCHAR(255) NULL AFTER quarter_type'),
+  addColumn('employee_profiles', 'quarter_number', 'VARCHAR(50) NULL AFTER quarter_colony'),
   addColumn('quarters', 'pool', 'VARCHAR(50) NULL AFTER floor'),
   addColumn('quarters', 'remarks', 'VARCHAR(500) NULL AFTER pool'),
   addColumn('employee_profiles', 'pf_number', 'VARCHAR(50) NULL AFTER employee_id'),

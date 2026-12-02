@@ -175,7 +175,7 @@ router.delete('/users/:id', requireRole('super_admin'), async (req, res) => {
   for (const f of files) await fs.rm(path.resolve(config.storageDir, f.path), { force: true }).catch(() => {});
 
   await audit('user.delete', subject('user', user.id), `Employee ${user.name} (${user.email}) deleted`, {
-    employee_id: profile?.employee_id ?? null, pf_number: profile?.pf_number ?? null,
+    employee_id: profile?.employee_id ?? null, hrms_id: profile?.hrms_id ?? null,
   });
   res.json({ message: `${user.name} has been deleted.` });
 });

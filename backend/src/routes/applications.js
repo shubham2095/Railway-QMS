@@ -10,7 +10,7 @@ import { find, first, insert, query, transaction } from '../db.js';
 import { QUARTER_TYPES, APPLICATION_STATUSES } from '../domain.js';
 import { requireApplicant, requirePermission } from '../middleware/auth.js';
 import * as applications from '../services/applications.js';
-import { DomainError, HttpError, abortUnless, bool, idParam, optInt, optStr, reqEnum, reqStr, validate } from '../utils/http.js';
+import { DomainError, HttpError, abortUnless, bool, idParam, optStr, reqEnum, reqStr, validate } from '../utils/http.js';
 import { parseJson } from '../utils/helpers.js';
 import { isProfileComplete, missingProfileFields } from '../services/profile.js';
 import { preferencesFor } from '../services/colonyPreferences.js';
@@ -45,8 +45,6 @@ const createSchema = z.object({
   colony_4: optStr('fourth choice colony', 255),
   colony_5: optStr('fifth choice colony', 255),
   station: optStr('station'),
-  division: optStr('division'),
-  family_size: optInt('family size', { min: 1, max: 30 }),
   medical_ground: bool,
   special_grounds: optStr('special grounds', 2000),
 }).superRefine((d, ctx) => {

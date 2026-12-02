@@ -18,13 +18,13 @@ router.get('/', async (req, res) => {
   const where = [];
   const params = [];
   if (req.query.q) {
-    where.push('(u.name LIKE ? OR u.email LIKE ? OR p.employee_id LIKE ? OR p.pf_number LIKE ?)');
+    where.push('(u.name LIKE ? OR u.email LIKE ? OR p.employee_id LIKE ? OR p.hrms_id LIKE ?)');
     params.push(like(req.query.q), like(req.query.q), like(req.query.q), like(req.query.q));
   }
 
   const result = await paginate(req, {
     perPage: 15,
-    select: `p.id, p.employee_id, p.pf_number, p.designation, p.station, p.updated_at,
+    select: `p.id, p.employee_id, p.hrms_id, p.designation, p.station, p.updated_at,
              u.name, u.email, u.mobile`,
     from: `employee_profiles p JOIN users u ON u.id = p.user_id`,
     where: [

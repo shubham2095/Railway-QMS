@@ -5,7 +5,6 @@ export const quarterTypeLabel = (t) => `Type-${t}`;
 export const QUARTER_STATUSES = ['vacant', 'occupied', 'reserved', 'under_maintenance', 'allotted', 'vacation_pending', 'retired_occupancy'];
 
 export const CATEGORIES = { SC: 'Scheduled Caste', ST: 'Scheduled Tribe', OBC: 'Other Backward Class', GENERAL: 'General' };
-export const PAY_LEVELS = Array.from({ length: 18 }, (_, i) => `Level-${i + 1}`);
 export const SERVICE_TYPES = { essential: 'Essential Service', non_essential: 'Non-Essential Service' };
 
 export const ALLOTMENT_STATUSES = ['offered', 'accepted', 'rejected', 'possession_taken', 'vacated'];

@@ -186,3 +186,10 @@ Loaded by `IMPORT_QUARTERS=true`. To empty the list in a database set `CLEAR_WAI
 Type III and IV (sheet "Master Data-III & IV", one row per quarter with its own type) go through the same converter. For
 types III and up a quarter that is repeated in its sheet, or already listed under an earlier type (same colony + number),
 is **not added again**; those rows are listed in `database/data/quarters-duplicates-report.csv`.
+
+### Designation master (profile form)
+
+`python3 -I database/data/convert_designations.py database/data <Designation.xlsx>` writes `designations.json`
+(department, designation, safety S / NS, grade pay, pay level from the pay matrix). The employee profile form chains
+department > designation > grade pay from it; the server checks the same combination and sets the pay level and the
+service type (S = essential). Commit the JSON and redeploy to change the lists.

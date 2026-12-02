@@ -4,7 +4,7 @@ import { useHeader } from '../components/Layout.jsx';
 import { Async, Card, ErrorBanner, Required } from '../components/ui.jsx';
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
-import { CATEGORIES, PAY_LEVELS, QUARTER_TYPES, SERVICE_TYPES, quarterTypeLabel } from '../lib/constants.js';
+import { CATEGORIES, QUARTER_TYPES, SERVICE_TYPES, quarterTypeLabel } from '../lib/constants.js';
 import { todayIso } from '../lib/format.js';
 import { useAction, useApi } from '../lib/hooks.js';
 
@@ -14,15 +14,10 @@ const EMPTY = {
   name: '', email: '', mobile: '', father_name: '', date_of_birth: '',
   address_type: '', current_address: '', quarter_type: '', quarter_colony: '', quarter_number: '',
   employee_id: '', hrms_id: '', designation: '', department: '', station: '',
-  category: '', grade_pay: '', pay_level: '', date_of_joining: '', retirement_date: '',
+  category: '', grade_pay: '', date_of_joining: '', retirement_date: '',
 };
 // stored on the employee profile (name / email / mobile live on the login account)
 const PROFILE_FIELDS = Object.keys(EMPTY).filter((k) => !['name', 'email', 'mobile'].includes(k));
-
-const levelOf = (v) => {
-  const n = Number(String(v ?? '').match(/\d{1,2}/)?.[0]);
-  return n >= 1 && n <= 18 ? `Level-${n}` : '';
-};
 
 function Pick({ label, name, f, set, options, placeholder, optional = false, render = (o) => o }) {
   return (
@@ -84,7 +79,7 @@ export default function ProfileEdit() {
   useHeader(firstTime ? 'Complete your profile' : 'Edit Profile', firstTime ? 'Step 1 — required before you can use the system' : 'Update your details');
   const save = useAction();
   const opts = useApi('/profile/options');
-  const lists = opts.data ?? { designations: [], departments: [], stations: [], grade_pays: [] };
+  const lists = opts.data ?? { catalog: [], stations: [] };
   const [f, setF] = useState(EMPTY);
   const [certFile, setCertFile] = useState(null); // SC / ST / OBC certificate chosen in this form
   const set = (k) => (e) => setF((s) => ({ ...s, [k]: e.target.value }));
@@ -94,14 +89,15 @@ export default function ProfileEdit() {
     const { profile: p, user } = q.data;
     // signup details (name, email, phone) are pre-filled from the account; service fields from the saved profile
     const saved = Object.fromEntries(PROFILE_FIELDS.map((k) => [k, p?.[k] ?? '']));
-    saved.pay_level = levelOf(saved.pay_level); // older free-text values such as "level 6" map onto the list
     // drop-down fields keep a saved value only when it is on the list; an older free-text value must be chosen again
     const same = (list, v) => list.find((x) => String(x).toLowerCase() === String(v ?? '').trim().toLowerCase()) ?? '';
     if (opts.data) {
-      saved.designation = same(opts.data.designations.map((d) => d.name), saved.designation);
-      saved.department = same(opts.data.departments, saved.department);
+      const dept = opts.data.catalog.find((d) => d.name === same(opts.data.catalog.map((c) => c.name), saved.department));
+      saved.department = dept?.name ?? '';
+      const des = dept?.designations.find((d) => d.name === same(dept.designations.map((x) => x.name), saved.designation));
+      saved.designation = des?.name ?? '';
+      saved.grade_pay = des && des.options.some((o) => String(o.grade_pay) === String(saved.grade_pay)) ? Number(saved.grade_pay) : (des?.options.length === 1 ? des.options[0].grade_pay : '');
       saved.station = same(opts.data.stations, saved.station);
-      saved.grade_pay = same(opts.data.grade_pays, saved.grade_pay);
     }
     setF({ ...EMPTY, ...saved, name: user.name ?? '', email: user.email ?? '', mobile: user.mobile ?? '' });
   }, [q.data, opts.data]);
@@ -111,7 +107,16 @@ export default function ProfileEdit() {
   // SC / ST / OBC need a certificate: the one already on file counts only while the category is unchanged
   const savedCategory = q.data?.profile?.category;
   const savedCert = q.data?.category_certificate;
-  const serviceType = lists.designations.find((d) => d.name === f.designation)?.essential === undefined ? '' : (lists.designations.find((d) => d.name === f.designation).essential ? 'essential' : 'non_essential');
+  // department > designation > grade pay come from the designation master; the pay level and service type follow from them
+  const dept = lists.catalog.find((d) => d.name === f.department);
+  const des = dept?.designations.find((d) => d.name === f.designation);
+  const gradeOption = des?.options.find((o) => String(o.grade_pay) === String(f.grade_pay));
+  const serviceType = des ? (des.essential ? 'essential' : 'non_essential') : '';
+  const pickDepartment = (e) => setF((s) => ({ ...s, department: e.target.value, designation: '', grade_pay: '' }));
+  const pickDesignation = (e) => {
+    const d = dept?.designations.find((x) => x.name === e.target.value);
+    setF((s) => ({ ...s, designation: e.target.value, grade_pay: d?.options.length === 1 ? d.options[0].grade_pay : '' }));
+  };
   const needsCert = !!f.category && f.category !== 'GENERAL';
   const haveCert = !!savedCert && f.category === savedCategory;
 
@@ -188,8 +193,20 @@ export default function ProfileEdit() {
                   value={f.hrms_id} onChange={(e) => setF((s) => ({ ...s, hrms_id: e.target.value.replace(/[^A-Za-z0-9]/g, '').slice(0, 6).toUpperCase() }))} />
                 <p className="mt-1 text-[11px] text-slate-400">Exactly 6 characters, letters and digits only.</p>
               </div>
-              <Pick label="Designation" name="designation" f={f} set={set} options={lists.designations.map((d) => d.name)} placeholder="Select designation…" />
-              <Pick label="Department" name="department" f={f} set={set} options={lists.departments} placeholder="Select department…" />
+              <div>
+                <label className="lbl" htmlFor="department">Department<Required /></label>
+                <select id="department" name="department" required className="input" value={f.department} onChange={pickDepartment}>
+                  <option value="" disabled>Select department…</option>
+                  {lists.catalog.map((d) => <option key={d.name} value={d.name}>{d.name}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="lbl" htmlFor="designation">Designation<Required /></label>
+                <select id="designation" name="designation" required className="input" value={f.designation} onChange={pickDesignation} disabled={!dept}>
+                  <option value="" disabled>{dept ? 'Select designation…' : 'Choose the department first'}</option>
+                  {(dept?.designations ?? []).map((d) => <option key={d.name} value={d.name}>{d.name}</option>)}
+                </select>
+              </div>
               <Pick label="Station" name="station" f={f} set={set} options={lists.stations} placeholder="Select station…" />
               <div>
                 <label className="lbl" htmlFor="category">Category<Required /></label>
@@ -202,6 +219,7 @@ export default function ProfileEdit() {
                 <label className="lbl">Service Type</label>
                 <div className="input flex items-center bg-canvas text-slate-600" aria-live="polite">
                   {serviceType ? SERVICE_TYPES[serviceType] : <span className="text-slate-400">Set automatically from the designation</span>}
+                  {des && <span className="ml-2 text-[11px] text-slate-400">({des.essential ? 'safety category' : 'non-safety category'})</span>}
                 </div>
               </div>
               {needsCert && (
@@ -218,13 +236,18 @@ export default function ProfileEdit() {
                     className="mt-2 w-full min-w-0 text-sm text-slate-600 file:mr-3 file:rounded-md file:border-0 file:bg-rail file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:bg-ink" />
                 </div>
               )}
-              <Pick label="Grade Pay (₹)" name="grade_pay" f={f} set={set} options={lists.grade_pays} placeholder="Select grade pay…" />
               <div>
-                <label className="lbl" htmlFor="pay_level">Pay Level<Required /></label>
-                <select id="pay_level" name="pay_level" required className="input" value={f.pay_level} onChange={set('pay_level')}>
-                  <option value="" disabled>Select pay level…</option>
-                  {PAY_LEVELS.map((l) => <option key={l} value={l}>{l}</option>)}
+                <label className="lbl" htmlFor="grade_pay">Grade Pay (₹)<Required /></label>
+                <select id="grade_pay" name="grade_pay" required className="input" value={f.grade_pay} onChange={set('grade_pay')} disabled={!des}>
+                  <option value="" disabled>{des ? 'Select grade pay…' : 'Choose the designation first'}</option>
+                  {(des?.options ?? []).map((o) => <option key={o.grade_pay} value={o.grade_pay}>{o.grade_pay}</option>)}
                 </select>
+              </div>
+              <div>
+                <label className="lbl">Pay Level</label>
+                <div className="input flex items-center bg-canvas text-slate-600" aria-live="polite">
+                  {gradeOption ? gradeOption.pay_level : <span className="text-slate-400">Set automatically from the grade pay</span>}
+                </div>
               </div>
               <Text label="Date of Joining" name="date_of_joining" f={f} set={set} type="date" min={f.date_of_birth || undefined} max={todayIso()} />
               <Text label="Retirement Date" name="retirement_date" f={f} set={set} type="date" min={f.date_of_joining || undefined} optional />

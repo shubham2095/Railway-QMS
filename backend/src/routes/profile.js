@@ -7,7 +7,8 @@ import multer from 'multer';
 import { config } from '../config/index.js';
 import { z } from 'zod';
 import { find, first, insert, query, scalar, transaction, update } from '../db.js';
-import { ADDRESS_TYPES, CATEGORIES, DEPARTMENTS, DESIGNATIONS, GRADE_PAYS, PAY_LEVELS, QUARTER_TYPES, STATIONS, serviceTypeFor } from '../domain.js';
+import { ADDRESS_TYPES, CATEGORIES, QUARTER_TYPES, STATIONS } from '../domain.js';
+import { DEPARTMENTS, catalog, lookup } from '../services/designations.js';
 import { requireApplicant } from '../middleware/auth.js';
 import { audit, subject } from '../services/audit.js';
 import { serviceYears } from '../services/eligibility.js';
@@ -19,8 +20,8 @@ const router = Router();
 
 // Every service field is required except employee id and retirement date (keep in sync with REQUIRED_PROFILE_FIELDS in services/profile.js).
 // name / mobile belong to the login account and are pre-filled from signup; the email is read-only.
-// Designation, department, station, grade pay and pay level are drop-downs; the service type is NOT sent by the employee:
-// it is set from the designation. Division, railway zone and the old PF number are no longer asked.
+// Department > designation > grade pay come from the designation master; the pay level and the service type are NOT sent by
+// the employee: both follow from the chosen row (pay matrix, safety category). Division, railway zone and the old PF number are no longer asked.
 const profileSchema = z
   .object({
     name: reqStr('name', 120),
@@ -37,15 +38,15 @@ const profileSchema = z
     quarter_type: optStr('quarter type', 10),
     quarter_colony: optStr('colony', 255),
     quarter_number: optStr('quarter number', 50),
-    designation: reqEnum('designation', DESIGNATIONS.map((d) => d.name)),
     department: reqEnum('department', DEPARTMENTS),
+    designation: reqStr('designation', 255), // checked against the department in the route
+
     station: reqEnum('station', STATIONS),
     category: reqEnum('category', Object.keys(CATEGORIES)),
     grade_pay: z.preprocess(
       (v) => (v === '' || v === null ? undefined : v),
-      z.coerce.number({ error: 'The grade pay field is required.' }).refine((n) => GRADE_PAYS.includes(n), 'Choose the grade pay from the list.'),
+      z.coerce.number({ error: 'The grade pay field is required.' }),
     ),
-    pay_level: reqEnum('pay level', PAY_LEVELS),
     date_of_joining: reqDate('date of joining'),
     retirement_date: optDate('retirement date'), // optional
   })
@@ -107,11 +108,8 @@ const shapeProfile = (p) => p && { ...p, has_active_allotment: !!p.has_active_al
 // GET /api/profile/options - the drop-down lists of the profile form
 router.get('/options', (_req, res) => {
   res.json({
-    designations: DESIGNATIONS,
-    departments: DEPARTMENTS,
+    catalog: catalog(), // departments > designations (safety, essential) > grade pay options (with their pay level)
     stations: STATIONS,
-    grade_pays: GRADE_PAYS,
-    pay_levels: PAY_LEVELS,
     address_types: ADDRESS_TYPES,
     quarter_types: QUARTER_TYPES,
   });
@@ -157,6 +155,15 @@ router.put('/', requireApplicant, async (req, res) => {
     throw taken('hrms_id', 'HRMS ID');
   }
 
+  // Department + designation + grade pay must be a row of the designation master; it gives the pay level and the service type.
+  const row = lookup(data.department, data.designation, data.grade_pay);
+  if (!row) {
+    const known = catalog().find((d) => d.name === data.department)?.designations.find((x) => x.name === data.designation);
+    const field = known ? 'grade_pay' : 'designation';
+    const msg = known ? `Choose the grade pay of "${data.designation}" from the list.` : `"${data.designation}" is not a designation of the ${data.department} department. Choose from the list.`;
+    throw new HttpError(422, msg, { [field]: [msg] });
+  }
+
   // Current residence: Govt. Quarter is described by colony + quarter number + type (the colony comes from the quarter list);
   // Private / Govt. Quarter Outside Delhi are a typed address.
   let currentAddress = data.current_address ?? null;
@@ -186,9 +193,9 @@ router.put('/', requireApplicant, async (req, res) => {
     department: data.department,
     station: data.station,
     category: data.category,
-    service_type: serviceTypeFor(data.designation), // set from the designation, never typed
-    grade_pay: data.grade_pay,
-    pay_level: data.pay_level,
+    service_type: row.safety === 'S' ? 'essential' : 'non_essential', // safety category = essential, never typed
+    grade_pay: row.grade_pay,
+    pay_level: row.pay_level, // from the pay matrix of the chosen row
     date_of_joining: data.date_of_joining,
     retirement_date: data.retirement_date ?? null,
   };

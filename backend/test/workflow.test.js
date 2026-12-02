@@ -61,9 +61,9 @@ const isoYears = (n) => { const d = new Date(); d.setFullYear(d.getFullYear() + 
 const fullProfile = (over = {}) => ({
   name: 'Test Employee', mobile: '9876543210',
   employee_id: 'EMP5555', hrms_id: 'PF5555', father_name: 'Mohan Lal', date_of_birth: isoYears(-30),
-  address_type: 'private', current_address: '12 Railway Colony, New Delhi 110001', designation: 'Junior Clerk', department: 'Operating',
+  address_type: 'private', current_address: '12 Railway Colony, New Delhi 110001', designation: 'Jr. Clerk', department: 'PERSONNEL',
   station: 'New Delhi (NDLS)', category: 'GENERAL',
-  grade_pay: 2800, pay_level: 'Level-5', date_of_joining: isoYears(-5), retirement_date: isoYears(25), ...over,
+  grade_pay: 1900, date_of_joining: isoYears(-5), retirement_date: isoYears(25), ...over,
 });
 
 const as = {};
@@ -341,22 +341,20 @@ describe('profile: employee id and retirement date are optional, pay level is a 
     assert.equal(made.status, 201, made.text);
     const c = client(); await c.login('noids@rqms.test', 'secret123');
     const base = fullProfile({ name: 'No Ids', mobile: '9000022222', hrms_id: 'PFNID1', employee_id: '', retirement_date: '' });
-    assert.equal((await c.put('/api/profile', { ...base, pay_level: 'level 6' })).status, 422, 'free text is refused');
-    assert.equal((await c.put('/api/profile', { ...base, pay_level: 'Level-19' })).status, 422);
-    const ok = await c.put('/api/profile', { ...base, pay_level: 'Level-18' });
+    const ok = await c.put('/api/profile', { ...base });
     assert.equal(ok.status, 200, ok.text);
     const me = (await c.get('/api/auth/me')).json.user;
     assert.equal(me.profile_complete, true, 'complete without employee id and retirement date');
     assert.equal(me.profile.employee_id, null);
     assert.equal(me.profile.retirement_date, null);
-    assert.equal(me.profile.pay_level, 'Level-18');
+    assert.equal(me.profile.pay_level, 'Level-2', 'the pay level comes from the grade pay');
     // an employee id, once given, is still unique
-    assert.equal((await c.put('/api/profile', { ...base, pay_level: 'Level-3', employee_id: 'EMP1001' })).status, 422);
-    assert.equal((await c.put('/api/profile', { ...base, pay_level: 'Level-3', employee_id: 'EMPNOID9', retirement_date: isoYears(20) })).status, 200);
+    assert.equal((await c.put('/api/profile', { ...base, employee_id: 'EMP1001' })).status, 422);
+    assert.equal((await c.put('/api/profile', { ...base, employee_id: 'EMPNOID9', retirement_date: isoYears(20) })).status, 200);
     // two employees may both leave the id empty
     const made2 = await as.super.post('/api/admin/users', { name: 'No Ids Two', email: 'noids2@rqms.test', mobile: '9000033333', password: 'secret123', is_active: true, roles: [roles.find((r) => r.slug === 'employee').id] });
     const c2 = client(); await c2.login('noids2@rqms.test', 'secret123');
-    assert.equal((await c2.put('/api/profile', fullProfile({ name: 'No Ids Two', mobile: '9000033333', hrms_id: 'PFNID2', employee_id: '', retirement_date: '', pay_level: 'Level-2' }))).status, 200);
+    assert.equal((await c2.put('/api/profile', fullProfile({ name: 'No Ids Two', mobile: '9000033333', hrms_id: 'PFNID2', employee_id: '', retirement_date: '' }))).status, 200);
     await as.super.del(`/api/admin/users/${made.json.id}`); await as.super.del(`/api/admin/users/${made2.json.id}`);
   });
 });
@@ -430,11 +428,16 @@ describe('profile: HRMS ID, residence type, drop-down lists, service type from d
     const base = { name: 'Form Rules', mobile: '9000055555', employee_id: '', retirement_date: '' };
     const put = (over) => c.put('/api/profile', fullProfile({ ...base, hrms_id: 'FR0001', ...over }));
 
-    // the lists the form shows
+    // the lists the form shows: departments > designations (safety) > grade pay options with their pay level
     const opt = (await c.get('/api/profile/options')).json;
-    assert.ok(opt.designations.find((d) => d.name === 'Station Master').essential === true);
-    assert.ok(opt.designations.find((d) => d.name === 'Junior Clerk').essential === false);
-    assert.ok(opt.departments.includes('Operating') && opt.stations.includes('New Delhi (NDLS)') && opt.grade_pays.includes(1800));
+    assert.equal(opt.catalog.length, 19, 'the 19 departments of the designation master');
+    const ops = opt.catalog.find((d) => d.name === 'OPERATING');
+    assert.equal(ops.designations.find((d) => d.name === 'Station Master').essential, true);
+    assert.equal(ops.designations.find((d) => d.name === 'Jr. Clerk').essential, false);
+    assert.deepEqual(ops.designations.find((d) => d.name === 'Chief Controller').options, [
+      { grade_pay: 4600, pay_level: 'Level-7' }, { grade_pay: 4800, pay_level: 'Level-8' }, { grade_pay: 5400, pay_level: 'Level-9' },
+    ]);
+    assert.ok(opt.stations.includes('New Delhi (NDLS)'));
 
     // HRMS ID: exactly 6 letters / digits, stored in capitals, unique
     for (const bad of ['AB12', 'AB12345', 'AB 123', 'AB-123', 'AB12#4', '']) {
@@ -448,18 +451,28 @@ describe('profile: HRMS ID, residence type, drop-down lists, service type from d
     assert.equal((await c.get('/api/profile')).json.profile.hrms_id, 'AB12CD');
     assert.deepEqual((await as.clerk.get('/api/employees?q=ab12cd')).json.data.map((p) => p.hrms_id), ['AB12CD'], 'searchable by HRMS ID');
 
-    // drop-downs: designation, department, station, grade pay only from the lists; division / railway zone are gone
+    // drop-downs: department, designation (of that department), grade pay (of that designation), station - only from the lists
+    assert.ok((await put({ hrms_id: 'AB12CD', department: 'COOKING' })).json.errors.department);
     assert.ok((await put({ hrms_id: 'AB12CD', designation: 'Maharaja' })).json.errors.designation);
-    assert.ok((await put({ hrms_id: 'AB12CD', department: 'Cooking' })).json.errors.department);
-    assert.ok((await put({ hrms_id: 'AB12CD', station: 'Mumbai' })).json.errors.station);
+    const wrongDept = await put({ hrms_id: 'AB12CD', department: 'OPERATING', designation: 'Track Maintainer-I', grade_pay: 2800 });
+    assert.ok(wrongDept.json.errors.designation, 'a designation of another department is refused');
     assert.ok((await put({ hrms_id: 'AB12CD', grade_pay: 4501 })).json.errors.grade_pay);
+    assert.ok((await put({ hrms_id: 'AB12CD', department: 'OPERATING', designation: 'Station Master', grade_pay: 1900 })).json.errors.grade_pay, 'Station Master is not paid 1900');
+    assert.ok((await put({ hrms_id: 'AB12CD', station: 'Mumbai' })).json.errors.station);
     assert.equal((await put({ hrms_id: 'AB12CD', division: 'x', railway_zone: 'y' })).status, 200, 'old fields are simply ignored');
 
-    // service type follows the designation; what the client sends is ignored
-    assert.equal((await put({ hrms_id: 'AB12CD', designation: 'Station Master', service_type: 'non_essential' })).status, 200);
-    assert.equal((await c.get('/api/profile')).json.profile.service_type, 'essential');
-    assert.equal((await put({ hrms_id: 'AB12CD', designation: 'Junior Clerk', service_type: 'essential' })).status, 200);
-    assert.equal((await c.get('/api/profile')).json.profile.service_type, 'non_essential');
+    // service type follows the safety category of the designation; the pay level follows the grade pay; what the client sends is ignored
+    const sm = await put({ hrms_id: 'AB12CD', department: 'OPERATING', designation: 'Station Master', grade_pay: 4200, service_type: 'non_essential', pay_level: 'Level-1' });
+    assert.equal(sm.status, 200, sm.text);
+    let prof = (await c.get('/api/profile')).json.profile;
+    assert.deepEqual([prof.service_type, prof.grade_pay, prof.pay_level], ['essential', 4200, 'Level-6']);
+    const cc = await put({ hrms_id: 'AB12CD', department: 'OPERATING', designation: 'Chief Controller', grade_pay: 5400, service_type: 'non_essential' });
+    assert.equal(cc.status, 200, cc.text);
+    prof = (await c.get('/api/profile')).json.profile;
+    assert.deepEqual([prof.service_type, prof.pay_level], ['essential', 'Level-9']);
+    assert.equal((await put({ hrms_id: 'AB12CD', designation: 'Jr. Clerk', service_type: 'essential' })).status, 200);
+    prof = (await c.get('/api/profile')).json.profile;
+    assert.deepEqual([prof.service_type, prof.pay_level], ['non_essential', 'Level-2']);
 
     // residence: Private / Govt. Quarter Outside Delhi need a typed address
     assert.ok((await put({ hrms_id: 'AB12CD', address_type: 'bogus' })).json.errors.address_type);
@@ -515,9 +528,9 @@ describe('application lifecycle (new employee, upload, verify, ineligible)', () 
     const early = await newUser.form('/api/applications', Object.assign(new FormData(), {}));
     assert.equal(early.status, 422);
 
-    const bad = await newUser.put('/api/profile', { employee_id: '', category: 'X', service_type: 'essential', pay_level: 'Level-99' });
+    const bad = await newUser.put('/api/profile', { employee_id: '', category: 'X', service_type: 'essential', grade_pay: 1900 });
     assert.equal(bad.status, 422);
-    assert.ok(bad.json.errors.category && bad.json.errors.pay_level, 'pay level must be one of Level-1 .. Level-18');
+    assert.ok(bad.json.errors.category);
     assert.ok(!bad.json.errors.employee_id && !bad.json.errors.retirement_date, 'employee id and retirement date are optional');
 
     const clash = await newUser.put('/api/profile', fullProfile({ employee_id: 'EMP1001' }));
@@ -987,14 +1000,14 @@ describe('employee self-signup', () => {
     // 2. every field is required by the profile form
     const incomplete = await c.put('/api/profile', { name: 'Sita Verma', mobile: '9811111111', employee_id: 'EMP7777', category: 'GENERAL', service_type: 'non_essential' });
     assert.equal(incomplete.status, 422);
-    for (const f of ['hrms_id', 'father_name', 'date_of_birth', 'address_type', 'designation', 'department', 'station', 'grade_pay', 'pay_level', 'date_of_joining']) {
+    for (const f of ['hrms_id', 'father_name', 'date_of_birth', 'address_type', 'designation', 'department', 'station', 'grade_pay', 'date_of_joining']) {
       assert.ok(incomplete.json.errors[f], `${f} is required`);
     }
     assert.ok(!incomplete.json.errors.employee_id && !incomplete.json.errors.retirement_date, 'employee id and retirement date are not required')
     assert.equal((await c.get('/api/auth/me')).json.user.profile_complete, false);
 
     // 3. complete it
-    const ok = await c.put('/api/profile', fullProfile({ name: 'Sita Verma', mobile: '9811111111', employee_id: 'EMP7777', hrms_id: 'PF7777', designation: 'Senior Clerk' }));
+    const ok = await c.put('/api/profile', fullProfile({ name: 'Sita Verma', mobile: '9811111111', employee_id: 'EMP7777', hrms_id: 'PF7777' }));
     assert.equal(ok.status, 200, ok.text);
     const me = (await c.get('/api/auth/me')).json.user;
     assert.equal(me.profile_complete, true);
@@ -1274,7 +1287,7 @@ describe('clerk: checks the application (not the profile) and approves it into t
     const res = await sita.put('/api/profile', fullProfile({
       name: 'Sita Verma', mobile: '9811111111', employee_id: 'EMP7777', hrms_id: 'PF7777',
       date_of_birth: p.date_of_birth, date_of_joining: p.date_of_joining, retirement_date: p.retirement_date,
-      grade_pay: p.grade_pay, pay_level: p.pay_level, designation: p.designation, father_name: p.father_name, current_address: 'New address, Sector 5, Delhi',
+      grade_pay: p.grade_pay, designation: p.designation, department: p.department, father_name: p.father_name, current_address: 'New address, Sector 5, Delhi',
     }));
     assert.equal(res.status, 200, res.text);
     assert.equal(res.json.message, 'Profile saved.');

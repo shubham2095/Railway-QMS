@@ -72,7 +72,7 @@ const fullProfile = (over = {}) => ({
   employee_id: 'EMP5555', hrms_id: 'PF5555', father_name: 'Mohan Lal', date_of_birth: isoYears(-30),
   address_type: 'private', current_address: '12 Railway Colony, New Delhi 110001', designation: 'Jr. Clerk', department: 'PERSONNEL',
   station: 'New Delhi (NDLS)', category: 'GENERAL',
-  grade_pay: 1900, pay_level: 'Level-2', date_of_joining: isoYears(-5), retirement_date: isoYears(25), ...over,
+  grade_pay: 4200, pay_level: 'Level-6', date_of_joining: isoYears(-5), retirement_date: isoYears(25), ...over,
 });
 
 /** the service certificate every employee must upload to complete the profile */
@@ -168,7 +168,7 @@ describe('authentication & RBAC', () => {
 describe('one open application per employee', () => {
   test('an employee cannot apply again while an application is in progress', async () => {
     // Ravi (demo employee) already has an application in the admin line
-    const fd = new FormData(); fd.append('preferred_quarter_type', 'IV'); fd.append('colony_1', 'Railway Colony B');
+    const fd = new FormData(); fd.append('preferred_quarter_type', 'III'); fd.append('colony_1', 'Railway Colony A');
     const r = await as.employee.form('/api/applications', fd);
     assert.equal(r.status, 422);
     assert.match(r.json.message, /already have an application in progress/);
@@ -206,13 +206,16 @@ describe('seeded data & priority engine', () => {
     assert.equal((await as.clerk.get(`/api/quarters/${q101.id}`)).json.suggestions.length, 0);
   });
 
-  test('application detail exposes eligibility checks and breakdown', async () => {
+  test('application detail exposes the priority breakdown; an application cannot be edited once submitted', async () => {
     const list = await as.employee.get('/api/applications');
     assert.equal(list.json.data.length, 1);
     const detail = await as.employee.get(`/api/applications/${list.json.data[0].id}`);
     const a = detail.json.application;
     assert.equal(a.status, 'forwarded');
-    assert.equal(a.eligibility_result.eligible, true);
+    assert.equal(a.eligibility_result, undefined, 'there is no eligibility step any more');
+    // once submitted, the employee cannot change the application (there is no edit endpoint)
+    assert.equal((await as.employee.put(`/api/applications/${a.id}`, { preferred_quarter_type: 'I' })).status, 404, 'no edit endpoint');
+    assert.equal((await as.employee.get(`/api/applications/${a.id}`)).json.application.preferred_quarter_type, 'III');
     assert.deepEqual(a.priority_breakdown, { essential_service: 50, medical_ground: 0, category: 20, seniority: 10, application_age: 0 });
     // other employee cannot read it
     assert.equal((await as.employee2.get(`/api/applications/${a.id}`)).status, 403);
@@ -361,7 +364,7 @@ describe('profile: employee id and retirement date are optional, pay level is a 
     assert.equal(me.profile_complete, true, 'complete without employee id and retirement date');
     assert.equal(me.profile.employee_id, null);
     assert.equal(me.profile.retirement_date, null);
-    assert.equal(me.profile.pay_level, 'Level-2', 'the pay level comes from the grade pay');
+    assert.equal(me.profile.pay_level, 'Level-6', 'the pay level chosen on the form is stored');
     // an employee id, once given, is still unique
     assert.equal((await c.put('/api/profile', { ...base, employee_id: 'EMP1001' })).status, 422);
     assert.equal((await c.put('/api/profile', { ...base, employee_id: 'EMPNOID9', retirement_date: isoYears(20) })).status, 200);
@@ -489,7 +492,7 @@ describe('profile: HRMS ID, residence type, drop-down lists, service type from d
     assert.deepEqual([prof.service_type, prof.grade_pay, prof.pay_level], ['essential', 4200, 'Level-6']);
     assert.equal((await put({ hrms_id: 'AB12CD', designation: 'Jr. Clerk', service_type: 'essential' })).status, 200);
     prof = (await c.get('/api/profile')).json.profile;
-    assert.deepEqual([prof.service_type, prof.pay_level], ['non_essential', 'Level-2']);
+    assert.deepEqual([prof.service_type, prof.pay_level], ['non_essential', 'Level-6']);
 
     // residence: Private / Govt. Quarter Outside Delhi need a typed address
     assert.ok((await put({ hrms_id: 'AB12CD', address_type: 'bogus' })).json.errors.address_type);
@@ -517,7 +520,7 @@ describe('profile: HRMS ID, residence type, drop-down lists, service type from d
   });
 });
 
-describe('application lifecycle (new employee, upload, verify, ineligible)', () => {
+describe('application lifecycle (new employee, upload, verify, forward)', () => {
   let newUser;
   before(async () => {
     const roles = (await as.super.get('/api/admin/roles')).json.roles;
@@ -557,7 +560,7 @@ describe('application lifecycle (new employee, upload, verify, ineligible)', () 
     assert.equal(pfClash.status, 422, 'PF number must be unique');
     assert.ok(pfClash.json.errors.hrms_id);
 
-    const ok = await newUser.put('/api/profile', fullProfile());
+    const ok = await newUser.put('/api/profile', fullProfile({ grade_pay: 4600, pay_level: 'Level-7' })); // grade pay above 4200: entitled to Type-IV
     assert.equal(ok.status, 200, ok.text);
     const p = await newUser.get('/api/profile');
     assert.equal(p.json.profile.service_years, 5);
@@ -576,9 +579,9 @@ describe('application lifecycle (new employee, upload, verify, ineligible)', () 
   });
 
   let appId;
-  test('submit a Type-VI application with documents, clerk verifies -> ineligible (needs 18y)', async () => {
+  test('submit a Type-IV application with documents, clerk approves it straight into the admin line', async () => {
     const fd = new FormData();
-    fd.append('preferred_quarter_type', 'VI'); fd.append('colony_1', 'Railway Colony A');
+    fd.append('preferred_quarter_type', 'IV'); fd.append('colony_1', 'Railway Colony B');
     fd.append('family_size', '3');
     fd.append('medical_ground', 'true');
     fd.append('document_categories', 'service_certificate');
@@ -609,16 +612,15 @@ describe('application lifecycle (new employee, upload, verify, ineligible)', () 
     assert.equal((await as.clerk.post(`/api/applications/${appId}/verify`)).status, 200);
     assert.equal((await as.clerk.post(`/api/applications/${appId}/verify`)).status, 422, 'cannot verify twice');
     const after = (await newUser.get(`/api/applications/${appId}`)).json.application;
-    assert.equal(after.status, 'ineligible');
-    assert.equal(after.eligibility_result.checks.service_length, false);
-    assert.match(after.eligibility_result.reasons[0], /Requires 18 years of service for Type-VI; employee has 5/);
-    assert.equal((await as.estate.post(`/api/applications/${appId}/decide`, { decision: 'approve' })).status, 422, 'ineligible cannot be decided');
+    assert.equal(after.status, 'forwarded', 'no eligibility step: approved by the clerk -> forwarded to the admin');
+    assert.equal(after.eligibility_result, undefined);
   });
 
   test('list filters for staff', async () => {
-    const r = await as.clerk.get('/api/applications?status=ineligible');
+    const r = await as.clerk.get('/api/applications?status=forwarded&type=IV');
     assert.equal(r.json.data.length, 1);
-    assert.equal(r.json.data[0].preferred_quarter_type, 'VI');
+    assert.equal(r.json.data[0].preferred_quarter_type, 'IV');
+    assert.equal((await as.admin.post(`/api/applications/${r.json.data[0].id}/decide`, { decision: 'reject', remarks: 'Test cleanup' })).status, 200);
     assert.equal((await as.clerk.get('/api/applications?type=III')).json.data.length, 2);
   });
 });
@@ -909,7 +911,7 @@ describe('retirement, reports, audit, notifications', () => {
   test('reports, audit trail and notifications', async () => {
     const r = await as.estate.get('/api/reports');
     assert.equal(r.status, 200);
-    assert.equal(r.json.application_status.ineligible, 1);
+    assert.ok(r.json.application_status.rejected >= 1);
     assert.equal(r.json.vacation_status.completed, 1);
     assert.ok(r.json.type_wise.III);
 
@@ -1184,12 +1186,16 @@ describe('employee self-signup', () => {
     const lower = await apply({ colony_1: 'saket', colony_2: 'HAUZ KHAS' });
     assert.equal(lower.status, 201, lower.text);
     assert.deepEqual((await c.get(`/api/applications/${lower.json.id}`)).json.application.colony_preferences.map((p) => p.colony_name), ['Saket', 'Hauz Khas']);
-    // a type with no colonies in the quarter master yet: no colony to choose, so none is needed
+    // entitlement by grade pay (Master Circular 49): grade pay 4200 entitles up to Type-III, so Type-IV is refused
+    await pool.query("UPDATE employee_profiles SET grade_pay = 4200, pay_level = 'Level-6' WHERE hrms_id = 'PF7777'");
+    const tooHigh = new FormData(); tooHigh.append('preferred_quarter_type', 'IV'); tooHigh.append('colony_1', 'Railway Colony B');
+    const refused = await c.form('/api/applications', tooHigh);
+    assert.equal(refused.status, 422);
+    assert.match(refused.json.errors.preferred_quarter_type[0], /entitled to Type-III or lower/);
+    await pool.query("UPDATE employee_profiles SET grade_pay = 4600, pay_level = 'Level-7' WHERE hrms_id = 'PF7777'");
     await withdrawOpen();
-    const noneListed = new FormData(); noneListed.append('preferred_quarter_type', 'VI');
-    const vi = await c.form('/api/applications', noneListed);
-    assert.equal(vi.status, 201, vi.text);
-    assert.equal((await c.get(`/api/applications/${vi.json.id}`)).json.application.colony_preferences.length, 0);
+    const lowerType = new FormData(); lowerType.append('preferred_quarter_type', 'I');
+    assert.equal((await c.form('/api/applications', lowerType)).status, 201, 'a lower type than the entitlement is fine');
 
     // another employee cannot read these preferences
     const other = client(); await other.login('emp2@rqms.test');
@@ -1263,6 +1269,7 @@ describe('clerk: checks the application (not the profile) and approves it into t
     sita = client();
     await sita.login('sita@example.com', 'longenough1');
     sitaProfileId = await profileIdOf('EMP7777');
+    await pool.query("UPDATE employee_profiles SET grade_pay = 4600, pay_level = 'Level-7' WHERE hrms_id = 'PF7777'");
   });
 
   test('the Employees page is a read-only directory; profile verification no longer exists', async () => {
@@ -1413,15 +1420,15 @@ describe('clerk: checks the application (not the profile) and approves it into t
     assert.equal(await queued(), false, 'a rejected application leaves the line');
     assert.ok((await adminNotes('application_rejected')).some((n) => /not admissible/.test(n.message)));
 
-    // ---- an ineligible application cannot be forwarded, the clerk can reject it ----
-    const tooJunior = await fdApp('VI');
-    const notEligible = await as.clerk.post(`/api/applications/${tooJunior}/verify`);
-    assert.equal(notEligible.status, 200);
-    assert.equal(notEligible.json.forwarded, false, 'an ineligible applicant is not forwarded');
-    assert.match(notEligible.json.message, /not eligible/);
-    assert.equal((await sita.get(`/api/applications/${tooJunior}`)).json.application.status, 'ineligible');
-    assert.equal((await as.clerk.post(`/api/applications/${tooJunior}/forward`)).status, 422);
-    assert.equal((await as.clerk.post(`/api/applications/${tooJunior}/reject`, { remarks: 'Not eligible for Type-VI.' })).status, 200);
+    // ---- no eligibility step: a junior applicant is approved by the clerk like anybody else ----
+    const junior = await fdApp('IV', 'Railway Colony B');
+    const approved = await as.clerk.post(`/api/applications/${junior}/verify`);
+    assert.equal(approved.status, 200);
+    assert.equal(approved.json.forwarded, true);
+    assert.equal((await sita.get(`/api/applications/${junior}`)).json.application.status, 'forwarded');
+    assert.equal((await as.clerk.post(`/api/applications/${junior}/forward`)).status, 422, 'already forwarded');
+    assert.equal((await as.clerk.post(`/api/applications/${junior}/reject`, { remarks: 'x' })).status, 422, 'the clerk cannot reject after forwarding');
+    assert.equal((await as.clerk.post(`/api/applications/${junior}/run-engine`)).status, 404, 'the re-evaluate step is gone');
   });
 });
 

@@ -167,6 +167,13 @@ const MIGRATIONS = [
       return n > 0;
     },
   },
+  {
+    // The eligibility step was removed: applications it had marked ineligible go back to the clerk as submitted.
+    name: 'applications: ineligible -> submitted',
+    async run() {
+      return (await query("UPDATE quarter_applications SET status = 'submitted' WHERE status = 'ineligible'")).affectedRows > 0;
+    },
+  },
   addColumn('quarters', 'pool', 'VARCHAR(50) NULL AFTER floor'),
   addColumn('quarters', 'remarks', 'VARCHAR(500) NULL AFTER pool'),
   addColumn('employee_profiles', 'pf_number', 'VARCHAR(50) NULL AFTER employee_id'),

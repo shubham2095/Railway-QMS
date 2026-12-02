@@ -5,7 +5,7 @@ import ColonyPreferences, { colonyProblem } from '../components/ColonyPreference
 import { Card, ErrorBanner, Required } from '../components/ui.jsx';
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
-import { CATEGORIES, DOC_CATEGORIES, QUARTER_TYPES, SERVICE_TYPES, quarterTypeLabel } from '../lib/constants.js';
+import { CATEGORIES, DOC_CATEGORIES, QUARTER_TYPES, entitledQuarterTypes, SERVICE_TYPES, quarterTypeLabel } from '../lib/constants.js';
 import { useAction } from '../lib/hooks.js';
 
 export default function ApplicationForm() {
@@ -53,14 +53,15 @@ export default function ApplicationForm() {
       <Card title="Application details">
         <div className="mb-4 rounded-lg bg-canvas px-4 py-3 text-xs text-rail">
           Applying as <span className="font-semibold">{user.name}</span> (<span className="mono">{profile.employee_id}</span>) ·{' '}
-          {CATEGORIES[profile.category]} · {SERVICE_TYPES[profile.service_type]} · These drive your eligibility &amp; priority score.
+          {CATEGORIES[profile.category]} · {SERVICE_TYPES[profile.service_type]} · These drive your priority score.
         </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
             <label className="lbl">Preferred Quarter Type<Required /></label>
             <select className="input" required value={f.preferred_quarter_type} onChange={set('preferred_quarter_type')}>
-              {QUARTER_TYPES.map((t) => <option key={t} value={t}>{quarterTypeLabel(t)}</option>)}
+              {entitledQuarterTypes(profile.grade_pay).map((t) => <option key={t} value={t}>{quarterTypeLabel(t)}</option>)}
             </select>
+            <p className="mt-1 text-[11px] text-slate-400">Grade pay {profile.grade_pay}: you can apply for Type-{entitledQuarterTypes(profile.grade_pay).at(-1)} or lower (Railway Board Master Circular 49).</p>
           </div>
           <div className="flex items-end">
             <label className="flex items-center gap-2 text-sm text-rail">

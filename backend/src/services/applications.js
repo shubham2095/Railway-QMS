@@ -4,7 +4,6 @@ import { compactDate, randomUpper } from '../utils/helpers.js';
 import { nowStr } from '../utils/dates.js';
 import { audit, subject } from './audit.js';
 import { notify } from './notifications.js';
-import { evaluateEligibility } from './eligibility.js';
 import { calculatePriority } from './priority.js';
 import { savePreferences } from './colonyPreferences.js';
 import * as waitingList from './waitingList.js';
@@ -68,7 +67,7 @@ export async function submitApplication(profile, user, data) {
   return application;
 }
 
-/** Quarter Clerk verifies the documents/details, then the engine runs. */
+/** Quarter Clerk verifies the documents/details, then the priority score is worked out. */
 export async function verifyApplication(application, clerk) {
   await update('quarter_applications', application.id, {
     status: 'verified',
@@ -80,32 +79,14 @@ export async function verifyApplication(application, clerk) {
   return find('quarter_applications', application.id);
 }
 
-/** Run eligibility + priority engines and place on the waiting list if eligible. */
+/** Score the application (priority engine) and put it on the waiting list. There is no separate eligibility step. */
 export async function runEngine(applicationId) {
   return transaction(async () => {
     const application = await find('quarter_applications', applicationId);
     const profile = await find('employee_profiles', application.employee_profile_id);
-    const eligibility = evaluateEligibility(application, profile);
-
-    if (!eligibility.eligible) {
-      await update('quarter_applications', application.id, {
-        status: 'ineligible',
-        eligibility_result: JSON.stringify(eligibility),
-      });
-      await notify(
-        await userOfProfile(profile.id),
-        'application_ineligible',
-        `Application ${application.reference_no} did not meet eligibility criteria.`,
-        'Application Update',
-        ['email'],
-      );
-      return find('quarter_applications', application.id);
-    }
-
     const priority = calculatePriority(application, profile);
     await update('quarter_applications', application.id, {
       status: 'waitlisted',
-      eligibility_result: JSON.stringify(eligibility),
       priority_score: priority.score,
       priority_breakdown: JSON.stringify(priority.breakdown),
     });

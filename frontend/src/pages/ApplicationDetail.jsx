@@ -23,7 +23,7 @@ export default function ApplicationDetail() {
   const flash = useFlash();
   const act = useAction();
   const [remarks, setRemarks] = useState('');
-  useHeader(q.data ? `Application ${q.data.application.reference_no}` : 'Application', 'Module 3, 4 & 5 — eligibility, priority and decision');
+  useHeader(q.data ? `Application ${q.data.application.reference_no}` : 'Application', 'Module 3, 4 & 5 — priority and decision');
 
   const run = (fn, message) => async () => {
     const ok = await act.run(fn);
@@ -42,7 +42,6 @@ export default function ApplicationDetail() {
               onClick={run(() => api.post(`/applications/${id}/reject`, { remarks: rejectRemarks }), 'Application rejected.')}>Reject application</button>
           </div>
         );
-        const elig = a.eligibility_result;
         const brk = a.priority_breakdown;
         return (
           <div className="grid gap-6 lg:grid-cols-3">
@@ -90,27 +89,6 @@ export default function ApplicationDetail() {
                   </div>
                 )}
               </Card>
-
-              {elig && (
-                <Card title="Eligibility check" subtitle="Module 4 — automatic verification">
-                  <div className="mb-3">{elig.eligible ? <Pill status="eligible">Eligible</Pill> : <Pill status="ineligible">Not eligible</Pill>}</div>
-                  <div className="space-y-2">
-                    {Object.entries(elig.checks ?? {}).map(([name, passed]) => (
-                      <div key={name} className="flex items-center gap-2 text-sm">
-                        <span className={`flex h-5 w-5 items-center justify-center rounded-full ring-1 ${passed ? 'bg-emerald-50 text-emerald-600 ring-emerald-200' : 'bg-rose-50 text-rose-600 ring-rose-200'}`}>
-                          <Icon name={passed ? 'check' : 'x'} className="h-3 w-3" strokeWidth={3} />
-                        </span>
-                        <span className="text-rail">{titleCase(name)}</span>
-                      </div>
-                    ))}
-                  </div>
-                  {elig.reasons?.length > 0 && (
-                    <ul className="mt-4 list-disc space-y-1 rounded-lg bg-rose-50 px-5 py-3 text-sm text-rose-700">
-                      {elig.reasons.map((r) => <li key={r}>{r}</li>)}
-                    </ul>
-                  )}
-                </Card>
-              )}
 
               {brk && (
                 <Card title="Priority score" subtitle="Module 4 — priority matrix">
@@ -173,7 +151,7 @@ export default function ApplicationDetail() {
               )}
               {canVerify && a.status === 'submitted' && (
                 <Card title="Clerk check">
-                  <p className="mb-3 text-sm text-slate-500">Check the employee&apos;s details and documents. When you approve, the eligibility &amp; priority engine runs and, if the applicant is eligible, the application goes to the admin <b>automatically</b>.</p>
+                  <p className="mb-3 text-sm text-slate-500">Check the employee&apos;s details and documents. When you approve, the application goes to the admin <b>automatically</b>.</p>
                   <textarea rows="2" className="input mt-0" placeholder="Note for the admin (optional)" value={forwardRemarks} onChange={(e) => setForwardRemarks(e.target.value)} />
                   <button className="btn-primary mt-3 w-full" disabled={act.busy}
                     onClick={run(() => api.post(`/applications/${id}/verify`, { remarks: forwardRemarks }), (res) => res.message)}>Approve &amp; forward to admin</button>
@@ -182,22 +160,10 @@ export default function ApplicationDetail() {
               )}
               {canVerify && a.status === 'waitlisted' && (
                 <Card title="Forward to admin">
-                  <p className="mb-3 text-sm text-slate-500">This application passed the eligibility engine but has not reached the admin yet (for example after a re-evaluation). Forward it for approval.</p>
+                  <p className="mb-3 text-sm text-slate-500">This application has been verified but has not reached the admin yet. Forward it for approval.</p>
                   <textarea rows="2" className="input mt-0" placeholder="Note for the admin (optional)" value={forwardRemarks} onChange={(e) => setForwardRemarks(e.target.value)} />
                   <button className="btn-primary mt-3 w-full" disabled={act.busy}
                     onClick={run(() => api.post(`/applications/${id}/forward`, { remarks: forwardRemarks }), 'Forwarded to the admin for approval.')}>Forward to admin</button>
-                </Card>
-              )}
-              {canVerify && a.status === 'ineligible' && (
-                <Card title="Clerk check">
-                  <p className="text-sm text-slate-500">The engine found this applicant <b>not eligible</b> (see the checks on the left). It cannot be forwarded. Re-evaluate after a correction, or reject the application with a reason.</p>
-                  {rejectBlock}
-                </Card>
-              )}
-              {canVerify && ['verified', 'eligible', 'ineligible', 'waitlisted'].includes(a.status) && (
-                <Card title="Re-run engine">
-                  <p className="mb-3 text-sm text-slate-500">Re-evaluate eligibility and priority after a data correction.</p>
-                  <button className="btn-ghost w-full" disabled={act.busy} onClick={run(() => api.post(`/applications/${id}/run-engine`), 'Engine re-evaluated.')}>Re-evaluate</button>
                 </Card>
               )}
               {canDecide && a.is_mine && a.status === 'forwarded' && (
@@ -222,9 +188,9 @@ export default function ApplicationDetail() {
                   </div>
                 </Card>
               )}
-              {canDecide && !canVerify && ['submitted', 'verified', 'eligible', 'waitlisted', 'ineligible'].includes(a.status) && (
+              {canDecide && !canVerify && ['submitted', 'verified', 'waitlisted'].includes(a.status) && (
                 <Card title="Admin approval">
-                  <p className="text-sm text-slate-500">{a.status === 'ineligible' ? 'The engine found this applicant not eligible.' : 'Waiting for the clerk to verify this application and forward it to you.'}</p>
+                  <p className="text-sm text-slate-500">Waiting for the clerk to verify this application and forward it to you.</p>
                 </Card>
               )}
               {allotment && (

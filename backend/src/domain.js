@@ -4,12 +4,26 @@ import { titleCase } from './utils/helpers.js';
 export const QUARTER_TYPES = ['I', 'II', 'III', 'IV', 'V', 'VI'];
 export const quarterTypeLabel = (t) => `Type-${t}`;
 
+/**
+ * Entitlement by grade pay (Railway Board Master Circular No. 49, RBE 135/2019, para 2.1; staff, not gazetted officers):
+ *   grade pay up to 1800 -> Type I, above 1800 up to 2400 -> Type II, above 2400 up to 4200 -> Type III, above 4200 -> Type IV.
+ * An employee may apply for the entitled type or any lower one, never a higher one. Keep in sync with frontend/src/lib/constants.js.
+ */
+export const maxQuarterTypeForGradePay = (gradePay) => {
+  const gp = Number(gradePay);
+  if (gp <= 1800) return 'I';
+  if (gp <= 2400) return 'II';
+  if (gp <= 4200) return 'III';
+  return 'IV';
+};
+export const entitledQuarterTypes = (gradePay) => QUARTER_TYPES.slice(0, QUARTER_TYPES.indexOf(maxQuarterTypeForGradePay(gradePay)) + 1);
+
 export const QUARTER_STATUSES = [
   'vacant', 'occupied', 'reserved', 'under_maintenance', 'allotted', 'vacation_pending', 'retired_occupancy',
 ];
 
 export const APPLICATION_STATUSES = [
-  'submitted', 'verified', 'eligible', 'ineligible', 'waitlisted', 'forwarded', 'approved', 'rejected', 'allotted', 'withdrawn',
+  'submitted', 'verified', 'waitlisted', 'forwarded', 'approved', 'rejected', 'allotted', 'withdrawn',
 ];
 
 // Three categories: SC/ST and Viklang (disability) both need a category certificate.

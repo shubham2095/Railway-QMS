@@ -182,7 +182,7 @@ export default function ProfileEdit() {
             </div>
           </Card>
 
-          <Card title="Service details" subtitle="Used by the eligibility & priority engine">
+          <Card title="Service details" subtitle="Used for the priority score">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Text label="Employee ID" name="employee_id" f={f} set={set} mono maxLength={50} optional />
               <div>

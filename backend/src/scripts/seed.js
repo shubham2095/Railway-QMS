@@ -133,8 +133,8 @@ export async function seedDemo(roleIds) {
       station: 'New Delhi (NDLS)',
       category: roleSlug === 'employee' ? 'SC_ST' : 'GENERAL',
       service_type: roleSlug === 'employee' ? 'essential' : 'non_essential',
-      grade_pay: roleSlug === 'employee' ? 1800 : 1900,
-      pay_level: roleSlug === 'employee' ? 'Level-1' : 'Level-2',
+      grade_pay: 4200, // entitled up to Type-III
+      pay_level: 'Level-6',
       date_of_joining: yearsAgo(10),
       retirement_date: yearsAhead(20),
     });
@@ -158,8 +158,8 @@ export async function seedDemo(roleIds) {
     station: 'New Delhi (NDLS)',
     category: 'SC_ST',
     service_type: 'non_essential',
-    grade_pay: 1900,
-    pay_level: 'Level-2',
+    grade_pay: 4200,
+    pay_level: 'Level-6',
     date_of_joining: yearsAgo(18),
     retirement_date: yearsAhead(12),
   });

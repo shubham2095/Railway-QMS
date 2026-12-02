@@ -7,7 +7,7 @@ import multer from 'multer';
 import { z } from 'zod';
 import { config } from '../config/index.js';
 import { find, first, insert, query, transaction } from '../db.js';
-import { QUARTER_TYPES, APPLICATION_STATUSES } from '../domain.js';
+import { QUARTER_TYPES, APPLICATION_STATUSES, entitledQuarterTypes } from '../domain.js';
 import { requireApplicant, requirePermission } from '../middleware/auth.js';
 import * as applications from '../services/applications.js';
 import { DomainError, HttpError, abortUnless, bool, idParam, optStr, reqEnum, reqStr, validate } from '../utils/http.js';
@@ -120,6 +120,16 @@ router.post('/', requireApplicant, upload.array('documents', 10), async (req, re
       throw new HttpError(422, msg, { profile: [msg] });
     }
     const data = validate(createSchema, req.body);
+    // Entitlement by grade pay (Master Circular 49): the entitled type or a lower one only.
+    if (config.rqms.eligibility.blockIfExistingAllotment && profile.has_active_allotment) {
+      const msg = 'You already hold an active quarter allotment, so you cannot apply for another quarter.';
+      throw new HttpError(422, msg, { application: [msg] });
+    }
+    const entitled = entitledQuarterTypes(profile.grade_pay);
+    if (!entitled.includes(data.preferred_quarter_type)) {
+      const msg = `With grade pay ${profile.grade_pay} you are entitled to Type-${entitled.at(-1)} or lower quarters; Type-${data.preferred_quarter_type} is not allowed.`;
+      throw new HttpError(422, msg, { preferred_quarter_type: [msg] });
+    }
     // Colonies come from the quarter master only: the choices must be colonies that have quarters of this type.
     const known = new Map(
       (await query("SELECT DISTINCT colony_name FROM quarters WHERE quarter_type = ? AND colony_name IS NOT NULL AND colony_name <> ''", [data.preferred_quarter_type]))
@@ -192,8 +202,8 @@ router.get('/:id', async (req, res) => {
   res.json({
     application: {
       ...app,
+      eligibility_result: undefined, // legacy column: there is no eligibility step any more
       medical_ground: !!app.medical_ground,
-      eligibility_result: parseJson(app.eligibility_result),
       priority_breakdown: parseJson(app.priority_breakdown),
       employee_name: owner?.name ?? null,
       employee_id: owner?.employee_id ?? null,
@@ -213,8 +223,8 @@ router.get('/:id', async (req, res) => {
 });
 
 // POST /api/applications/:id/verify   { remarks? }
-// The clerk approves the application: the eligibility & priority engine runs and, when the applicant is
-// eligible, the application is forwarded to the admin automatically (with the clerk's optional note).
+// The clerk approves the application: the priority score is worked out and the application is forwarded to the
+// admin automatically (with the clerk's optional note). There is no separate eligibility step.
 router.post('/:id/verify', requirePermission('application.verify'), async (req, res) => {
   const app = await loadApplication(req.params.id);
   if (app.status !== 'submitted') throw new DomainError('Only submitted applications can be verified.', 'status');
@@ -223,24 +233,16 @@ router.post('/:id/verify', requirePermission('application.verify'), async (req, 
   await applications.assertNotOwnApplication(app, req.user, 'verify');
   const status = await transaction(async () => {
     const checked = await applications.verifyApplication(app, req.user);
-    if (checked.status !== 'waitlisted') return checked.status; // not eligible: stays with the clerk
     await applications.forwardApplication(checked, req.user, remarks ?? null);
     return 'forwarded';
   });
 
-  const forwarded = status === 'forwarded';
-  res.json({
-    forwarded,
-    status,
-    message: forwarded
-      ? 'Approved. The application has been forwarded to the admin for approval.'
-      : 'Checked, but the applicant is not eligible, so the application was not forwarded. You can reject it or re-evaluate it.',
-  });
+  res.json({ forwarded: true, status, message: 'Approved. The application has been forwarded to the admin for approval.' });
 });
 
 // POST /api/applications/:id/forward   { remarks? }
-// Normally approving (verify) forwards automatically. This remains for an eligible application that has not been
-// forwarded yet - one approved before auto-forwarding existed, or made eligible again by a re-evaluation.
+// Normally approving (verify) forwards automatically. This remains for a verified application that has not been
+// forwarded yet (one approved before auto-forwarding existed).
 router.post('/:id/forward', requirePermission('application.verify'), async (req, res) => {
   const app = await loadApplication(req.params.id);
   const { remarks } = validate(z.object({ remarks: optStr('remarks', 1000) }), req.body);
@@ -248,7 +250,7 @@ router.post('/:id/forward', requirePermission('application.verify'), async (req,
     throw new DomainError(
       app.status === 'submitted'
         ? 'Verify the application first, then forward it.'
-        : 'Only a verified and eligible application can be forwarded to the admin.',
+        : 'Only a verified application can be forwarded to the admin.',
       'status',
     );
   }
@@ -267,16 +269,6 @@ router.post('/:id/reject', requirePermission('application.verify'), async (req, 
   await applications.assertNotOwnApplication(app, req.user, 'reject');
   await applications.rejectApplication(app, req.user, remarks);
   res.json({ message: 'Application rejected.' });
-});
-
-// POST /api/applications/:id/run-engine
-router.post('/:id/run-engine', requirePermission('application.verify'), async (req, res) => {
-  const app = await loadApplication(req.params.id);
-  if (!['verified', 'eligible', 'ineligible', 'waitlisted'].includes(app.status)) {
-    throw new DomainError('The engine can only be re-run for verified, eligible, ineligible or waitlisted applications.', 'status');
-  }
-  await applications.runEngine(app.id);
-  res.json({ message: 'Engine re-evaluated.' });
 });
 
 // POST /api/applications/:id/decide

@@ -14,7 +14,7 @@ import { audit, subject } from '../services/audit.js';
 import { serviceYears } from '../services/eligibility.js';
 import { isProfileComplete, missingProfileFields } from '../services/profile.js';
 import { todayStr } from '../utils/dates.js';
-import { abortUnless, bool, HttpError, idParam, optDate, optStr, phoneField, reqDate, reqEnum, reqStr, validate } from '../utils/http.js';
+import { abortUnless, bool, HttpError, idParam, optDate, hrmsIdField, optStr, phoneField, reqDate, reqEnum, reqStr, validate } from '../utils/http.js';
 
 const router = Router();
 
@@ -27,10 +27,7 @@ const profileSchema = z
     name: reqStr('name', 120),
     mobile: phoneField(),
     employee_id: optStr('employee id', 50), // optional
-    hrms_id: z.preprocess(
-      (v) => (typeof v === 'string' ? v.trim().toUpperCase() : v),
-      z.string({ error: 'The HRMS ID field is required.' }).min(1, 'The HRMS ID field is required.').regex(/^[A-Z0-9]{6}$/, 'The HRMS ID must be exactly 6 letters or digits (no spaces or symbols).'),
-    ),
+    hrms_id: hrmsIdField(),
     father_name: reqStr("father's name", 120),
     date_of_birth: reqDate('date of birth'),
     address_type: reqEnum('current residence', Object.keys(ADDRESS_TYPES)),
@@ -221,7 +218,7 @@ router.put('/', requireApplicant, async (req, res) => {
 });
 
 // POST /api/profile/category-certificate | /service-certificate  (multipart: certificate)
-//   category: SC/ST and Viklang employees only; service: everybody (signed by the reporting in-charge)
+//   category: SC/ST and Handicap / Divyangjan employees only; service: everybody (signed by the reporting in-charge)
 const certificateUpload = (kind) => [
   requireApplicant,
   (req, res, next) => {
@@ -236,7 +233,7 @@ const certificateUpload = (kind) => [
       const profile = req.user.profile;
       const label = kind === 'category' ? `Category certificate (${CATEGORIES[profile?.category] ?? ''})` : 'Service certificate';
       if (!profile) throw new HttpError(422, 'Save your profile first, then upload the certificate.', { certificate: ['Save your profile first.'] });
-      if (kind === 'category' && profile.category === 'GENERAL') throw new HttpError(422, 'A category certificate is needed only for SC/ST or Viklang.', { certificate: ['Not needed for the General category.'] });
+      if (kind === 'category' && profile.category === 'GENERAL') throw new HttpError(422, 'A category certificate is needed only for SC/ST or Handicap / Divyangjan.', { certificate: ['Not needed for the General category.'] });
       if (!file) throw new HttpError(422, 'Choose the certificate file to upload.', { certificate: ['The certificate field is required.'] });
 
       const hash = crypto.createHash('sha256').update(await fsp.readFile(file.path)).digest('hex');

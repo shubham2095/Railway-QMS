@@ -6,6 +6,7 @@ import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
 import { CATEGORIES, QUARTER_TYPES, SERVICE_TYPES, quarterTypeLabel } from '../lib/constants.js';
 import { todayIso } from '../lib/format.js';
+import { HRMS_MESSAGE, MOBILE_MESSAGE, isValidHrms, normalizeMobile } from '../lib/validators.js';
 import { useAction, useApi } from '../lib/hooks.js';
 
 // Name, email and phone come from signup (pre-filled); the rest are personal and service particulars.
@@ -81,7 +82,8 @@ export default function ProfileEdit() {
   const opts = useApi('/profile/options');
   const lists = opts.data ?? { departments: [], designations: [], grade_pays: [], pay_levels: [], stations: [] };
   const [f, setF] = useState(EMPTY);
-  const [certFile, setCertFile] = useState(null); // SC/ST / Viklang certificate chosen in this form
+  const [localErr, setLocalErr] = useState(null); // strict mobile / HRMS ID checks done in the browser
+  const [certFile, setCertFile] = useState(null); // SC/ST / Handicap-Divyangjan certificate chosen in this form
   const [svcFile, setSvcFile] = useState(null); // service certificate chosen in this form
   const set = (k) => (e) => setF((s) => ({ ...s, [k]: e.target.value }));
 
@@ -104,7 +106,7 @@ export default function ProfileEdit() {
   // staff accounts (no employee role, no profile) have nothing to complete
   if (!canApply && !me.profile) return <Navigate to="/profile" replace />;
 
-  // SC/ST and Viklang need a category certificate: the one already on file counts only while the category is unchanged
+  // SC/ST and Handicap / Divyangjan need a category certificate: the one already on file counts only while the category is unchanged
   const savedCategory = q.data?.profile?.category;
   const savedCert = q.data?.category_certificate;
   // plain drop-downs; only the service type is automatic (safety category designation = essential)
@@ -116,6 +118,11 @@ export default function ProfileEdit() {
 
   const submit = async (e) => {
     e.preventDefault();
+    const bad = {};
+    if (!normalizeMobile(f.mobile)) bad.mobile = [MOBILE_MESSAGE];
+    if (!isValidHrms(f.hrms_id)) bad.hrms_id = [HRMS_MESSAGE];
+    setLocalErr(Object.keys(bad).length ? { errors: bad } : null);
+    if (Object.keys(bad).length) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
     const { email: _email, ...payload } = f; // the email (login ID) is not editable
     const ok = await save.run(async () => {
       const res = await api.put('/profile', payload);
@@ -143,7 +150,7 @@ export default function ProfileEdit() {
     <Async q={q}>
       {() => (
         <form onSubmit={submit} className="mx-auto max-w-3xl space-y-6">
-          <ErrorBanner error={save.error} />
+          <ErrorBanner error={localErr ?? save.error} />
           {firstTime && (
             <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
               <p className="font-semibold">Please complete your profile to continue.</p>
@@ -227,7 +234,7 @@ export default function ProfileEdit() {
                     {CATEGORIES[f.category]} certificate<Required />
                   </label>
                   <p className="mt-0.5 text-xs text-slate-500">
-                    Upload your {f.category === 'VIKLANG' ? 'Viklang (disability) certificate' : 'SC/ST caste certificate'} (PDF, JPG or PNG, up to 5 MB). It is required for {CATEGORIES[f.category]}.
+                    Upload your {f.category === 'VIKLANG' ? 'Handicap / Divyangjan (disability) certificate' : 'SC/ST caste certificate'} (PDF, JPG or PNG, up to 5 MB). It is required for {CATEGORIES[f.category]}.
                   </p>
                   {haveCert && !certFile && (
                     <p className="mt-2 text-sm text-emerald-700">Already uploaded: <a className="font-semibold underline" href={`/api/documents/${savedCert.id}`}>{savedCert.original_name}</a>. Choose a file only to replace it.</p>

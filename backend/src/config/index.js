@@ -70,6 +70,17 @@ export const config = {
     clearWaitingList: process.env.CLEAR_WAITING_LIST === 'true',
   },
 
+  // Outgoing e-mail (password reset codes, notifications). Without SMTP_HOST nothing is sent: in development / test the
+  // message is printed to the console / kept in memory so the flow can still be tried.
+  mail: {
+    host: process.env.SMTP_HOST || '',
+    port: num('SMTP_PORT', 465),
+    secure: process.env.SMTP_SECURE ? process.env.SMTP_SECURE === 'true' : num('SMTP_PORT', 465) === 465,
+    user: process.env.SMTP_USER || '',
+    pass: process.env.SMTP_PASS || '',
+    from: process.env.MAIL_FROM || process.env.SMTP_USER || 'RQMS <no-reply@localhost>',
+  },
+
   auth: {
     jwtSecret,
     cookieName: 'rqms_token',

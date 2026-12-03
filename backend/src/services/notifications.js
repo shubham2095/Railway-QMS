@@ -1,4 +1,5 @@
 import { insert, update } from '../db.js';
+import { sendMail } from './mailer.js';
 import { nowStr } from '../utils/dates.js';
 
 const log = (...args) => {
@@ -6,10 +7,11 @@ const log = (...args) => {
 };
 
 // Module 12 - notifications are recorded in notification_logs. The send* functions
-// are stubs: wire real providers (SMTP / SMS gateway / WhatsApp API) here.
+// email goes out through SMTP when SMTP_HOST is set; sms / whatsapp are still stubs (wire a gateway here).
 const senders = {
   async email(user, title, message) {
     log(`[EMAIL] to ${user.email}: ${title} - ${message}`);
+    if (user.email) await sendMail(user.email, title || 'RQMS notification', message);
   },
   async sms(user, _title, message) {
     log(`[SMS] to ${user.mobile}: ${message}`);

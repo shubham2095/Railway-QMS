@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
@@ -9,7 +10,8 @@ import { STEP_FOR_ROLE } from '../domain.js';
 import { authenticate, clearSession, issueSession, loadAuthUser, resolveSession } from '../middleware/auth.js';
 import { audit, subject } from '../services/audit.js';
 import { isProfileComplete, missingProfileFields } from '../services/profile.js';
-import { HttpError, phoneField, reqStr, validate } from '../utils/http.js';
+import { HttpError, emailField, phoneField, reqStr, validate } from '../utils/http.js';
+import { sendMail } from '../services/mailer.js';
 
 const router = Router();
 
@@ -35,7 +37,7 @@ const registerLimiter = rateLimit({
 const registerSchema = z
   .object({
     name: reqStr('name', 120),
-    email: reqStr('email').pipe(z.string().regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/, 'The email must be a valid email address.')),
+    email: emailField(),
     mobile: phoneField(),
     // bcrypt only uses the first 72 bytes, so refuse longer passwords instead of silently truncating
     password: reqStr('password', 72).pipe(z.string().min(8, 'The password must be at least 8 characters.')),
@@ -172,43 +174,70 @@ router.post('/change-password', authenticate, loginLimiter, async (req, res) => 
   res.json({ message: 'Your password has been changed.' });
 });
 
-// Reset a forgotten password (signed out). There is no e-mail service, so the employee proves who they are with details
-// that only their own profile holds: email, HRMS ID, mobile number and date of birth. Every mismatch gives the same answer.
+// Forgot password (signed out), two steps. 1) the user types their e-mail ID and a 6-digit code is e-mailed to it;
+// 2) they type the code with a new password. The answer to step 1 is always the same, so it never reveals whether an
+// e-mail ID is registered. A code is valid for 10 minutes and allows 5 wrong tries.
+const CODE_MINUTES = 10;
+const MAX_CODE_TRIES = 5;
 const resetLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
-  limit: process.env.NODE_ENV === 'test' ? 10_000 : 10,
+  limit: process.env.NODE_ENV === 'test' ? 10_000 : 20,
   standardHeaders: true,
   legacyHeaders: false,
   message: { message: 'Too many password reset attempts. Please try again later.' },
 });
+const FORGOT_REPLY = { message: 'If this email ID is registered, a 6-digit code has been sent to it. It is valid for 10 minutes.' };
+
+router.post('/forgot-password', resetLimiter, async (req, res) => {
+  const { email } = validate(z.object({ email: emailField() }), req.body);
+  const user = await first('SELECT id, name, email, is_active FROM users WHERE email = ?', [email]);
+  if (user && user.is_active) {
+    // at most one code a minute and five an hour per account
+    const recent = await scalar('SELECT COUNT(*) FROM password_resets WHERE user_id = ? AND created_at > DATE_SUB(NOW(), INTERVAL 1 MINUTE)', [user.id]);
+    const hourly = await scalar('SELECT COUNT(*) FROM password_resets WHERE user_id = ? AND created_at > DATE_SUB(NOW(), INTERVAL 1 HOUR)', [user.id]);
+    if (!recent && hourly < 5) {
+      const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
+      await query('DELETE FROM password_resets WHERE user_id = ? AND expires_at < NOW()', [user.id]);
+      await query(
+        'INSERT INTO password_resets (user_id, code_hash, expires_at, attempts, created_at) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL ? MINUTE), 0, NOW())',
+        [user.id, await bcrypt.hash(code, 8), CODE_MINUTES],
+      );
+      try {
+        await sendMail(user.email, 'RQMS password reset code', `Hello ${user.name},\n\nYour RQMS password reset code is ${code}\nIt is valid for ${CODE_MINUTES} minutes. If you did not ask for it, ignore this e-mail.\n\nRailway Quarter Management System`);
+      } catch (err) {
+        console.error('[auth] could not send the reset code:', err.message);
+      }
+      currentContext().user = { id: user.id };
+      await audit('auth.password_reset_requested', subject('user', user.id), 'Password reset code e-mailed');
+    }
+  }
+  res.json(FORGOT_REPLY);
+});
+
 const resetSchema = z
   .object({
-    email: reqStr('email'),
-    hrms_id: reqStr('HRMS ID', 20),
-    mobile: reqStr('mobile', 25),
-    date_of_birth: reqStr('date of birth', 10),
+    email: emailField(),
+    code: reqStr('code', 10).pipe(z.string().regex(/^[0-9]{6}$/, 'The code is the 6 digits sent to your email.')),
     password: newPassword,
     password_confirmation: reqStr('password confirmation', 72),
   })
   .refine((d) => d.password === d.password_confirmation, { message: 'The password confirmation does not match.', path: ['password_confirmation'] });
-const lastDigits = (v) => String(v ?? '').replace(/\D/g, '').slice(-10);
 
 router.post('/reset-password', resetLimiter, async (req, res) => {
   const data = validate(resetSchema, req.body);
-  const row = await first(
-    `SELECT u.id, u.mobile, u.is_active, DATE_FORMAT(p.date_of_birth, '%Y-%m-%d') AS dob
-       FROM users u JOIN employee_profiles p ON p.user_id = u.id
-      WHERE u.email = ? AND p.hrms_id = ?`,
-    [data.email.trim(), data.hrms_id.trim().toUpperCase()],
-  );
-  const ok = row && row.is_active && row.dob === data.date_of_birth.trim() && lastDigits(row.mobile) === lastDigits(data.mobile) && lastDigits(data.mobile).length === 10;
-  if (!ok) {
-    const msg = 'The details do not match our records. Check them, or ask the Estate Office to reset your password.';
-    throw new HttpError(422, msg);
+  const bad = () => new HttpError(422, 'The code is wrong or has expired. Ask for a new code.', { code: ['The code is wrong or has expired. Ask for a new code.'] });
+  const user = await first('SELECT id, is_active FROM users WHERE email = ?', [data.email]);
+  if (!user || !user.is_active) throw bad();
+  const row = await first('SELECT id, code_hash, attempts FROM password_resets WHERE user_id = ? AND expires_at > NOW() ORDER BY id DESC LIMIT 1', [user.id]);
+  if (!row || row.attempts >= MAX_CODE_TRIES) throw bad();
+  if (!(await bcrypt.compare(data.code, row.code_hash))) {
+    await query('UPDATE password_resets SET attempts = attempts + 1 WHERE id = ?', [row.id]);
+    throw bad();
   }
-  await query('UPDATE users SET password = ? WHERE id = ?', [await bcrypt.hash(data.password, 10), row.id]);
-  currentContext().user = { id: row.id };
-  await audit('auth.password_reset', subject('user', row.id), 'Password reset by the user after identity check');
+  await query('UPDATE users SET password = ? WHERE id = ?', [await bcrypt.hash(data.password, 10), user.id]);
+  await query('DELETE FROM password_resets WHERE user_id = ?', [user.id]); // a code works once
+  currentContext().user = { id: user.id };
+  await audit('auth.password_reset', subject('user', user.id), 'Password reset with the e-mailed code');
   res.json({ message: 'Your password has been reset. Please sign in.' });
 });
 

@@ -31,7 +31,7 @@ export const missingProfileFields = (profile) => {
   const missing = Object.entries(REQUIRED_PROFILE_FIELDS)
     .filter(([key]) => !profile || !filled(profile[key]))
     .map(([, label]) => label);
-  // SC/ST and Viklang employees must upload their category certificate (General needs none); everyone uploads a service certificate
+  // SC/ST and Handicap / Divyangjan employees must upload their category certificate (General needs none); everyone uploads a service certificate
   if (profile && filled(profile.category) && profile.category !== 'GENERAL' && !filled(profile.category_certificate_id)) missing.push('Category certificate');
   if (!profile || !filled(profile.service_certificate_id)) missing.push('Service certificate');
   return missing;

@@ -13,7 +13,7 @@ DROP TABLE IF EXISTS audit_logs, notification_logs, certificates, documents, app
     retirement_records, vacation_clearances, vacation_requests, occupancies,
     allotments, waiting_list_entries, quarter_applications, quarters,
     family_members, employee_profiles, permission_role, role_user,
-    permissions, roles, users, legacy_waiting_list;
+    permissions, roles, users, legacy_waiting_list, password_resets;
 SET FOREIGN_KEY_CHECKS = 1;
 
 -- ---------------------------------------------------------------- users / RBAC
@@ -90,7 +90,7 @@ CREATE TABLE employee_profiles (
   pay_level            VARCHAR(255) NULL,
   date_of_joining      DATE NULL,
   retirement_date      DATE NULL,
-  category_certificate_id BIGINT UNSIGNED NULL,                        -- documents.id of the SC/ST / Viklang certificate (required unless GENERAL)
+  category_certificate_id BIGINT UNSIGNED NULL,                        -- documents.id of the SC/ST / Handicap-Divyangjan certificate (required unless GENERAL)
   service_certificate_id  BIGINT UNSIGNED NULL,                        -- documents.id of the service certificate (always required)
   has_active_allotment TINYINT(1) NOT NULL DEFAULT 0,
   verification_status  VARCHAR(30) NOT NULL DEFAULT 'pending',          -- pending | verified | changes_requested
@@ -207,6 +207,18 @@ CREATE TABLE waiting_list_entries (
   UNIQUE KEY wle_application_unique (quarter_application_id),
   KEY wle_queue_index (quarter_type, station, is_active),
   CONSTRAINT wle_application_fk FOREIGN KEY (quarter_application_id) REFERENCES quarter_applications (id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- ------------------------------------------------------- Forgot-password codes (sent by e-mail, valid for 10 minutes)
+CREATE TABLE password_resets (
+  id          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  user_id     BIGINT UNSIGNED NOT NULL,
+  code_hash   VARCHAR(255) NOT NULL,        -- bcrypt of the 6-digit code e-mailed to the user
+  expires_at  DATETIME NOT NULL,
+  attempts    TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  created_at  DATETIME NULL,
+  KEY pr_user_index (user_id, created_at),
+  CONSTRAINT pr_user_fk FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 -- ------------------------------------------------------- Imported waiting list (requests made before this system)

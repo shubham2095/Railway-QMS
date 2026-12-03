@@ -26,8 +26,8 @@ export const APPLICATION_STATUSES = [
   'submitted', 'verified', 'waitlisted', 'forwarded', 'approved', 'rejected', 'allotted', 'withdrawn',
 ];
 
-// Three categories: SC/ST and Viklang (disability) both need a category certificate.
-export const CATEGORIES = { GENERAL: 'General', SC_ST: 'SC/ST', VIKLANG: 'Viklang' };
+// Three categories: SC/ST and Handicap / Divyangjan (disability) both need a category certificate.
+export const CATEGORIES = { GENERAL: 'General', SC_ST: 'SC/ST', VIKLANG: 'Handicap / Divyangjan' };
 // ---- drop-down lists of the employee profile ----
 // Department -> designation -> grade pay / pay level / safety come from the Delhi Division designation master
 // (database/data/designations.json, see services/designations.js). The stations and residence types are fixed here.

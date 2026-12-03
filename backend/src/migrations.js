@@ -105,6 +105,17 @@ const COLONY_PREFERENCES_DDL = `CREATE TABLE application_colony_preferences (
   CONSTRAINT acp_application_fk FOREIGN KEY (quarter_application_id) REFERENCES quarter_applications (id) ON DELETE CASCADE
 ) ENGINE=InnoDB`;
 
+const PASSWORD_RESETS_DDL = `CREATE TABLE password_resets (
+  id          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  user_id     BIGINT UNSIGNED NOT NULL,
+  code_hash   VARCHAR(255) NOT NULL,        -- bcrypt of the 6-digit code e-mailed to the user
+  expires_at  DATETIME NOT NULL,
+  attempts    TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  created_at  DATETIME NULL,
+  KEY pr_user_index (user_id, created_at),
+  CONSTRAINT pr_user_fk FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+) ENGINE=InnoDB`;
+
 // Order matters: later entries may reference columns added by earlier ones (AFTER ...).
 const MIGRATIONS = [
   {
@@ -182,6 +193,7 @@ const MIGRATIONS = [
   addColumn('employee_profiles', 'current_address', 'VARCHAR(500) NULL AFTER date_of_birth'),
   createTable('application_colony_preferences', COLONY_PREFERENCES_DDL),
   createTable('legacy_waiting_list', LEGACY_WAITING_LIST_DDL),
+  createTable('password_resets', PASSWORD_RESETS_DDL),
   addColumn('legacy_waiting_list', 'list_name', 'VARCHAR(60) NULL AFTER unit'),
   addColumn('legacy_waiting_list', 'staff_kind', 'VARCHAR(20) NULL AFTER list_name'),
   addColumn('legacy_waiting_list', 'present_accommodation', 'VARCHAR(255) NULL AFTER staff_kind'),

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import AuthShell, { EyeToggle, LangToggle, LockIcon, MailIcon, PhoneIcon, UserIcon, fieldBox, iconBox, inputCls, useAuthConfig, useLang } from '../components/AuthShell.jsx';
 import { useAuth } from '../lib/auth.jsx';
+import { EMAIL_MESSAGE, MOBILE_MESSAGE, isValidEmail, normalizeMobile } from '../lib/validators.js';
 
 const T = {
   title: { en: 'Create your account', hi: 'अपना खाता बनाएँ' },
@@ -9,7 +10,8 @@ const T = {
   name: { en: 'Full name', hi: 'पूरा नाम' },
   email: { en: 'Email ID', hi: 'ईमेल आईडी' },
   mobile: { en: 'Phone number', hi: 'फ़ोन नंबर' },
-  badPhone: { en: 'Enter a valid phone number (10 to 15 digits).', hi: 'सही फ़ोन नंबर दर्ज करें (10 से 15 अंक)।' },
+  badPhone: { en: MOBILE_MESSAGE, hi: 'सही 10 अंकों का मोबाइल नंबर दर्ज करें (6, 7, 8 या 9 से शुरू)।' },
+  badEmail: { en: EMAIL_MESSAGE, hi: 'सही ईमेल आईडी दर्ज करें (जैसे name@example.com)।' },
   pw: { en: 'Password', hi: 'पासवर्ड' },
   pwHint: { en: 'At least 8 characters', hi: 'कम से कम 8 अक्षर' },
   confirm: { en: 'Confirm password', hi: 'पासवर्ड की पुष्टि करें' },
@@ -59,7 +61,8 @@ export default function Signup() {
     setErrors({});
     setMessage('');
     const local = {};
-    if (!/^\+?[0-9]{10,15}$/.test(f.mobile.replace(/[\s\-()]/g, ''))) local.mobile = [t('badPhone')];
+    if (!normalizeMobile(f.mobile)) local.mobile = [t('badPhone')];
+    if (!isValidEmail(f.email)) local.email = [t('badEmail')];
     if (f.password !== f.password_confirmation) local.password_confirmation = [t('mismatch')];
     if (Object.keys(local).length) {
       setErrors(local);
@@ -109,7 +112,7 @@ export default function Signup() {
               <input id="email" name="email" type="email" required autoComplete="email" value={f.email} onChange={set('email')} placeholder="name@example.com" className={inputCls} />
             </Field>
             <Field id="mobile" label={t('mobile')} icon={<PhoneIcon />} error={err('mobile')}>
-              <input id="mobile" name="mobile" type="tel" required autoComplete="tel" maxLength={25} value={f.mobile} onChange={set('mobile')} placeholder="98765 43210" className={inputCls} />
+              <input id="mobile" name="mobile" type="tel" required autoComplete="tel" maxLength={20} value={f.mobile} onChange={set('mobile')} placeholder="98765 43210" className={inputCls} />
             </Field>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field id="password" label={t('pw')} icon={<LockIcon />} error={err('password')}>

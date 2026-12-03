@@ -17,6 +17,7 @@ await applySchema();
 
 const { config } = await import('../src/config/index.js');
 const { createApp } = await import('../src/app.js');
+const { outbox } = await import('../src/services/mailer.js');
 const { seedAll } = await import('../src/scripts/seed.js');
 const { pool } = await import('../src/db.js');
 await seedAll();
@@ -377,7 +378,7 @@ describe('profile: employee id and retirement date are optional, pay level is a 
   });
 });
 
-describe('profile: service certificate for all, category certificate for SC/ST and Viklang', () => {
+describe('profile: service certificate for all, category certificate for SC/ST and Handicap / Divyangjan', () => {
   test('General needs none; other categories are incomplete until the certificate is uploaded; a new category needs a new one', async () => {
     const roles = (await as.super.get('/api/admin/roles')).json.roles;
     const made = await as.super.post('/api/admin/users', { name: 'Cert Test', email: 'cert@rqms.test', mobile: '9000044444', password: 'secret123', is_active: true, roles: [roles.find((r) => r.slug === 'employee').id] });
@@ -434,7 +435,7 @@ describe('profile: service certificate for all, category certificate for SC/ST a
     assert.equal((await c.put('/api/profile', fullProfile({ ...base, category: 'SC_ST' }))).status, 200);
     assert.equal((await c.get('/api/auth/me')).json.user.profile_complete, true);
     assert.equal((await c.put('/api/profile', fullProfile({ ...base, category: 'VIKLANG' }))).status, 200);
-    assert.equal((await c.get('/api/auth/me')).json.user.profile_complete, false, 'Viklang needs its own certificate');
+    assert.equal((await c.get('/api/auth/me')).json.user.profile_complete, false, 'Handicap / Divyangjan needs its own certificate');
     assert.equal((await pool.query('SELECT COUNT(*) AS n FROM documents WHERE id = ?', [docId]))[0][0].n, 0, 'the old certificate was removed');
     assert.equal((await c.form('/api/profile/category-certificate', file('viklang.pdf'))).status, 201);
     assert.equal((await c.get('/api/auth/me')).json.user.profile_complete, true);
@@ -466,7 +467,7 @@ describe('profile: HRMS ID, residence type, drop-down lists, service type from d
     assert.ok(opt.stations.includes('New Delhi (NDLS)'));
 
     // HRMS ID: exactly 6 letters / digits, stored in capitals, unique
-    for (const bad of ['AB12', 'AB12345', 'AB 123', 'AB-123', 'AB12#4', '']) {
+    for (const bad of ['AB12', 'AB12345', 'AB 123', 'AB-123', 'AB12#4', '', 'AAAAAA', '000000', 'ab12cd!']) {
       const r = await put({ hrms_id: bad });
       assert.equal(r.status, 422, `"${bad}" is not a valid HRMS ID`);
       assert.ok(r.json.errors.hrms_id, bad);
@@ -1054,7 +1055,7 @@ describe('employee self-signup', () => {
     assert.equal(res.status, 200, res.text);
     const after = (await c.get('/api/profile')).json.user;
     assert.equal(after.name, 'Sita K. Verma');
-    assert.equal(after.mobile, '+919811122222');
+    assert.equal(after.mobile, '9811122222', 'stored as 10 digits');
     assert.equal(after.email, 'sita@example.com');
     await c.put('/api/profile', fullProfile({ name: 'Sita Verma', mobile: '9811111111', employee_id: 'EMP7777', hrms_id: 'PF7777' }));
   });
@@ -1232,19 +1233,28 @@ describe('employee self-signup', () => {
     assert.equal((await c.post('/api/auth/register', form({ email: 'p1@example.com', mobile: '' }))).status, 422, 'phone required');
     const noPhone = form({ email: 'p1@example.com' }); delete noPhone.mobile;
     assert.ok((await c.post('/api/auth/register', noPhone)).json.errors.mobile, 'phone missing');
-    for (const bad of ['12345', 'abcdefghij', '98111-1111', '+1234567890123456789']) {
+    for (const bad of ['12345', 'abcdefghij', '98111-1111', '+1234567890123456789', '1234567890', '5987654321', '9999999999', '0000000000', '98765432101', '+44 7911 123456', '98765 4321a']) {
       const r = await c.post('/api/auth/register', form({ email: 'p2@example.com', mobile: bad }));
       assert.equal(r.status, 422, `rejects phone "${bad}"`);
-      assert.match(r.json.errors.mobile[0], /valid phone number/);
+      assert.match(r.json.errors.mobile[0], /valid 10-digit mobile number/);
     }
     // formatting characters are accepted and stripped
     assert.equal((await c.post('/api/auth/register', form({ email: 'p3@example.com', mobile: '+91 98765-43210' }))).status, 201);
-    assert.equal((await pool.query("SELECT mobile FROM users WHERE email = 'p3@example.com'"))[0][0].mobile, '+919876543210');
+    assert.equal((await pool.query("SELECT mobile FROM users WHERE email = 'p3@example.com'"))[0][0].mobile, '9876543210', 'the +91 and formatting are dropped');
 
     const empty = await c.post('/api/auth/register', {});
     assert.equal(empty.status, 422);
     assert.ok(empty.json.errors.name && empty.json.errors.email && empty.json.errors.password && empty.json.errors.mobile);
     assert.equal((await c.post('/api/auth/register', form({ email: 'not-an-email' }))).status, 422);
+    // email: strictly a real address
+    for (const bad of ['a@b', 'a@b.c', 'a b@example.com', '.a@example.com', 'a.@example.com', 'a..b@example.com', 'a@-example.com', 'a@example..com', 'a@exam_ple.com', 'a@example.c0m', '@example.com', 'a@@example.com', 'a@example.com.', 'a,b@example.com', `${'x'.repeat(65)}@example.com`]) {
+      const r = await c.post('/api/auth/register', form({ email: bad }));
+      assert.equal(r.status, 422, `rejects email "${bad}"`);
+      assert.ok(r.json.errors.email, bad);
+    }
+    // a good one is stored in lower case
+    assert.equal((await c.post('/api/auth/register', form({ email: 'Good.Name+rqms@Example.CO.in', mobile: '9876500001' }))).status, 201);
+    assert.equal((await pool.query("SELECT COUNT(*) AS n FROM users WHERE email = 'good.name+rqms@example.co.in'"))[0][0].n, 1);
 
     // none of the failed attempts created an account
     assert.equal((await pool.query("SELECT COUNT(*) AS n FROM users WHERE email LIKE 'a_@example.com' OR email IN ('not-an-email', 'p1@example.com', 'p2@example.com')"))[0][0].n, 0);
@@ -1453,22 +1463,84 @@ describe('passwords: change (signed in) and reset (forgot)', () => {
     await assert.rejects(() => client().login('pw@rqms.test', 'oldpass123'));
     await client().login('pw@rqms.test', 'newpass456');
 
-    // reset (no sign-in): email + HRMS ID + mobile + date of birth must all match
+    // forgot password (no sign-in): the e-mail ID gets a 6-digit code, the code + a new password reset it
     const anon = client();
-    const rs = (over) => anon.post('/api/auth/reset-password', { email: 'pw@rqms.test', hrms_id: 'pwd001', mobile: '+91 90000-66666', date_of_birth: dob, password: 'resetpass789', password_confirmation: 'resetpass789', ...over });
-    for (const bad of [{ email: 'nobody@rqms.test' }, { hrms_id: 'ZZZ999' }, { mobile: '9111111111' }, { date_of_birth: isoYears(-31) }]) {
-      const r = await rs(bad);
-      assert.equal(r.status, 422, JSON.stringify(bad));
-      assert.match(r.json.message, /do not match our records/);
-    }
-    assert.equal((await rs({ password: 'tiny', password_confirmation: 'tiny' })).status, 422);
-    assert.equal((await rs({ email: 'clerk@rqms.test' })).status, 422, 'an account without a matching profile cannot be reset this way');
+    const codeFor = (email) => [...outbox].reverse().find((m) => m.to === email && /reset code/i.test(m.subject))?.text.match(/code is (\d{6})/)?.[1];
+    const same = (await anon.post('/api/auth/forgot-password', { email: 'nobody@rqms.test' })).json.message;
+    assert.equal(outbox.filter((m) => m.to === 'nobody@rqms.test').length, 0, 'no mail for an unknown address');
+    assert.equal((await anon.post('/api/auth/forgot-password', { email: 'pw@rqms.test' })).json.message, same, 'same answer whether registered or not');
+    assert.ok((await anon.post('/api/auth/forgot-password', { email: 'not-an-email' })).json.errors.email);
+    const code = codeFor('pw@rqms.test');
+    assert.match(code, /^\d{6}$/);
+    assert.equal(outbox.filter((m) => m.to === 'pw@rqms.test').length, 1);
+    await anon.post('/api/auth/forgot-password', { email: 'pw@rqms.test' });
+    assert.equal(outbox.filter((m) => m.to === 'pw@rqms.test').length, 1, 'one code a minute');
+
+    const rs = (over) => anon.post('/api/auth/reset-password', { email: 'pw@rqms.test', code, password: 'resetpass789', password_confirmation: 'resetpass789', ...over });
+    assert.ok((await rs({ code: '12ab' })).json.errors.code);
+    assert.equal((await rs({ code: code === '000000' ? '111111' : '000000' })).status, 422, 'a wrong code');
+    assert.equal((await rs({ email: 'nobody@rqms.test' })).status, 422);
+    assert.ok((await rs({ password: 'tiny', password_confirmation: 'tiny' })).json.errors.password);
+    assert.ok((await rs({ password_confirmation: 'different123' })).json.errors.password_confirmation);
     assert.equal((await rs({})).status, 200);
+    assert.equal((await rs({})).status, 422, 'a code works once');
     await assert.rejects(() => client().login('pw@rqms.test', 'newpass456'));
     await client().login('pw@rqms.test', 'resetpass789');
+
+    // too many wrong tries burn the code; an expired code does not work
+    await pool.query("DELETE FROM password_resets");
+    await anon.post('/api/auth/forgot-password', { email: 'pw@rqms.test' });
+    const code2 = codeFor('pw@rqms.test');
+    for (let i = 0; i < 5; i++) await rs({ code: code2 === '999999' ? '888888' : '999999' });
+    assert.equal((await rs({ code: code2 })).status, 422, 'five wrong tries and the code is dead');
+    await pool.query("DELETE FROM password_resets");
+    await pool.query("UPDATE users SET is_active = 1 WHERE email = 'pw@rqms.test'");
+    await anon.post('/api/auth/forgot-password', { email: 'pw@rqms.test' });
+    const code3 = codeFor('pw@rqms.test');
+    await pool.query("UPDATE password_resets SET expires_at = DATE_SUB(NOW(), INTERVAL 1 MINUTE)");
+    assert.equal((await rs({ code: code3 })).status, 422, 'an expired code');
+    // staff accounts (no employee profile) can reset too
+    await pool.query("DELETE FROM password_resets");
+    await anon.post('/api/auth/forgot-password', { email: 'clerk@rqms.test' });
+    assert.match(codeFor('clerk@rqms.test'), /^\d{6}$/);
+    await pool.query("DELETE FROM password_resets");
     const logs = (await pool.query("SELECT action FROM audit_logs WHERE action IN ('auth.password_change','auth.password_reset')"))[0].map((r) => r.action);
     assert.ok(logs.includes('auth.password_change') && logs.includes('auth.password_reset'), 'both are audited');
 
     await as.super.del(`/api/admin/users/${made.json.id}`);
+  });
+});
+
+describe('strict validation of mobile, email and HRMS ID everywhere', () => {
+  test('admin user form, profile and password reset use the same rules', async () => {
+    const roles = (await as.super.get('/api/admin/roles')).json.roles;
+    const emp = roles.find((r) => r.slug === 'employee').id;
+    const mk = (over) => as.super.post('/api/admin/users', { name: 'Strict One', email: 'strict1@rqms.test', mobile: '9876500002', password: 'secret123', is_active: true, roles: [emp], ...over });
+    assert.ok((await mk({ email: 'strict@' })).json.errors.email);
+    assert.ok((await mk({ email: 'a..b@rqms.test' })).json.errors.email);
+    assert.ok((await mk({ mobile: '12345' })).json.errors.mobile);
+    assert.ok((await mk({ mobile: '9999999999' })).json.errors.mobile);
+    const okUser = await mk({ mobile: '+91 98765-00002' });
+    assert.equal(okUser.status, 201, okUser.text);
+    assert.equal((await pool.query("SELECT mobile FROM users WHERE email = 'strict1@rqms.test'"))[0][0].mobile, '9876500002');
+    assert.equal((await mk({ email: 'strict2@rqms.test', mobile: '' })).status, 201, 'mobile stays optional for staff accounts');
+
+    // profile: mobile and HRMS ID
+    const c = client(); await c.login('strict1@rqms.test', 'secret123');
+    const put = (over) => c.put('/api/profile', fullProfile({ name: 'Strict One', mobile: '9876500002', hrms_id: 'STR001', employee_id: '', ...over }));
+    assert.ok((await put({ mobile: '1234567890' })).json.errors.mobile);
+    assert.ok((await put({ hrms_id: 'STR00' })).json.errors.hrms_id);
+    assert.ok((await put({ hrms_id: 'BBBBBB' })).json.errors.hrms_id);
+    assert.equal((await put({})).status, 200);
+
+    // forgot password: the e-mail format rule applies before any lookup
+    const anon = client();
+    assert.ok((await anon.post('/api/auth/forgot-password', { email: 'nope' })).json.errors.email);
+    assert.ok((await anon.post('/api/auth/reset-password', { email: 'a..b@rqms.test', code: '123456', password: 'resetpass789', password_confirmation: 'resetpass789' })).json.errors.email);
+
+    for (const e of ['strict1@rqms.test', 'strict2@rqms.test']) {
+      const row = (await pool.query('SELECT id FROM users WHERE email = ?', [e]))[0][0];
+      if (row) await as.super.del(`/api/admin/users/${row.id}`);
+    }
   });
 });

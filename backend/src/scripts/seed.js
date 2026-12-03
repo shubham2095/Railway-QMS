@@ -165,7 +165,7 @@ export async function seedDemo(roleIds) {
     retirement_date: yearsAhead(12),
   });
 
-  // Everyone carries a service certificate and SC/ST / Viklang employees a category certificate: give the demo ones placeholders.
+  // Everyone carries a service certificate and SC/ST / Handicap-Divyangjan employees a category certificate: give the demo ones placeholders.
   const placeholder = async (profileId, userId, kind, title, column) => {
     const profile = await first(`SELECT ${column} AS ptr FROM employee_profiles WHERE id = ?`, [profileId]);
     if (profile.ptr) return;

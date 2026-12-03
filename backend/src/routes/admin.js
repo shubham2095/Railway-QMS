@@ -7,7 +7,7 @@ import { config } from '../config/index.js';
 import { find, first, insert, isDuplicateKey, query, scalar, transaction, update } from '../db.js';
 import { requirePermission, requireRole } from '../middleware/auth.js';
 import { audit, subject } from '../services/audit.js';
-import { HttpError, bool, idParam, optStr, reqStr, validate } from '../utils/http.js';
+import { HttpError, bool, emailField, idParam, optPhoneField, reqStr, validate } from '../utils/http.js';
 import { like, paginate } from '../utils/paginate.js';
 
 const router = Router();
@@ -15,8 +15,8 @@ router.use(requirePermission('users.manage'));
 
 const base = {
   name: reqStr('name', 120),
-  email: reqStr('email').pipe(z.string().regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/, 'The email must be a valid email address.')),
-  mobile: optStr('mobile', 20),
+  email: emailField(),
+  mobile: optPhoneField(),
   is_active: bool,
   roles: z.preprocess((v) => (v === undefined ? [] : [].concat(v)), z.array(z.coerce.number().int())),
 };

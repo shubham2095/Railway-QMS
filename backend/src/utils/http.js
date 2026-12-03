@@ -47,11 +47,55 @@ export const reqStr = (label, max = 255) =>
       .max(max, `The ${label} must not be greater than ${max} characters.`),
   );
 
-/** Phone number: 10-15 digits with an optional leading +; spaces, dashes and brackets are ignored (and stripped). */
+/**
+ * Strict contact / identity validators. Keep in sync with frontend/src/lib/validators.js.
+ */
+
+/** Indian mobile number: 10 digits starting 6-9; spaces, dashes and brackets and a +91 / 91 / 0 prefix are accepted and dropped. */
+export const normalizeMobile = (v) => {
+  let d = String(v ?? '').replace(/[\s\-()]/g, '');
+  if (!/^\+?[0-9]+$/.test(d)) return null;
+  d = d.replace(/^\+/, '');
+  if (d.length === 12 && d.startsWith('91')) d = d.slice(2);
+  else if (d.length === 11 && d.startsWith('0')) d = d.slice(1);
+  return /^[6-9][0-9]{9}$/.test(d) && !/^(\d)\1{9}$/.test(d) ? d : null;
+};
+export const MOBILE_MESSAGE = 'Enter a valid 10-digit mobile number starting with 6, 7, 8 or 9.';
 export const phoneField = (label = 'phone number') =>
-  reqStr(label, 25)
-    .transform((v) => v.replace(/[\s\-()]/g, ''))
-    .pipe(z.string().regex(/^\+?[0-9]{10,15}$/, 'Enter a valid phone number (10 to 15 digits).'));
+  reqStr(label, 25).transform((v, ctx) => {
+    const m = normalizeMobile(v);
+    if (!m) ctx.addIssue({ code: 'custom', message: MOBILE_MESSAGE });
+    return m ?? v;
+  });
+/** Optional mobile (blank allowed), strict when given. */
+export const optPhoneField = () =>
+  z.preprocess(
+    (v) => (typeof v === 'string' ? blankToUndef(v.trim()) : blankToUndef(v)),
+    z.string().max(25).transform((v, ctx) => {
+      const m = normalizeMobile(v);
+      if (!m) ctx.addIssue({ code: 'custom', message: MOBILE_MESSAGE });
+      return m ?? v;
+    }).optional(),
+  );
+
+/** E-mail: a real address - letters / digits with single . _ % + - separators in the name, a dotted domain, a letters-only ending (2+). Stored in lower case. */
+const EMAIL_RE = /^[A-Za-z0-9]+(?:[._%+-][A-Za-z0-9]+)*@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,24}$/;
+export const isValidEmail = (v) => typeof v === 'string' && v.length <= 254 && v.split('@')[0].length <= 64 && EMAIL_RE.test(v);
+export const EMAIL_MESSAGE = 'Enter a valid email address (for example name@example.com).';
+export const emailField = () =>
+  z.preprocess(
+    (v) => (typeof v === 'string' ? v.trim().toLowerCase() : v),
+    z.string({ error: 'The email field is required.' }).min(1, 'The email field is required.').refine(isValidEmail, EMAIL_MESSAGE),
+  );
+
+/** HRMS ID: exactly 6 letters / digits (stored in capitals), not one character repeated. */
+export const HRMS_MESSAGE = 'The HRMS ID must be exactly 6 letters or digits (no spaces or symbols).';
+export const isValidHrms = (v) => typeof v === 'string' && /^[A-Z0-9]{6}$/.test(v) && !/^(.)\1{5}$/.test(v);
+export const hrmsIdField = () =>
+  z.preprocess(
+    (v) => (typeof v === 'string' ? v.trim().toUpperCase() : v),
+    z.string({ error: 'The HRMS ID field is required.' }).min(1, 'The HRMS ID field is required.').refine(isValidHrms, HRMS_MESSAGE),
+  );
 
 export const optStr = (label, max = 255) =>
   z.preprocess(

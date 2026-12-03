@@ -45,6 +45,7 @@ const profileSchema = z
       z.coerce.number({ error: 'The grade pay field is required.' }).refine((n) => GRADE_PAYS.includes(n), 'Choose the grade pay from the list.'),
     ),
     pay_level: reqEnum('pay level', PAY_LEVELS),
+    date_of_appointment: reqDate('date of appointment'),
     date_of_joining: reqDate('date of joining in current pay'),
     retirement_date: optDate('retirement date'), // optional
   })
@@ -58,6 +59,9 @@ const profileSchema = z
     }
   })
   .refine((d) => d.date_of_birth < todayStr(), { message: 'The date of birth must be in the past.', path: ['date_of_birth'] })
+  .refine((d) => d.date_of_appointment > d.date_of_birth, { message: 'The date of appointment must be after the date of birth.', path: ['date_of_appointment'] })
+  .refine((d) => d.date_of_appointment <= todayStr(), { message: 'The date of appointment cannot be in the future.', path: ['date_of_appointment'] })
+  .refine((d) => d.date_of_appointment <= d.date_of_joining, { message: 'The date of appointment cannot be after the date of joining in current pay.', path: ['date_of_appointment'] })
   .refine((d) => d.date_of_joining > d.date_of_birth, { message: 'The date of joining in current pay must be after the date of birth.', path: ['date_of_joining'] })
   .refine((d) => d.date_of_joining <= todayStr(), { message: 'The date of joining in current pay cannot be in the future.', path: ['date_of_joining'] })
   .refine((d) => !d.retirement_date || d.retirement_date > d.date_of_joining, { message: 'The retirement date must be after the date of joining in current pay.', path: ['retirement_date'] });
@@ -91,6 +95,7 @@ const uploadCertificate = multer({
 const DOCS = {
   category: { column: 'category_certificate_id', docCategory: 'category_certificate' },
   service: { column: 'service_certificate_id', docCategory: 'service_certificate' },
+  payslip: { column: 'payslip_id', docCategory: 'payslip' },
 };
 
 /** Remove one of the profile's certificates (document row + file) and clear its pointer. */
@@ -139,6 +144,7 @@ router.get('/', async (req, res) => {
     profile: shapeProfile(profile),
     category_certificate: profile ? await certificateOf(profile.id, profile.category_certificate_id) : null,
     service_certificate: profile ? await certificateOf(profile.id, profile.service_certificate_id) : null,
+    payslip: profile ? await certificateOf(profile.id, profile.payslip_id) : null,
     verification: profile && {
       status: profile.verification_status,
       remarks: profile.verification_remarks,
@@ -197,6 +203,7 @@ router.put('/', requireApplicant, async (req, res) => {
     service_type: serviceTypeOf(data.designation), // safety category = essential, never typed
     grade_pay: data.grade_pay,
     pay_level: data.pay_level,
+    date_of_appointment: data.date_of_appointment,
     date_of_joining: data.date_of_joining,
     retirement_date: data.retirement_date ?? null,
   };
@@ -217,7 +224,7 @@ router.put('/', requireApplicant, async (req, res) => {
   res.json({ message: 'Profile saved.' });
 });
 
-// POST /api/profile/category-certificate | /service-certificate  (multipart: certificate)
+// POST /api/profile/category-certificate | /service-certificate | /payslip  (multipart: certificate)
 //   category: SC/ST and Handicap / Divyangjan employees only; service: everybody (signed by the reporting in-charge)
 const certificateUpload = (kind) => [
   requireApplicant,
@@ -231,7 +238,7 @@ const certificateUpload = (kind) => [
     const file = req.file;
     try {
       const profile = req.user.profile;
-      const label = kind === 'category' ? `Category certificate (${CATEGORIES[profile?.category] ?? ''})` : 'Service certificate';
+      const label = kind === 'category' ? `Category certificate (${CATEGORIES[profile?.category] ?? ''})` : kind === 'payslip' ? 'Payslip' : 'Service certificate';
       if (!profile) throw new HttpError(422, 'Save your profile first, then upload the certificate.', { certificate: ['Save your profile first.'] });
       if (kind === 'category' && profile.category === 'GENERAL') throw new HttpError(422, 'A category certificate is needed only for SC/ST or Handicap / Divyangjan.', { certificate: ['Not needed for the General category.'] });
       if (!file) throw new HttpError(422, 'Choose the certificate file to upload.', { certificate: ['The certificate field is required.'] });
@@ -253,7 +260,7 @@ const certificateUpload = (kind) => [
       });
       await update('employee_profiles', profile.id, { [DOCS[kind].column]: id });
       await audit('profile.certificate', subject('user', req.user.id), `${label} uploaded`);
-      res.status(201).json({ id, message: `${kind === 'category' ? 'Category' : 'Service'} certificate uploaded.` });
+      res.status(201).json({ id, message: kind === 'payslip' ? 'Payslip uploaded.' : `${kind === 'category' ? 'Category' : 'Service'} certificate uploaded.` });
     } catch (err) {
       if (file) await fsp.rm(file.path, { force: true }).catch(() => {});
       throw err;
@@ -262,6 +269,7 @@ const certificateUpload = (kind) => [
 ];
 router.post('/category-certificate', ...certificateUpload('category'));
 router.post('/service-certificate', ...certificateUpload('service'));
+router.post('/payslip', ...certificateUpload('payslip'));
 
 // GET /api/profile/service-certificate-sample - the blank format employees take to their reporting in-charge
 router.get('/service-certificate-sample', (_req, res) => {

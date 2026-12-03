@@ -61,6 +61,7 @@ router.get('/:id', async (req, res) => {
     family_members: family.map((m) => ({ ...m, is_dependent: !!m.is_dependent })),
     applications,
     category_certificate: p.category_certificate_id ? await first('SELECT id, original_name, size, mime, created_at FROM documents WHERE id = ?', [p.category_certificate_id]) : null,
+    payslip: p.payslip_id ? await first('SELECT id, original_name, size, mime, created_at FROM documents WHERE id = ?', [p.payslip_id]) : null,
     service_certificate: p.service_certificate_id ? await first('SELECT id, original_name, size, mime, created_at FROM documents WHERE id = ?', [p.service_certificate_id]) : null,
   });
 });

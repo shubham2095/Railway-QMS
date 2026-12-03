@@ -136,6 +136,7 @@ export async function seedDemo(roleIds) {
       service_type: roleSlug === 'employee' ? 'essential' : 'non_essential',
       grade_pay: 4200, // entitled up to Type-III
       pay_level: 'Level-6',
+      date_of_appointment: yearsAgo(10),
       date_of_joining: yearsAgo(10),
       retirement_date: yearsAhead(20),
     });
@@ -161,6 +162,7 @@ export async function seedDemo(roleIds) {
     service_type: 'non_essential',
     grade_pay: 4200,
     pay_level: 'Level-6',
+    date_of_appointment: yearsAgo(18),
     date_of_joining: yearsAgo(18),
     retirement_date: yearsAhead(12),
   });
@@ -182,6 +184,7 @@ export async function seedDemo(roleIds) {
   const profilesWithUsers = await query('SELECT id, user_id, category FROM employee_profiles');
   for (const p of profilesWithUsers) {
     await placeholder(p.id, p.user_id, 'service_certificate', 'Service certificate', 'service_certificate_id');
+    await placeholder(p.id, p.user_id, 'payslip', 'Payslip', 'payslip_id');
     if (p.category !== 'GENERAL') await placeholder(p.id, p.user_id, 'category_certificate', 'Category certificate', 'category_certificate_id');
   }
 

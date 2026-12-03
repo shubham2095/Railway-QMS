@@ -215,6 +215,7 @@ router.get('/:id', async (req, res) => {
     documents,
     category_certificate: await certificateOf(profileRow?.category_certificate_id),
     service_certificate: await certificateOf(profileRow?.service_certificate_id),
+    payslip: await certificateOf(profileRow?.payslip_id),
     allotment,
   });
 });

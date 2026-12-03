@@ -21,6 +21,7 @@ export const REQUIRED_PROFILE_FIELDS = {
   service_type: 'Service type',
   grade_pay: 'Grade pay',
   pay_level: 'Pay level',
+  date_of_appointment: 'Date of appointment',
   date_of_joining: 'Date of joining in current pay',
 };
 
@@ -34,6 +35,7 @@ export const missingProfileFields = (profile) => {
   // SC/ST and Handicap / Divyangjan employees must upload their category certificate (General needs none); everyone uploads a service certificate
   if (profile && filled(profile.category) && profile.category !== 'GENERAL' && !filled(profile.category_certificate_id)) missing.push('Category certificate');
   if (!profile || !filled(profile.service_certificate_id)) missing.push('Service certificate');
+  if (!profile || !filled(profile.payslip_id)) missing.push('Payslip');
   return missing;
 };
 
@@ -41,7 +43,7 @@ export const missingProfileFields = (profile) => {
 export const completeProfileSql = (alias = 'p') =>
   Object.keys(REQUIRED_PROFILE_FIELDS)
     .map((k) => `(${alias}.${k} IS NOT NULL AND TRIM(CAST(${alias}.${k} AS CHAR)) <> '')`)
-    .concat(`(${alias}.category = 'GENERAL' OR ${alias}.category_certificate_id IS NOT NULL)`, `${alias}.service_certificate_id IS NOT NULL`)
+    .concat(`(${alias}.category = 'GENERAL' OR ${alias}.category_certificate_id IS NOT NULL)`, `${alias}.service_certificate_id IS NOT NULL`, `${alias}.payslip_id IS NOT NULL`)
     .join(' AND ');
 
 export const VERIFICATION_STATUSES = ['pending', 'verified', 'changes_requested'];

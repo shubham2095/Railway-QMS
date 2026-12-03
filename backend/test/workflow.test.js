@@ -51,8 +51,10 @@ function client() {
       const r = await call('PUT', u, b);
       // a saved, full profile gets the mandatory service certificate unless the test handles it
       if (u === '/api/profile' && r.status === 200 && !this.manualService) {
-        const fd = new FormData(); fd.append('certificate', new Blob(['%PDF-1.1 service'], { type: 'application/pdf' }), 'service-certificate.pdf');
-        await call('POST', '/api/profile/service-certificate', fd);
+        for (const [url, name] of [['/api/profile/service-certificate', 'service-certificate.pdf'], ['/api/profile/payslip', 'payslip.pdf']]) {
+          const fd = new FormData(); fd.append('certificate', new Blob(['%PDF-1.1 doc'], { type: 'application/pdf' }), name);
+          await call('POST', url, fd);
+        }
       }
       return r;
     },
@@ -73,11 +75,16 @@ const fullProfile = (over = {}) => ({
   employee_id: 'EMP5555', hrms_id: 'PF5555', father_name: 'Mohan Lal', date_of_birth: isoYears(-30),
   address_type: 'private', current_address: '12 Railway Colony, New Delhi 110001', designation: 'Jr. Clerk', department: 'PERSONNEL',
   station: 'New Delhi (NDLS)', category: 'GENERAL',
-  grade_pay: 4200, pay_level: 'Level-6', date_of_joining: isoYears(-5), retirement_date: isoYears(25), ...over,
+  grade_pay: 4200, pay_level: 'Level-6', date_of_appointment: isoYears(-6), date_of_joining: isoYears(-5), retirement_date: isoYears(25), ...over,
 });
 
 /** the service certificate every employee must upload to complete the profile */
-const svcCert = (c) => { const fd = new FormData(); fd.append('certificate', new Blob(['%PDF-1.1 service'], { type: 'application/pdf' }), 'service-certificate.pdf'); return c.form('/api/profile/service-certificate', fd); };
+const svcCert = async (c) => {
+  const up = (url, name) => { const fd = new FormData(); fd.append('certificate', new Blob(['%PDF-1.1 doc'], { type: 'application/pdf' }), name); return c.form(url, fd); };
+  const pay = await up('/api/profile/payslip', 'payslip.pdf');
+  assert.equal(pay.status, 201, pay.text);
+  return up('/api/profile/service-certificate', 'service-certificate.pdf');
+};
 
 const as = {};
 
@@ -393,11 +400,13 @@ describe('profile: service certificate for all, category certificate for SC/ST a
     // the service certificate is mandatory for everybody
     let me = (await c.get('/api/auth/me')).json.user;
     assert.equal(me.profile_complete, false);
-    assert.deepEqual(me.missing_profile_fields, ['Service certificate']);
+    assert.deepEqual(me.missing_profile_fields, ['Service certificate', 'Payslip']);
     assert.equal((await c.form('/api/profile/service-certificate', new FormData())).status, 422, 'a file must be sent');
+    assert.equal((await c.form('/api/profile/payslip', new FormData())).status, 422, 'a payslip file must be sent');
     assert.equal((await svcCert(c)).status, 201);
     assert.equal((await c.get('/api/auth/me')).json.user.profile_complete, true);
     assert.equal((await c.get('/api/profile')).json.service_certificate.original_name, 'service-certificate.pdf');
+    assert.equal((await c.get('/api/profile')).json.payslip.original_name, 'payslip.pdf');
     assert.equal((await c.form('/api/profile/category-certificate', file())).status, 422, 'General has no certificate to upload');
     const sample = await c.get('/api/profile/service-certificate-sample');
     assert.equal(sample.status, 200, 'the sample certificate can be downloaded');
@@ -996,7 +1005,7 @@ describe('employee self-signup', () => {
     assert.deepEqual(me.user.missing_profile_fields, [
       'HRMS ID', "Father's name", 'Date of birth', 'Current residence', 'Current address',
       'Designation', 'Department', 'Station',
-      'Category', 'Service type', 'Grade pay', 'Pay level', 'Date of joining in current pay', 'Service certificate',
+      'Category', 'Service type', 'Grade pay', 'Pay level', 'Date of appointment', 'Date of joining in current pay', 'Service certificate', 'Payslip',
     ]);
     for (const url of ['/api/quarters', '/api/admin/users', '/api/audit', '/api/reports', '/api/waiting-list']) {
       assert.equal((await c.get(url)).status, 403, url);
@@ -1078,6 +1087,13 @@ describe('employee self-signup', () => {
     const joinBeforeBirth = await c.put('/api/profile', fullProfile({ ...base, date_of_birth: isoYears(-3), date_of_joining: isoYears(-5) }));
     assert.equal(joinBeforeBirth.status, 422);
     assert.match(joinBeforeBirth.json.errors.date_of_joining[0], /after the date of birth/);
+    // date of appointment: required, a real date, after birth, not in the future, not after the joining in the current pay
+    assert.ok((await c.put('/api/profile', fullProfile({ ...base, date_of_appointment: '' }))).json.errors.date_of_appointment, 'required');
+    assert.ok((await c.put('/api/profile', fullProfile({ ...base, date_of_appointment: 'not-a-date' }))).json.errors.date_of_appointment);
+    assert.match((await c.put('/api/profile', fullProfile({ ...base, date_of_appointment: isoYears(1) }))).json.errors.date_of_appointment[0], /cannot be in the future/);
+    assert.match((await c.put('/api/profile', fullProfile({ ...base, date_of_appointment: isoYears(-4), date_of_joining: isoYears(-5) }))).json.errors.date_of_appointment[0], /cannot be after the date of joining/);
+    assert.match((await c.put('/api/profile', fullProfile({ ...base, date_of_birth: isoYears(-3), date_of_appointment: isoYears(-5), date_of_joining: isoYears(-2) }))).json.errors.date_of_appointment[0], /after the date of birth/);
+    assert.equal((await c.put('/api/profile', fullProfile({ ...base, date_of_appointment: isoYears(-5), date_of_joining: isoYears(-5) }))).status, 200, 'same day is fine');
     assert.ok((await c.put('/api/profile', fullProfile({ ...base, father_name: '' }))).json.errors.father_name);
     assert.ok((await c.put('/api/profile', fullProfile({ ...base, current_address: '   ' }))).json.errors.current_address);
     assert.equal((await c.put('/api/profile', fullProfile({ ...base, current_address: 'x'.repeat(501) }))).status, 422);

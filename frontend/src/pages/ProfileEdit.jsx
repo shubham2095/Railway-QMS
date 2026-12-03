@@ -15,7 +15,7 @@ const EMPTY = {
   name: '', email: '', mobile: '', father_name: '', date_of_birth: '',
   address_type: '', current_address: '', quarter_type: '', quarter_colony: '', quarter_number: '',
   employee_id: '', hrms_id: '', designation: '', department: '', station: '',
-  category: '', grade_pay: '', pay_level: '', date_of_joining: '', retirement_date: '',
+  category: '', grade_pay: '', pay_level: '', date_of_appointment: '', date_of_joining: '', retirement_date: '',
 };
 // stored on the employee profile (name / email / mobile live on the login account)
 const PROFILE_FIELDS = Object.keys(EMPTY).filter((k) => !['name', 'email', 'mobile'].includes(k));
@@ -85,6 +85,7 @@ export default function ProfileEdit() {
   const [localErr, setLocalErr] = useState(null); // strict mobile / HRMS ID checks done in the browser
   const [certFile, setCertFile] = useState(null); // SC/ST / Handicap-Divyangjan certificate chosen in this form
   const [svcFile, setSvcFile] = useState(null); // service certificate chosen in this form
+  const [payFile, setPayFile] = useState(null); // payslip chosen in this form
   const set = (k) => (e) => setF((s) => ({ ...s, [k]: e.target.value }));
 
   useEffect(() => {
@@ -115,6 +116,7 @@ export default function ProfileEdit() {
   const needsCert = !!f.category && f.category !== 'GENERAL';
   const haveCert = !!savedCert && f.category === savedCategory;
   const savedService = q.data?.service_certificate;
+  const savedPayslip = q.data?.payslip;
 
   const submit = async (e) => {
     e.preventDefault();
@@ -135,6 +137,11 @@ export default function ProfileEdit() {
         const fd = new FormData();
         fd.append('certificate', svcFile);
         await api.upload('/profile/service-certificate', fd);
+      }
+      if (payFile) {
+        const fd = new FormData();
+        fd.append('certificate', payFile);
+        await api.upload('/profile/payslip', fd);
       }
       return res;
     });
@@ -246,7 +253,8 @@ export default function ProfileEdit() {
               )}
               <Pick label="Grade Pay (₹)" name="grade_pay" f={f} set={set} options={lists.grade_pays} placeholder="Select grade pay…" />
               <Pick label="Pay Level" name="pay_level" f={f} set={set} options={lists.pay_levels} placeholder="Select pay level…" />
-              <Text label="Date of Joining in Current Pay" name="date_of_joining" f={f} set={set} type="date" min={f.date_of_birth || undefined} max={todayIso()} />
+              <Text label="Date of Appointment" name="date_of_appointment" f={f} set={set} type="date" min={f.date_of_birth || undefined} max={f.date_of_joining || todayIso()} />
+              <Text label="Date of Joining in Current Pay" name="date_of_joining" f={f} set={set} type="date" min={f.date_of_appointment || f.date_of_birth || undefined} max={todayIso()} />
               <Text label="Retirement Date" name="retirement_date" f={f} set={set} type="date" min={f.date_of_joining || undefined} optional />
               <div className="sm:col-span-2 rounded-lg border border-edge bg-canvas/60 p-3">
                 <label className="lbl" htmlFor="service_certificate">Service Certificate<Required /></label>
@@ -259,6 +267,17 @@ export default function ProfileEdit() {
                 )}
                 <input id="service_certificate" type="file" accept=".pdf,.jpg,.jpeg,.png" required={!savedService}
                   onChange={(e) => setSvcFile(e.target.files[0] ?? null)}
+                  className="mt-2 w-full min-w-0 text-sm text-slate-600 file:mr-3 file:rounded-md file:border-0 file:bg-rail file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:bg-ink" />
+              </div>
+              <div className="sm:col-span-2 rounded-lg border border-edge bg-canvas/60 p-3">
+                <label className="lbl" htmlFor="payslip">Payslip<Required /></label>
+                <p className="mt-0.5 text-sm font-medium text-ink">Attach your latest payslip</p>
+                <p className="mt-0.5 text-xs text-slate-500">PDF, JPG or PNG, up to 5 MB.</p>
+                {savedPayslip && !payFile && (
+                  <p className="mt-2 text-sm text-emerald-700">Already uploaded: <a className="font-semibold underline" href={`/api/documents/${savedPayslip.id}`}>{savedPayslip.original_name}</a>. Choose a file only to replace it.</p>
+                )}
+                <input id="payslip" type="file" accept=".pdf,.jpg,.jpeg,.png" required={!savedPayslip}
+                  onChange={(e) => setPayFile(e.target.files[0] ?? null)}
                   className="mt-2 w-full min-w-0 text-sm text-slate-600 file:mr-3 file:rounded-md file:border-0 file:bg-rail file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:bg-ink" />
               </div>
             </div>

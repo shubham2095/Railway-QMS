@@ -166,6 +166,8 @@ const MIGRATIONS = [
   addColumn('employee_profiles', 'quarter_colony', 'VARCHAR(255) NULL AFTER quarter_type'),
   addColumn('employee_profiles', 'quarter_number', 'VARCHAR(50) NULL AFTER quarter_colony'),
   addColumn('employee_profiles', 'service_certificate_id', 'BIGINT UNSIGNED NULL AFTER category_certificate_id'),
+  addColumn('employee_profiles', 'payslip_id', 'BIGINT UNSIGNED NULL AFTER service_certificate_id'),
+  addColumn('employee_profiles', 'date_of_appointment', 'DATE NULL AFTER date_of_joining'),
   {
     // Categories are now General, SC/ST and Viklang: SC and ST become SC/ST; OBC (no longer offered) becomes General.
     name: 'categories: SC/ST/OBC -> SC_ST / GENERAL',

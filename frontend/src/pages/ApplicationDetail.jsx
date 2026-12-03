@@ -32,7 +32,7 @@ export default function ApplicationDetail() {
 
   return (
     <Async q={q}>
-      {({ application: a, documents, allotment, category_certificate: certificate, service_certificate: service }) => {
+      {({ application: a, documents, allotment, category_certificate: certificate, service_certificate: service, payslip }) => {
         const canVerify = hasPermission('application.verify');
         const canDecide = hasPermission('application.decide');
         const rejectBlock = (
@@ -112,6 +112,11 @@ export default function ApplicationDetail() {
               {service && (
                 <Card title="Service certificate" subtitle="Signed by reporting Incharge — uploaded with the profile">
                   <a href={`/api/documents/${service.id}`} className="btn-ghost btn-xs">Download {service.original_name}</a>
+                </Card>
+              )}
+              {payslip && (
+                <Card title="Payslip" subtitle="Uploaded with the profile">
+                  <a href={`/api/documents/${payslip.id}`} className="btn-ghost btn-xs">Download {payslip.original_name}</a>
                 </Card>
               )}
               {certificate && (

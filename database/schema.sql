@@ -88,9 +88,11 @@ CREATE TABLE employee_profiles (
   service_type         VARCHAR(255) NOT NULL DEFAULT 'non_essential',  -- essential|non_essential
   grade_pay            INT UNSIGNED NULL,
   pay_level            VARCHAR(255) NULL,
-  date_of_joining      DATE NULL,
+  date_of_joining      DATE NULL,                              -- joining in the current pay
+  date_of_appointment  DATE NULL,                              -- first appointment in the railways
   retirement_date      DATE NULL,
   category_certificate_id BIGINT UNSIGNED NULL,                        -- documents.id of the SC/ST / Handicap-Divyangjan certificate (required unless GENERAL)
+  payslip_id              BIGINT UNSIGNED NULL,                        -- documents.id of the latest payslip (always required)
   service_certificate_id  BIGINT UNSIGNED NULL,                        -- documents.id of the service certificate (always required)
   has_active_allotment TINYINT(1) NOT NULL DEFAULT 0,
   verification_status  VARCHAR(30) NOT NULL DEFAULT 'pending',          -- pending | verified | changes_requested

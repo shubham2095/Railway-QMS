@@ -181,6 +181,8 @@ export async function seedDemo(roleIds) {
     });
     await update('employee_profiles', profileId, { [column]: docId });
   };
+  // the HRMS ID is asked at sign-up and kept on the account too
+  await query('UPDATE users u JOIN employee_profiles p ON p.user_id = u.id SET u.hrms_id = p.hrms_id WHERE u.hrms_id IS NULL');
   const profilesWithUsers = await query('SELECT id, user_id, category FROM employee_profiles');
   for (const p of profilesWithUsers) {
     await placeholder(p.id, p.user_id, 'service_certificate', 'Service certificate', 'service_certificate_id');

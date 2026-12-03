@@ -6,7 +6,7 @@ import { HttpError } from '../utils/http.js';
 
 /** Load a user with roles, permissions and employee profile. */
 export async function loadAuthUser(id) {
-  const user = await first('SELECT id, name, email, mobile, is_active FROM users WHERE id = ?', [id]);
+  const user = await first('SELECT id, name, email, mobile, hrms_id, is_active FROM users WHERE id = ?', [id]);
   if (!user) return null;
 
   const roles = (

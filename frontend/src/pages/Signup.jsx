@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import AuthShell, { EyeToggle, LangToggle, LockIcon, MailIcon, PhoneIcon, UserIcon, fieldBox, iconBox, inputCls, useAuthConfig, useLang } from '../components/AuthShell.jsx';
 import { useAuth } from '../lib/auth.jsx';
-import { EMAIL_MESSAGE, MOBILE_MESSAGE, isValidEmail, normalizeMobile } from '../lib/validators.js';
+import { EMAIL_MESSAGE, HRMS_MESSAGE, MOBILE_MESSAGE, isValidEmail, isValidHrms, normalizeMobile } from '../lib/validators.js';
 
 const T = {
   title: { en: 'Create your account', hi: 'अपना खाता बनाएँ' },
@@ -10,6 +10,8 @@ const T = {
   name: { en: 'Full name', hi: 'पूरा नाम' },
   email: { en: 'Email ID', hi: 'ईमेल आईडी' },
   mobile: { en: 'Phone number', hi: 'फ़ोन नंबर' },
+  hrms: { en: 'HRMS ID', hi: 'HRMS आईडी' },
+  hrmsHint: { en: 'Exactly 6 letters or digits. It cannot be changed later.', hi: 'ठीक 6 अक्षर या अंक। इसे बाद में बदला नहीं जा सकता।' },
   badPhone: { en: MOBILE_MESSAGE, hi: 'सही 10 अंकों का मोबाइल नंबर दर्ज करें (6, 7, 8 या 9 से शुरू)।' },
   badEmail: { en: EMAIL_MESSAGE, hi: 'सही ईमेल आईडी दर्ज करें (जैसे name@example.com)।' },
   pw: { en: 'Password', hi: 'पासवर्ड' },
@@ -47,7 +49,7 @@ export default function Signup() {
   const [lang, setLang] = useLang();
   const t = (k) => T[k][lang];
 
-  const [f, setF] = useState({ name: '', email: '', mobile: '', password: '', password_confirmation: '' });
+  const [f, setF] = useState({ name: '', email: '', mobile: '', hrms_id: '', password: '', password_confirmation: '' });
   const [show, setShow] = useState(false);
   const [errors, setErrors] = useState({});
   const [message, setMessage] = useState('');
@@ -63,6 +65,7 @@ export default function Signup() {
     const local = {};
     if (!normalizeMobile(f.mobile)) local.mobile = [t('badPhone')];
     if (!isValidEmail(f.email)) local.email = [t('badEmail')];
+    if (!isValidHrms(f.hrms_id)) local.hrms_id = [HRMS_MESSAGE];
     if (f.password !== f.password_confirmation) local.password_confirmation = [t('mismatch')];
     if (Object.keys(local).length) {
       setErrors(local);
@@ -114,6 +117,11 @@ export default function Signup() {
             <Field id="mobile" label={t('mobile')} icon={<PhoneIcon />} error={err('mobile')}>
               <input id="mobile" name="mobile" type="tel" required autoComplete="tel" maxLength={20} value={f.mobile} onChange={set('mobile')} placeholder="98765 43210" className={inputCls} />
             </Field>
+            <Field id="hrms_id" label={t('hrms')} icon={<UserIcon />} error={err('hrms_id')}>
+              <input id="hrms_id" name="hrms_id" required autoComplete="off" maxLength={6} value={f.hrms_id} placeholder="6 letters / digits"
+                onChange={(e) => setF((s) => ({ ...s, hrms_id: e.target.value.replace(/[^A-Za-z0-9]/g, '').slice(0, 6).toUpperCase() }))} className={`${inputCls} mono`} />
+            </Field>
+            <p className="-mt-2 text-xs text-slate-400">{t('hrmsHint')}</p>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field id="password" label={t('pw')} icon={<LockIcon />} error={err('password')}>
                 <input id="password" name="password" required minLength={8} maxLength={72} autoComplete="new-password" type={show ? 'text' : 'password'}

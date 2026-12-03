@@ -504,14 +504,25 @@ describe('profile: HRMS ID, residence type, drop-down lists, service type from d
     prof = (await c.get('/api/profile')).json.profile;
     assert.deepEqual([prof.service_type, prof.pay_level], ['non_essential', 'Level-6']);
 
-    // residence: Private / Govt. Quarter Outside Delhi need a typed address
+    // residence: Private needs a typed address
     assert.ok((await put({ hrms_id: 'AB12CD', address_type: 'bogus' })).json.errors.address_type);
-    for (const type of ['private', 'govt_quarter_outside_delhi']) {
-      assert.ok((await put({ hrms_id: 'AB12CD', address_type: type, current_address: '' })).json.errors.current_address, `${type} needs an address`);
-      assert.equal((await put({ hrms_id: 'AB12CD', address_type: type, current_address: 'Flat 4, Meerut' })).status, 200);
-      const p = (await c.get('/api/profile')).json.profile;
-      assert.equal(p.address_type, type); assert.equal(p.current_address, 'Flat 4, Meerut'); assert.equal(p.quarter_number, null);
+    assert.ok((await put({ hrms_id: 'AB12CD', address_type: 'private', current_address: '' })).json.errors.current_address, 'private needs an address');
+    assert.equal((await put({ hrms_id: 'AB12CD', address_type: 'private', current_address: 'Flat 4, Meerut' })).status, 200);
+    let pr = (await c.get('/api/profile')).json.profile;
+    assert.equal(pr.address_type, 'private'); assert.equal(pr.current_address, 'Flat 4, Meerut'); assert.equal(pr.quarter_number, null);
+
+    // Govt. Quarter Outside Delhi: quarter type (list) + colony and quarter number (typed)
+    const out = (over = {}) => put({ hrms_id: 'AB12CD', address_type: 'govt_quarter_outside_delhi', current_address: '', quarter_type: 'II', quarter_colony: 'Civil Lines Colony, Meerut', quarter_number: 'B-12/3', ...over });
+    for (const miss of ['quarter_type', 'quarter_colony', 'quarter_number']) {
+      assert.ok((await out({ [miss]: '' })).json.errors[miss], `${miss} is required outside Delhi`);
     }
+    assert.ok((await out({ quarter_type: 'IX' })).json.errors.quarter_type, 'type from the list only');
+    assert.ok((await out({ quarter_number: '#12!' })).json.errors.quarter_number, 'tidy quarter number');
+    assert.equal((await out({})).status, 200);
+    pr = (await c.get('/api/profile')).json.profile;
+    assert.deepEqual([pr.address_type, pr.quarter_type, pr.quarter_colony, pr.quarter_number], ['govt_quarter_outside_delhi', 'II', 'Civil Lines Colony, Meerut', 'B-12/3']);
+    assert.equal(pr.current_address, 'Quarter B-12/3, Civil Lines Colony, Meerut (Type II) - Govt. Quarter (Outside Delhi)');
+
     // Govt. Quarter: type, colony (from the quarter list) and quarter number; the address is composed from them
     const gq = (over = {}) => put({ hrms_id: 'AB12CD', address_type: 'govt_quarter', current_address: '', quarter_type: 'III', quarter_colony: 'Railway Colony A', quarter_number: 'Q-101', ...over });
     for (const miss of ['quarter_type', 'quarter_colony', 'quarter_number']) {
@@ -519,7 +530,12 @@ describe('profile: HRMS ID, residence type, drop-down lists, service type from d
     }
     assert.ok((await gq({ quarter_colony: 'Nowhere Colony' })).json.errors.quarter_colony, 'colony must be one with quarters of that type');
     assert.ok((await gq({ quarter_colony: 'Railway Colony C' })).json.errors.quarter_colony, 'Colony C has no Type III quarters');
-    const done = await gq({ quarter_colony: 'railway colony a' });
+    assert.ok((await gq({ quarter_number: 'Q-999' })).json.errors.quarter_number, 'the quarter number must be one of the colony');
+    // the quarter-number drop-down of the form: numbers of one colony and type
+    const nums = (await c.get('/api/colonies/quarters?type=III&colony=Railway%20Colony%20A')).json.data;
+    assert.ok(nums.includes('Q-101') && !nums.includes('Q-999'));
+    assert.deepEqual((await c.get('/api/colonies/quarters?type=III')).json.data, [], 'colony needed');
+    const done = await gq({ quarter_colony: 'railway colony a', quarter_number: 'q-101' });
     assert.equal(done.status, 200, done.text);
     const p = (await c.get('/api/profile')).json.profile;
     assert.deepEqual([p.address_type, p.quarter_type, p.quarter_colony, p.quarter_number], ['govt_quarter', 'III', 'Railway Colony A', 'Q-101']);
@@ -963,8 +979,11 @@ describe('retirement, reports, audit, notifications', () => {
 });
 
 describe('employee self-signup', () => {
+  let hrmsCounter = 0;
+  // the HRMS ID is asked at sign-up: Sita is PF7777, every other sign-up gets its own
   const form = (over = {}) => ({
     name: 'Sita Verma', email: 'sita@example.com', mobile: '9811111111',
+    hrms_id: over.email ? `ZZ${String(++hrmsCounter).padStart(4, '0')}` : 'PF7777',
     password: 'longenough1', password_confirmation: 'longenough1', ...over,
   });
 
@@ -1030,7 +1049,7 @@ describe('employee self-signup', () => {
     // 2. every field is required by the profile form
     const incomplete = await c.put('/api/profile', { name: 'Sita Verma', mobile: '9811111111', employee_id: 'EMP7777', category: 'GENERAL', service_type: 'non_essential' });
     assert.equal(incomplete.status, 422);
-    for (const f of ['hrms_id', 'father_name', 'date_of_birth', 'address_type', 'designation', 'department', 'station', 'grade_pay', 'date_of_joining']) {
+    for (const f of ['father_name', 'date_of_birth', 'address_type', 'designation', 'department', 'station', 'grade_pay', 'date_of_joining']) {
       assert.ok(incomplete.json.errors[f], `${f} is required`);
     }
     assert.ok(!incomplete.json.errors.employee_id && !incomplete.json.errors.retirement_date, 'employee id and retirement date are not required')
@@ -1229,10 +1248,21 @@ describe('employee self-signup', () => {
 
   test('validation: duplicate email, weak / mismatched password, missing fields', async () => {
     const c = client();
-    const dup = await c.post('/api/auth/register', form());
+    const dup = await c.post('/api/auth/register', form({ email: 'sita@example.com', hrms_id: 'ZY0001' }));
     assert.equal(dup.status, 422);
     assert.match(dup.json.errors.email[0], /already exists/);
-    assert.equal((await c.post('/api/auth/register', form({ email: 'SITA@EXAMPLE.COM' }))).status, 422, 'email match is case-insensitive');
+    assert.equal((await c.post('/api/auth/register', form({ email: 'SITA@EXAMPLE.COM', hrms_id: 'ZY0002' }))).status, 422, 'email match is case-insensitive');
+    // the HRMS ID: strict, and one account per HRMS ID
+    const sameHrms = await c.post('/api/auth/register', form({ email: 'h1@example.com', hrms_id: 'pf7777' }));
+    assert.equal(sameHrms.status, 422);
+    assert.match(sameHrms.json.errors.hrms_id[0], /already exists/);
+    for (const bad of ['', 'AB12', 'AB12345', 'AB 123', 'AAAAAA', 'AB12#4']) {
+      const r = await c.post('/api/auth/register', form({ email: 'h2@example.com', hrms_id: bad }));
+      assert.equal(r.status, 422, `rejects HRMS ID "${bad}"`);
+      assert.ok(r.json.errors.hrms_id, bad);
+    }
+    const noHrms = form({ email: 'h3@example.com' }); delete noHrms.hrms_id;
+    assert.ok((await c.post('/api/auth/register', noHrms)).json.errors.hrms_id, 'HRMS ID is required at sign-up');
 
     const weak = await c.post('/api/auth/register', form({ email: 'a1@example.com', password: 'short', password_confirmation: 'short' }));
     assert.equal(weak.status, 422);
@@ -1273,7 +1303,7 @@ describe('employee self-signup', () => {
     assert.equal((await pool.query("SELECT COUNT(*) AS n FROM users WHERE email = 'good.name+rqms@example.co.in'"))[0][0].n, 1);
 
     // none of the failed attempts created an account
-    assert.equal((await pool.query("SELECT COUNT(*) AS n FROM users WHERE email LIKE 'a_@example.com' OR email IN ('not-an-email', 'p1@example.com', 'p2@example.com')"))[0][0].n, 0);
+    assert.equal((await pool.query("SELECT COUNT(*) AS n FROM users WHERE email LIKE 'a_@example.com' OR email IN ('not-an-email', 'p1@example.com', 'p2@example.com', 'h1@example.com', 'h2@example.com', 'h3@example.com')"))[0][0].n, 0);
   });
 
   test('can be switched off with ALLOW_SIGNUP=false', async () => {

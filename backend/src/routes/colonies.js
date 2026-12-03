@@ -29,4 +29,15 @@ router.get('/', async (req, res) => {
   });
 });
 
+// GET /api/colonies/quarters?type=III&colony=Railway%20Colony%20A
+// The quarter numbers of one colony (of one type) in the quarter master: the drop-down of the profile's Govt. Quarter address.
+router.get('/quarters', async (req, res) => {
+  const type = String(req.query.type ?? '').trim();
+  const colony = String(req.query.colony ?? '').trim();
+  if (!type || !colony) return res.json({ data: [] });
+  const rows = await query('SELECT DISTINCT quarter_number FROM quarters WHERE quarter_type = ? AND colony_name = ? AND quarter_number IS NOT NULL AND quarter_number <> \'\'', [type, colony]);
+  const numbers = rows.map((r) => String(r.quarter_number)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+  res.json({ data: numbers });
+});
+
 export default router;

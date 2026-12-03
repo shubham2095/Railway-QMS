@@ -166,6 +166,19 @@ const MIGRATIONS = [
   addColumn('employee_profiles', 'quarter_colony', 'VARCHAR(255) NULL AFTER quarter_type'),
   addColumn('employee_profiles', 'quarter_number', 'VARCHAR(50) NULL AFTER quarter_colony'),
   addColumn('employee_profiles', 'service_certificate_id', 'BIGINT UNSIGNED NULL AFTER category_certificate_id'),
+  addColumn('users', 'hrms_id', 'VARCHAR(6) NULL AFTER mobile'),
+  {
+    // Existing employees carry the HRMS ID of their profile on the account too (it is asked at sign-up now).
+    name: 'users.hrms_id from profiles + unique key',
+    async run() {
+      let changed = (await query('UPDATE users u JOIN employee_profiles p ON p.user_id = u.id SET u.hrms_id = p.hrms_id WHERE u.hrms_id IS NULL AND p.hrms_id IS NOT NULL AND p.hrms_id REGEXP ?', ['^[A-Za-z0-9]{6}$'])).affectedRows > 0;
+      if (!(await indexExists('users', 'users_hrms_id_unique'))) {
+        await query('ALTER TABLE users ADD UNIQUE INDEX users_hrms_id_unique (hrms_id)');
+        changed = true;
+      }
+      return changed;
+    },
+  },
   addColumn('employee_profiles', 'payslip_id', 'BIGINT UNSIGNED NULL AFTER service_certificate_id'),
   addColumn('employee_profiles', 'date_of_appointment', 'DATE NULL AFTER date_of_joining'),
   {

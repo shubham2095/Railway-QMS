@@ -51,9 +51,14 @@ const profileSchema = z
   })
   .superRefine((d, ctx) => {
     const need = (field, label) => { if (!d[field]) ctx.addIssue({ code: 'custom', path: [field], message: `The ${label} field is required.` }); };
-    if (d.address_type === 'govt_quarter') {
+    if (d.address_type === 'govt_quarter' || d.address_type === 'govt_quarter_outside_delhi') {
       need('quarter_type', 'quarter type'); need('quarter_colony', 'colony'); need('quarter_number', 'quarter number');
       if (d.quarter_type && !QUARTER_TYPES.includes(d.quarter_type)) ctx.addIssue({ code: 'custom', path: ['quarter_type'], message: 'Choose a valid quarter type.' });
+      if (d.address_type === 'govt_quarter_outside_delhi') {
+        // typed by the employee: keep it tidy
+        if (d.quarter_colony && d.quarter_colony.length < 2) ctx.addIssue({ code: 'custom', path: ['quarter_colony'], message: 'Enter the colony name.' });
+        if (d.quarter_number && !/^[A-Za-z0-9][A-Za-z0-9 /\-.,()]*$/.test(d.quarter_number)) ctx.addIssue({ code: 'custom', path: ['quarter_number'], message: 'The quarter number may have only letters, digits and / - . , ( ).' });
+      }
     } else {
       need('current_address', 'address');
     }
@@ -140,7 +145,7 @@ router.get('/', async (req, res) => {
     : [];
   const verifier = profile?.verified_by ? await first('SELECT name FROM users WHERE id = ?', [profile.verified_by]) : null;
   res.json({
-    user: { id: req.user.id, name: req.user.name, email: req.user.email, mobile: req.user.mobile },
+    user: { id: req.user.id, name: req.user.name, email: req.user.email, mobile: req.user.mobile, hrms_id: req.user.hrms_id ?? null },
     profile: shapeProfile(profile),
     category_certificate: profile ? await certificateOf(profile.id, profile.category_certificate_id) : null,
     service_certificate: profile ? await certificateOf(profile.id, profile.service_certificate_id) : null,
@@ -159,20 +164,22 @@ router.get('/', async (req, res) => {
 
 // PUT /api/profile  (create or update own profile + the editable account details)
 router.put('/', requireApplicant, async (req, res) => {
-  const data = validate(profileSchema, req.body);
   const user = req.user;
+  // The HRMS ID was given at sign-up and cannot be changed here.
+  const data = validate(profileSchema, user.hrms_id ? { ...req.body, hrms_id: user.hrms_id } : req.body);
 
   const taken = (field, label) =>
     new HttpError(422, `The ${label} has already been taken.`, { [field]: [`The ${label} has already been taken.`] });
   if (data.employee_id && await scalar('SELECT COUNT(*) FROM employee_profiles WHERE employee_id = ? AND user_id <> ?', [data.employee_id, user.id])) {
     throw taken('employee_id', 'employee id');
   }
-  if (await scalar('SELECT COUNT(*) FROM employee_profiles WHERE hrms_id = ? AND user_id <> ?', [data.hrms_id, user.id])) {
+  if (await scalar('SELECT (SELECT COUNT(*) FROM employee_profiles WHERE hrms_id = ? AND user_id <> ?) + (SELECT COUNT(*) FROM users WHERE hrms_id = ? AND id <> ?)', [data.hrms_id, user.id, data.hrms_id, user.id])) {
     throw taken('hrms_id', 'HRMS ID');
   }
 
-  // Current residence: Govt. Quarter is described by colony + quarter number + type (the colony comes from the quarter list);
-  // Private / Govt. Quarter Outside Delhi are a typed address.
+  // Current residence: Govt. Quarter = type + colony + quarter number, all from the quarter master (colony of the type, then a
+  // quarter number of that colony). Govt. Quarter Outside Delhi = the same three, with the type chosen and the colony and the
+  // number typed. Private = a typed address.
   let currentAddress = data.current_address ?? null;
   const quarter = { quarter_type: null, quarter_colony: null, quarter_number: null };
   if (data.address_type === 'govt_quarter') {
@@ -182,10 +189,22 @@ router.put('/', requireApplicant, async (req, res) => {
       const msg = `"${data.quarter_colony}" is not a colony with Type ${data.quarter_type} quarters. Choose from the list.`;
       throw new HttpError(422, msg, { quarter_colony: [msg] });
     }
+    const colonyName = match ?? data.quarter_colony;
+    const numbers = (await query('SELECT DISTINCT quarter_number FROM quarters WHERE quarter_type = ? AND colony_name = ?', [data.quarter_type, colonyName])).map((r) => r.quarter_number);
+    const numberMatch = numbers.find((n) => String(n).trim().toLowerCase() === data.quarter_number.trim().toLowerCase());
+    if (numbers.length && !numberMatch) {
+      const msg = `"${data.quarter_number}" is not a quarter of ${colonyName} (Type ${data.quarter_type}). Choose from the list.`;
+      throw new HttpError(422, msg, { quarter_number: [msg] });
+    }
     quarter.quarter_type = data.quarter_type;
-    quarter.quarter_colony = match ?? data.quarter_colony;
+    quarter.quarter_colony = colonyName;
+    quarter.quarter_number = numberMatch ?? data.quarter_number;
+    currentAddress = `Quarter ${quarter.quarter_number}, ${quarter.quarter_colony} (Type ${data.quarter_type}) - Govt. Quarter`;
+  } else if (data.address_type === 'govt_quarter_outside_delhi') {
+    quarter.quarter_type = data.quarter_type;
+    quarter.quarter_colony = data.quarter_colony;
     quarter.quarter_number = data.quarter_number;
-    currentAddress = `Quarter ${data.quarter_number}, ${quarter.quarter_colony} (Type ${data.quarter_type}) - Govt. Quarter`;
+    currentAddress = `Quarter ${data.quarter_number}, ${data.quarter_colony} (Type ${data.quarter_type}) - Govt. Quarter (Outside Delhi)`;
   }
 
   const fields = {
@@ -214,7 +233,7 @@ router.put('/', requireApplicant, async (req, res) => {
 
   await transaction(async () => {
     // Name and phone come from signup and may be corrected here; the email (login identity) is never changed.
-    await update('users', user.id, { name: data.name, mobile: data.mobile });
+    await update('users', user.id, { name: data.name, mobile: data.mobile, hrms_id: data.hrms_id });
     const existing = await first('SELECT id FROM employee_profiles WHERE user_id = ?', [user.id]);
     if (existing) await update('employee_profiles', existing.id, fields);
     else await insert('employee_profiles', { user_id: user.id, ...fields });

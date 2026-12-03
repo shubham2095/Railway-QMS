@@ -10,7 +10,7 @@ import { STEP_FOR_ROLE } from '../domain.js';
 import { authenticate, clearSession, issueSession, loadAuthUser, resolveSession } from '../middleware/auth.js';
 import { audit, subject } from '../services/audit.js';
 import { isProfileComplete, missingProfileFields } from '../services/profile.js';
-import { HttpError, emailField, phoneField, reqStr, validate } from '../utils/http.js';
+import { HttpError, emailField, hrmsIdField, phoneField, reqStr, validate } from '../utils/http.js';
 import { sendMail } from '../services/mailer.js';
 
 const router = Router();
@@ -39,6 +39,7 @@ const registerSchema = z
     name: reqStr('name', 120),
     email: emailField(),
     mobile: phoneField(),
+    hrms_id: hrmsIdField(),
     // bcrypt only uses the first 72 bytes, so refuse longer passwords instead of silently truncating
     password: reqStr('password', 72).pipe(z.string().min(8, 'The password must be at least 8 characters.')),
     password_confirmation: reqStr('password confirmation', 72),
@@ -73,6 +74,7 @@ export async function mePayload(user) {
       name: user.name,
       email: user.email,
       mobile: user.mobile,
+      hrms_id: user.hrms_id ?? null,
       roles: user.roles,
       permissions: user.permissions,
       profile: user.profile,
@@ -96,6 +98,10 @@ router.post('/register', registerLimiter, async (req, res) => {
   const role = await first("SELECT id FROM roles WHERE slug = 'employee'");
   if (!role) throw new HttpError(500, 'Registration is not available yet: the employee role has not been set up.');
 
+  // The HRMS ID identifies the employee: one account (and one profile) per HRMS ID.
+  const hrmsTaken = new HttpError(422, 'An account with this HRMS ID already exists.', { hrms_id: ['An account with this HRMS ID already exists.'] });
+  if (await scalar('SELECT (SELECT COUNT(*) FROM users WHERE hrms_id = ?) + (SELECT COUNT(*) FROM employee_profiles WHERE hrms_id = ?)', [data.hrms_id, data.hrms_id])) throw hrmsTaken;
+
   const userId = await transaction(async () => {
     let id;
     try {
@@ -103,10 +109,12 @@ router.post('/register', registerLimiter, async (req, res) => {
         name: data.name,
         email: data.email,
         mobile: data.mobile,
+        hrms_id: data.hrms_id,
         password: await bcrypt.hash(data.password, 10),
         is_active: 1,
       });
     } catch (err) {
+      if (isDuplicateKey(err) && /hrms/i.test(err.message)) throw hrmsTaken;
       if (isDuplicateKey(err)) {
         throw new HttpError(422, 'An account with this email already exists.', { email: ['An account with this email already exists.'] });
       }

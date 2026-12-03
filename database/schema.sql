@@ -22,11 +22,13 @@ CREATE TABLE users (
   name          VARCHAR(255) NOT NULL,
   email         VARCHAR(255) NOT NULL,
   mobile        VARCHAR(20)  NULL,
+  hrms_id       VARCHAR(6)   NULL,                -- asked at sign-up; the profile uses it
   password      VARCHAR(255) NOT NULL,
   is_active     TINYINT(1)   NOT NULL DEFAULT 1,
   created_at    DATETIME NULL,
   updated_at    DATETIME NULL,
-  UNIQUE KEY users_email_unique (email)
+  UNIQUE KEY users_email_unique (email),
+  UNIQUE KEY users_hrms_id_unique (hrms_id)
 ) ENGINE=InnoDB;
 
 CREATE TABLE roles (

@@ -32,33 +32,60 @@ function Pick({ label, name, f, set, options, placeholder, optional = false, ren
   );
 }
 
-/** Govt. Quarter: type of quarter, its colony (from the quarter list) and the quarter number. */
-function QuarterResidence({ f, set, setF }) {
-  const colonies = useApi('/colonies', { type: f.quarter_type }, { enabled: !!f.quarter_type });
+/**
+ * Quarter residence: type of quarter, colony and quarter number.
+ * Govt. Quarter (Delhi): colony and quarter number are drop-downs from the quarter master (the numbers follow the colony).
+ * Govt. Quarter Outside Delhi: the type is a drop-down, colony and quarter number are typed.
+ */
+function QuarterResidence({ f, set, setF, outside = false }) {
+  const colonies = useApi('/colonies', { type: f.quarter_type }, { enabled: !outside && !!f.quarter_type });
   const list = colonies.data?.data ?? [];
+  const numbersQ = useApi('/colonies/quarters', { type: f.quarter_type, colony: f.quarter_colony }, { enabled: !outside && !!f.quarter_type && !!f.quarter_colony });
+  const numbers = numbersQ.data?.data ?? [];
   return (
     <>
       <div>
         <label className="lbl" htmlFor="quarter_type">Quarter Type<Required /></label>
         <select id="quarter_type" name="quarter_type" required className="input" value={f.quarter_type}
-          onChange={(e) => setF((s) => ({ ...s, quarter_type: e.target.value, quarter_colony: '' }))}>
+          onChange={(e) => setF((s) => ({ ...s, quarter_type: e.target.value, ...(outside ? {} : { quarter_colony: '', quarter_number: '' }) }))}>
           <option value="" disabled>Select quarter type…</option>
           {QUARTER_TYPES.map((t) => <option key={t} value={t}>{quarterTypeLabel(t)}</option>)}
         </select>
       </div>
-      <div>
-        <label className="lbl" htmlFor="quarter_colony">Colony<Required /></label>
-        {list.length > 0 || !f.quarter_type ? (
-          <select id="quarter_colony" name="quarter_colony" required className="input" value={f.quarter_colony} onChange={set('quarter_colony')} disabled={!f.quarter_type}>
-            <option value="" disabled>{f.quarter_type ? 'Select colony…' : 'Choose the quarter type first'}</option>
-            {list.map((c) => <option key={c.colony_name} value={c.colony_name}>{c.colony_name}</option>)}
-          </select>
-        ) : (
-          <input id="quarter_colony" name="quarter_colony" required className="input" maxLength={255} value={f.quarter_colony} onChange={set('quarter_colony')}
-            placeholder={colonies.loading ? 'Loading…' : 'No colony is listed for this type - type its name'} />
-        )}
-      </div>
-      <Text label="Quarter No." name="quarter_number" f={f} set={set} mono maxLength={50} placeholder="e.g. T-25/B" />
+      {outside ? (
+        <>
+          <Text label="Colony" name="quarter_colony" f={f} set={set} maxLength={255} placeholder="Type the colony name" />
+          <Text label="Quarter No." name="quarter_number" f={f} set={set} mono maxLength={50} placeholder="e.g. B-12/3" />
+        </>
+      ) : (
+        <>
+          <div>
+            <label className="lbl" htmlFor="quarter_colony">Colony<Required /></label>
+            {list.length > 0 || !f.quarter_type ? (
+              <select id="quarter_colony" name="quarter_colony" required className="input" value={f.quarter_colony}
+                onChange={(e) => setF((s) => ({ ...s, quarter_colony: e.target.value, quarter_number: '' }))} disabled={!f.quarter_type}>
+                <option value="" disabled>{f.quarter_type ? 'Select colony…' : 'Choose the quarter type first'}</option>
+                {list.map((c) => <option key={c.colony_name} value={c.colony_name}>{c.colony_name}</option>)}
+              </select>
+            ) : (
+              <input id="quarter_colony" name="quarter_colony" required className="input" maxLength={255} value={f.quarter_colony} onChange={set('quarter_colony')}
+                placeholder={colonies.loading ? 'Loading…' : 'No colony is listed for this type - type its name'} />
+            )}
+          </div>
+          <div>
+            <label className="lbl" htmlFor="quarter_number">Quarter No.<Required /></label>
+            {numbers.length > 0 || !f.quarter_colony ? (
+              <select id="quarter_number" name="quarter_number" required className="input mono" value={f.quarter_number} onChange={set('quarter_number')} disabled={!f.quarter_colony}>
+                <option value="" disabled>{f.quarter_colony ? 'Select quarter number…' : 'Choose the colony first'}</option>
+                {numbers.map((n) => <option key={n} value={n}>{n}</option>)}
+              </select>
+            ) : (
+              <input id="quarter_number" name="quarter_number" required className="input mono" maxLength={50} value={f.quarter_number} onChange={set('quarter_number')}
+                placeholder={numbersQ.loading ? 'Loading…' : 'No quarter is listed - type the number'} />
+            )}
+          </div>
+        </>
+      )}
     </>
   );
 }
@@ -102,7 +129,7 @@ export default function ProfileEdit() {
       saved.pay_level = same(opts.data.pay_levels, saved.pay_level);
       saved.station = same(opts.data.stations, saved.station);
     }
-    setF({ ...EMPTY, ...saved, name: user.name ?? '', email: user.email ?? '', mobile: user.mobile ?? '' });
+    setF({ ...EMPTY, ...saved, hrms_id: user.hrms_id || saved.hrms_id, name: user.name ?? '', email: user.email ?? '', mobile: user.mobile ?? '' });
   }, [q.data, opts.data]);
   // staff accounts (no employee role, no profile) have nothing to complete
   if (!canApply && !me.profile) return <Navigate to="/profile" replace />;
@@ -115,6 +142,7 @@ export default function ProfileEdit() {
   const serviceType = des ? (des.essential ? 'essential' : 'non_essential') : '';
   const needsCert = !!f.category && f.category !== 'GENERAL';
   const haveCert = !!savedCert && f.category === savedCategory;
+  const lockedHrms = !!q.data?.user?.hrms_id; // the HRMS ID given at sign-up
   const savedService = q.data?.service_certificate;
   const savedPayslip = q.data?.payslip;
 
@@ -185,8 +213,8 @@ export default function ProfileEdit() {
                   <option value="govt_quarter_outside_delhi">Govt. Quarter Outside Delhi</option>
                 </select>
               </div>
-              {f.address_type === 'govt_quarter' && <QuarterResidence f={f} set={set} setF={setF} />}
-              {(f.address_type === 'private' || f.address_type === 'govt_quarter_outside_delhi') && (
+              {(f.address_type === 'govt_quarter' || f.address_type === 'govt_quarter_outside_delhi') && <QuarterResidence f={f} set={set} setF={setF} outside={f.address_type === 'govt_quarter_outside_delhi'} />}
+              {f.address_type === 'private' && (
                 <div className="sm:col-span-2">
                   <label className="lbl" htmlFor="current_address">Current Address<Required /></label>
                   <textarea id="current_address" name="current_address" required rows="3" maxLength={500} className="input"
@@ -201,10 +229,10 @@ export default function ProfileEdit() {
               <Text label="Employee ID" name="employee_id" f={f} set={set} mono maxLength={50} optional />
               <div>
                 <label className="lbl" htmlFor="hrms_id">HRMS ID<Required /></label>
-                <input id="hrms_id" name="hrms_id" required className="input mono uppercase" maxLength={6} minLength={6} pattern="[A-Za-z0-9]{6}"
-                  title="Exactly 6 letters or digits" placeholder="6 letters / digits" autoComplete="off"
+                <input id="hrms_id" name="hrms_id" required className={`input mono uppercase ${lockedHrms ? 'cursor-not-allowed bg-canvas text-slate-500' : ''}`} maxLength={6} minLength={6} pattern="[A-Za-z0-9]{6}"
+                  title="Exactly 6 letters or digits" placeholder="6 letters / digits" autoComplete="off" readOnly={lockedHrms}
                   value={f.hrms_id} onChange={(e) => setF((s) => ({ ...s, hrms_id: e.target.value.replace(/[^A-Za-z0-9]/g, '').slice(0, 6).toUpperCase() }))} />
-                <p className="mt-1 text-[11px] text-slate-400">Exactly 6 characters, letters and digits only.</p>
+                <p className="mt-1 text-[11px] text-slate-400">{lockedHrms ? 'Given at sign-up; it cannot be changed.' : 'Exactly 6 characters, letters and digits only.'}</p>
               </div>
               <div>
                 <label className="lbl" htmlFor="department">Department<Required /></label>

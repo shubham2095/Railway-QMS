@@ -290,9 +290,9 @@ router.post('/category-certificate', ...certificateUpload('category'));
 router.post('/service-certificate', ...certificateUpload('service'));
 router.post('/payslip', ...certificateUpload('payslip'));
 
-// GET /api/profile/service-certificate-sample - the blank format employees take to their reporting in-charge
+// GET /api/profile/service-certificate-sample - the blank Working Certificate format (backend/assets/service-certificate-sample.pdf) employees take to their reporting in-charge
 router.get('/service-certificate-sample', (_req, res) => {
-  res.download(path.join(config.root, 'assets', 'service-certificate-sample.pdf'), 'Service-Certificate-Sample.pdf', (err) => {
+  res.download(path.join(config.root, 'assets', 'service-certificate-sample.pdf'), 'Working-Certificate-Sample.pdf', (err) => {
     if (err && !res.headersSent) res.status(404).json({ message: 'The sample is not available.' });
   });
 });

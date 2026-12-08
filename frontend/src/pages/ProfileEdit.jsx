@@ -288,7 +288,7 @@ export default function ProfileEdit() {
                 <label className="lbl" htmlFor="service_certificate">Service Certificate<Required /></label>
                 <p className="mt-0.5 text-sm font-medium text-ink">Upload service certificate duly signed by reporting Incharge</p>
                 <p className="mt-0.5 text-xs text-slate-500">PDF, JPG or PNG, up to 5 MB.{' '}
-                  <a href="/api/profile/service-certificate-sample" className="font-semibold text-rail underline">Download sample of service certificate</a>
+                  <a href="/api/profile/service-certificate-sample" className="font-semibold text-rail underline">Download sample of service certificate (Working Certificate)</a>
                 </p>
                 {savedService && !svcFile && (
                   <p className="mt-2 text-sm text-emerald-700">Already uploaded: <a className="font-semibold underline" href={`/api/documents/${savedService.id}`}>{savedService.original_name}</a>. Choose a file only to replace it.</p>

@@ -1,5 +1,5 @@
 // Domain enums shared with the backend (src/domain.js).
-export const QUARTER_TYPES = ['I', 'II', 'III', 'IV', 'V', 'VI'];
+export const QUARTER_TYPES = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
 export const quarterTypeLabel = (t) => `Type-${t}`;
 // Entitlement by grade pay (Railway Board Master Circular 49, para 2.1): the entitled type or any lower one. Keep in sync with backend/src/domain.js.
 export const entitledQuarterTypes = (gradePay) => {

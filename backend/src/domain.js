@@ -1,7 +1,7 @@
 // Domain enums (ported from Laravel app/Enums/*).
 import { titleCase } from './utils/helpers.js';
 
-export const QUARTER_TYPES = ['I', 'II', 'III', 'IV', 'V', 'VI'];
+export const QUARTER_TYPES = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
 export const quarterTypeLabel = (t) => `Type-${t}`;
 
 /**

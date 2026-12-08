@@ -73,7 +73,7 @@ const LEGACY_WAITING_LIST_DDL = `CREATE TABLE legacy_waiting_list (
   request_date   DATE NULL,                        -- in the line since
   name           VARCHAR(255) NULL,
   designation    VARCHAR(255) NULL,
-  quarter_type   VARCHAR(10) NOT NULL,             -- I..VI
+  quarter_type   VARCHAR(10) NOT NULL,             -- I..VII
   category       VARCHAR(20) NULL,                 -- essential / non_essential
   pay_scale      VARCHAR(50) NULL,
   pf_number      VARCHAR(50) NULL,

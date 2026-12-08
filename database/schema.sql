@@ -127,7 +127,7 @@ CREATE TABLE family_members (
 CREATE TABLE quarters (
   id                  BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   quarter_number      VARCHAR(255) NOT NULL,
-  quarter_type        VARCHAR(255) NOT NULL,            -- I..VI
+  quarter_type        VARCHAR(255) NOT NULL,            -- I..VII
   colony_name         VARCHAR(255) NULL,
   address             VARCHAR(255) NULL,
   railway_zone        VARCHAR(255) NULL,
@@ -232,7 +232,7 @@ CREATE TABLE legacy_waiting_list (
   request_date   DATE NULL,                        -- in the line since
   name           VARCHAR(255) NULL,
   designation    VARCHAR(255) NULL,
-  quarter_type   VARCHAR(10) NOT NULL,             -- I..VI
+  quarter_type   VARCHAR(10) NOT NULL,             -- I..VII
   category       VARCHAR(20) NULL,                 -- essential / non_essential
   pay_scale      VARCHAR(50) NULL,
   pf_number      VARCHAR(50) NULL,

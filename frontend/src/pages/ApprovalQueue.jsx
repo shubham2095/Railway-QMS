@@ -14,12 +14,13 @@ export default function ApprovalQueue() {
   useHeader('Approval Queue', 'Applications verified by the clerk — approve the top of the line in one go');
   const [params, setParams] = useSearchParams();
   const q = useApi('/approval-queue', Object.fromEntries(params));
-  return <Async q={q}>{(data) => <Queue key={data.type} data={data} reload={q.reload} setType={(t) => { const next = new URLSearchParams(params); next.set('type', t); setParams(next); }} />}</Async>;
+  return <Async q={q}>{(data) => <Queue key={data.type} data={data} reload={q.reload} setType={(t) => { const next = new URLSearchParams(params); next.set('type', t); next.delete('list'); setParams(next); }} setList={(l) => { const next = new URLSearchParams(params); next.set('list', l); setParams(next); }} list={params.get('list') ?? ''} />}</Async>;
 }
 
-function Queue({ data, reload, setType }) {
+function Queue({ data, reload, setType, setList, list }) {
   const { type, types, entries, vacant_quarters: vacant, approved_waiting: approvedWaiting, filters = {}, total_in_line: inLine = entries.length } = data;
   const filtered = Boolean(filters.service_type || filters.category);
+  const officers = list === 'officers';
   const { refresh, user: me } = useAuth();
   const flash = useFlash();
   const act = useAction();
@@ -55,16 +56,41 @@ function Queue({ data, reload, setType }) {
 
   return (
     <div className="space-y-6">
-      <QueueFilters base="/approval-queue" type={type} />
-      <div className="flex flex-wrap gap-2">
-        {types.map((t) => (
-          <button key={t.type} onClick={() => setType(t.type)}
-            className={`rounded-lg px-3 py-2 text-sm font-medium transition ${t.type === type ? 'bg-rail text-white' : 'bg-paper text-rail ring-1 ring-edge hover:bg-canvas'}`}>
-            {quarterTypeLabel(t.type)}
-            <span className={`ml-2 rounded-full px-2 py-0.5 text-[11px] font-semibold ${t.type === type ? 'bg-white/20' : 'bg-canvas ring-1 ring-edge'}`}>{t.pending}</span>
+      {!officers && <QueueFilters base="/approval-queue" type={type} />}
+      {/* two lists, like the old pending list: staff (by quarter type) and officers (their own form and fields) */}
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="w-24 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Staff</span>
+          {types.map((t) => {
+            const on = !officers && t.type === type;
+            return (
+              <button key={t.type} onClick={() => setType(t.type)}
+                className={`rounded-lg px-3 py-2 text-sm font-medium transition ${on ? 'bg-rail text-white' : 'bg-paper text-rail ring-1 ring-edge hover:bg-canvas'}`}>
+                {quarterTypeLabel(t.type)}
+                <span className={`ml-2 rounded-full px-2 py-0.5 text-[11px] font-semibold ${on ? 'bg-white/20' : 'bg-canvas ring-1 ring-edge'}`}>{t.pending}</span>
+              </button>
+            );
+          })}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="w-24 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Officers</span>
+          <button onClick={() => setList('officers')}
+            className={`rounded-lg px-3 py-2 text-sm font-medium transition ${officers ? 'bg-rail text-white' : 'bg-paper text-rail ring-1 ring-edge hover:bg-canvas'}`}>
+            Officers
+            <span className={`ml-2 rounded-full px-2 py-0.5 text-[11px] font-semibold ${officers ? 'bg-white/20' : 'bg-canvas ring-1 ring-edge'}`}>0</span>
           </button>
-        ))}
+        </div>
       </div>
+
+      {officers ? (
+        <Card title="Officers" subtitle="Officers have their own form and fields; their line will be listed here, apart from the staff">
+          <div className="flex flex-col items-center gap-3 px-6 py-12 text-center">
+            <p className="text-sm font-semibold text-ink">No officers in this line yet</p>
+            <p className="max-w-md text-sm text-slate-500">The officer form and its fields are being set up. Officers who apply will be listed here.</p>
+          </div>
+        </Card>
+      ) : (
+      <>
 
       <div className="grid gap-4 sm:grid-cols-3">
         <Stat label="In the line" value={total} tone="amber" hint={filtered ? `matching the filters, of ${inLine} waiting` : 'waiting for admin approval'} />
@@ -132,6 +158,8 @@ function Queue({ data, reload, setType }) {
           </>
         )}
       </Card>
+      </>
+      )}
     </div>
   );
 }

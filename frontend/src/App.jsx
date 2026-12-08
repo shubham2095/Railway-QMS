@@ -33,7 +33,6 @@ import Vacations from './pages/Vacations.jsx';
 import WaitingList from './pages/WaitingList.jsx';
 import ApprovalQueue from './pages/ApprovalQueue.jsx';
 import LegacyWaitingList from './pages/LegacyWaitingList.jsx';
-import OfficersList from './pages/OfficersList.jsx';
 
 function Forbidden() {
   return (
@@ -100,7 +99,6 @@ export default function App() {
         <Route path="/employees" element={<Guard roles={STAFF}><Employees /></Guard>} />
         <Route path="/employees/:id" element={<Guard roles={STAFF}><EmployeeDetail /></Guard>} />
         <Route path="/approval-queue" element={<Guard permission="application.decide"><ApprovalQueue /></Guard>} />
-        <Route path="/officers" element={<Guard roles={['admin', 'super_admin']}><OfficersList /></Guard>} />
         <Route path="/legacy-waiting-list" element={<Guard roles={STAFF}><LegacyWaitingList /></Guard>} />
         <Route path="/waiting-list" element={<Guard roles={STAFF}><WaitingList /></Guard>} />
 

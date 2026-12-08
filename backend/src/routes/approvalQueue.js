@@ -5,6 +5,7 @@ import { QUARTER_TYPES } from '../domain.js';
 import { requirePermission } from '../middleware/auth.js';
 import { approveBatch } from '../services/applications.js';
 import * as waitingList from '../services/waitingList.js';
+import { parseQueueFilters, queueWorkbook, sendWorkbook } from '../services/queueExport.js';
 import { optStr, validate } from '../utils/http.js';
 
 const router = Router();
@@ -19,15 +20,26 @@ router.get('/', async (req, res) => {
     ? String(req.query.type)
     : (summary.find((r) => Number(r.pending) > 0)?.quarter_type ?? QUARTER_TYPES[0]);
 
-  const entries = await waitingList.queue(type, 'pending');
+  const filters = parseQueueFilters(req.query);
+  const entries = await waitingList.queue(type, 'pending', filters);
   const vacant = await scalar("SELECT COUNT(*) FROM quarters WHERE quarter_type = ? AND status = 'vacant'", [type]);
   res.json({
     type,
     types: QUARTER_TYPES.map((t) => ({ type: t, pending: Number(byType[t]?.pending ?? 0), approved: Number(byType[t]?.approved ?? 0) })),
     entries,
+    filters,
+    total_in_line: Number(byType[type]?.pending ?? 0), // without the filters
     vacant_quarters: Number(vacant),
     approved_waiting: Number(byType[type]?.approved ?? 0),
   });
+});
+
+// GET /api/approval-queue/export?type=I&service_type=&category=  - the same (filtered) line as an Excel file
+router.get('/export', async (req, res) => {
+  const type = QUARTER_TYPES.includes(String(req.query.type)) ? String(req.query.type) : QUARTER_TYPES[0];
+  const filters = parseQueueFilters(req.query);
+  const entries = await waitingList.queue(type, 'pending', filters);
+  sendWorkbook(res, await queueWorkbook(entries, { type, stage: 'pending', filters }), `approval-queue-type-${type}.xlsx`);
 });
 
 // POST /api/approval-queue/approve   { application_ids: [..], remarks? }

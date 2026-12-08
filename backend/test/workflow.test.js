@@ -60,6 +60,7 @@ function client() {
     },
     del: (u) => call('DELETE', u),
     form: (u, fd) => call('POST', u, fd),
+    raw: (u) => fetch(base + u, { headers: cookie ? { cookie } : {} }), // the untouched response (file downloads)
     async login(email, password = 'password') {
       const r = await call('POST', '/api/auth/login', { email, password });
       assert.equal(r.status, 200, `login ${email}: ${r.text}`);
@@ -227,6 +228,53 @@ describe('seeded data & priority engine', () => {
     assert.deepEqual(a.priority_breakdown, { essential_service: 50, category: 20, seniority: 10, application_age: 0 });
     // other employee cannot read it
     assert.equal((await as.employee2.get(`/api/applications/${a.id}`)).status, 403);
+  });
+
+  test('approval queue: filters (service, social category) and the Excel export of exactly the filtered rows', async () => {
+    const names = (r) => r.json.entries.map((e) => e.application.employee_name).sort();
+    const all = await as.admin.get('/api/approval-queue?type=III');
+    assert.deepEqual(names(all), ['Meena Iyer', 'Ravi Kumar']);
+    assert.equal(all.json.total_in_line, 2);
+    // Ravi is essential service (demo), Meena is not; both are SC/ST
+    assert.deepEqual(names(await as.admin.get('/api/approval-queue?type=III&service_type=essential')), ['Ravi Kumar']);
+    assert.deepEqual(names(await as.admin.get('/api/approval-queue?type=III&service_type=non_essential')), ['Meena Iyer']);
+    assert.deepEqual(names(await as.admin.get('/api/approval-queue?type=III&category=SC_ST')), ['Meena Iyer', 'Ravi Kumar']);
+    assert.deepEqual(names(await as.admin.get('/api/approval-queue?type=III&category=GENERAL')), []);
+    const both = await as.admin.get('/api/approval-queue?type=III&service_type=essential&category=VIKLANG');
+    assert.deepEqual(both.json.entries, [], 'both filters must match');
+    assert.equal(both.json.total_in_line, 2, 'the line itself is unchanged');
+    assert.deepEqual(names(await as.admin.get('/api/approval-queue?type=III&service_type=bogus&category=nonsense')), ['Meena Iyer', 'Ravi Kumar'], 'unknown filter values are ignored');
+    const ranked = (await as.admin.get('/api/approval-queue?type=III&service_type=non_essential')).json.entries[0];
+    assert.equal(ranked.rank, 2, 'the rank stays the one in the full line');
+
+    // Excel export: only for those who may decide; the file holds exactly the filtered rows
+    assert.equal((await as.employee.get('/api/approval-queue/export?type=III')).status, 403);
+    const ExcelJS = (await import('exceljs')).default;
+    const read = async (url) => {
+      const r = await as.admin.raw(url);
+      assert.equal(r.status, 200);
+      assert.match(r.headers.get('content-type'), /spreadsheetml/);
+      assert.match(r.headers.get('content-disposition'), /approval-queue-type-III\.xlsx/);
+      const wb = new ExcelJS.Workbook(); await wb.xlsx.load(Buffer.from(await r.arrayBuffer()));
+      const ws = wb.worksheets[0];
+      const rows = []; ws.eachRow((row, n) => { if (n > 4) rows.push(row.values.slice(1)); });
+      return { rows, filtersLine: ws.getRow(2).getCell(1).value };
+    };
+    const full = await read('/api/approval-queue/export?type=III');
+    assert.equal(full.rows.length, 2);
+    const one = await read('/api/approval-queue/export?type=III&service_type=essential');
+    assert.equal(one.rows.length, 1);
+    assert.equal(one.rows[0][0], 1, 'rank');
+    assert.equal(one.rows[0][1], 'Ravi Kumar');
+    assert.equal(one.rows[0][7], 'SC/ST');
+    assert.equal(one.rows[0][8], 'Essential service');
+    assert.match(one.filtersLine, /Filters: Essential service/);
+    assert.equal((await read('/api/approval-queue/export?type=III&category=GENERAL')).rows.length, 0);
+    // the approved applicants list has the same filters and export (no one is approved yet: an empty sheet)
+    const wl = await as.clerk.raw('/api/waiting-list/export?type=III&service_type=essential');
+    assert.equal(wl.status, 200);
+    assert.match(wl.headers.get('content-disposition'), /approved-applicants-type-III\.xlsx/);
+    assert.equal((await as.clerk.get('/api/waiting-list?type=III&category=SC_ST')).status, 200);
   });
 
   test('dashboard stats for staff, snapshot for employee', async () => {

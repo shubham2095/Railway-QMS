@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useHeader } from '../components/Layout.jsx';
+import QueueFilters from '../components/QueueFilters.jsx';
 import { Async, Card, ErrorBanner, Stat } from '../components/ui.jsx';
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
-import { quarterTypeLabel } from '../lib/constants.js';
+import { CATEGORIES, quarterTypeLabel } from '../lib/constants.js';
 import { useFlash } from '../lib/flash.jsx';
 import { fmtDate } from '../lib/format.js';
 import { useAction, useApi } from '../lib/hooks.js';
@@ -13,11 +14,12 @@ export default function ApprovalQueue() {
   useHeader('Approval Queue', 'Applications verified by the clerk — approve the top of the line in one go');
   const [params, setParams] = useSearchParams();
   const q = useApi('/approval-queue', Object.fromEntries(params));
-  return <Async q={q}>{(data) => <Queue key={data.type} data={data} reload={q.reload} setType={(t) => setParams({ type: t })} />}</Async>;
+  return <Async q={q}>{(data) => <Queue key={data.type} data={data} reload={q.reload} setType={(t) => { const next = new URLSearchParams(params); next.set('type', t); setParams(next); }} />}</Async>;
 }
 
 function Queue({ data, reload, setType }) {
-  const { type, types, entries, vacant_quarters: vacant, approved_waiting: approvedWaiting } = data;
+  const { type, types, entries, vacant_quarters: vacant, approved_waiting: approvedWaiting, filters = {}, total_in_line: inLine = entries.length } = data;
+  const filtered = Boolean(filters.service_type || filters.category);
   const { refresh, user: me } = useAuth();
   const flash = useFlash();
   const act = useAction();
@@ -53,6 +55,7 @@ function Queue({ data, reload, setType }) {
 
   return (
     <div className="space-y-6">
+      <QueueFilters base="/approval-queue" type={type} />
       <div className="flex flex-wrap gap-2">
         {types.map((t) => (
           <button key={t.type} onClick={() => setType(t.type)}
@@ -64,7 +67,7 @@ function Queue({ data, reload, setType }) {
       </div>
 
       <div className="grid gap-4 sm:grid-cols-3">
-        <Stat label="In the line" value={total} tone="amber" hint="waiting for admin approval" />
+        <Stat label="In the line" value={total} tone="amber" hint={filtered ? `matching the filters, of ${inLine} waiting` : 'waiting for admin approval'} />
         <Stat label="Vacant quarters" value={vacant} tone="emerald" hint={`${quarterTypeLabel(type)} available now`} />
         <Stat label="Approved, waiting for quarter" value={approvedWaiting} tone="sky" hint="clerk will offer them quarters" />
       </div>
@@ -73,7 +76,7 @@ function Queue({ data, reload, setType }) {
 
       <Card flush title={`${quarterTypeLabel(type)} — line by priority`}
         subtitle="Rank 1 is the highest priority. Select how many from the top to approve; the rest move up.">
-        {total === 0 ? <div className="p-5 text-sm text-slate-400">Nobody is waiting for approval for this quarter type.</div> : (
+        {total === 0 ? <div className="p-5 text-sm text-slate-400">{filtered ? 'Nobody in this line matches the filters.' : 'Nobody is waiting for approval for this quarter type.'}</div> : (
           <>
             <div className="flex flex-wrap items-center gap-2 border-b border-edge px-5 py-3 text-sm">
               <span className="text-slate-500">Select from the top:</span>
@@ -90,7 +93,7 @@ function Queue({ data, reload, setType }) {
                 <thead>
                   <tr className="border-b border-edge text-left text-[11px] uppercase tracking-wide text-slate-400">
                     <th className="th w-10"><input type="checkbox" aria-label="Select all" checked={allOn} onChange={() => { setCount(''); setSelected(allOn ? new Set() : new Set(open.map((e) => e.application.id))); }} /></th>
-                    <th className="th">Rank</th><th className="th">Employee</th><th className="th">Category</th><th className="th">Priority</th><th className="th">Colony preference</th><th className="th">Waiting since</th><th className="th">Application</th>
+                    <th className="th">Rank</th><th className="th">Employee</th><th className="th">Category</th><th className="th">Service</th><th className="th">Priority</th><th className="th">Colony preference</th><th className="th">Waiting since</th><th className="th">Application</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -104,7 +107,8 @@ function Queue({ data, reload, setType }) {
                           <div className="font-medium text-ink">{e.application.employee_name ?? '—'}{mine(e) && <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">Your application — another admin approves it</span>}</div>
                           <div className="mono text-[11px] text-slate-400">{e.application.employee_id}{e.application.designation ? ` · ${e.application.designation}` : ''}</div>
                         </td>
-                        <td className="td text-slate-600">{e.application.category ?? '—'}</td>
+                        <td className="td text-slate-600">{CATEGORIES[e.application.category] ?? e.application.category ?? '—'}</td>
+                        <td className="td text-slate-600">{e.application.service_type === 'essential' ? 'Essential' : e.application.service_type === 'non_essential' ? 'Non-essential' : '—'}</td>
                         <td className="td font-semibold text-ink">{e.priority_score} <span className="font-normal text-slate-400">pts</span></td>
                         <td className="td">
                           {e.application.colony_preferences?.length ? (

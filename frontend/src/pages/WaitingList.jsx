@@ -1,10 +1,11 @@
 import { Fragment, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useHeader } from '../components/Layout.jsx';
+import QueueFilters from '../components/QueueFilters.jsx';
 import { Async, Card, ErrorBanner } from '../components/ui.jsx';
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
-import { quarterTypeLabel } from '../lib/constants.js';
+import { CATEGORIES, quarterTypeLabel } from '../lib/constants.js';
 import { fmtDate } from '../lib/format.js';
 import { useAction, useApi } from '../lib/hooks.js';
 
@@ -74,13 +75,15 @@ export default function WaitingList() {
 
   return (
     <Async q={q}>
-      {({ queues, entries, selected_type: type }) => (
+      {({ queues, entries, filters = {}, selected_type: type }) => (
+        <div className="space-y-5">
+        {type && <QueueFilters base="/waiting-list" type={type} />}
         <div className="grid gap-6 lg:grid-cols-4">
           <Card title="Quarter types" className="lg:col-span-1">
             {queues.length === 0 ? <p className="text-sm text-slate-400">Nobody is approved and waiting for a quarter.</p> : (
               <div className="space-y-1">
                 {queues.map((qu) => (
-                  <Link key={qu.quarter_type} to={`/waiting-list?type=${qu.quarter_type}`}
+                  <Link key={qu.quarter_type} to={`/waiting-list?${new URLSearchParams({ ...Object.fromEntries(params), type: qu.quarter_type })}`}
                     className={`flex items-center justify-between rounded-lg px-3 py-2.5 text-sm transition ${qu.quarter_type === type ? 'bg-rail text-white' : 'text-rail hover:bg-canvas'}`}>
                     <span className="font-medium">{quarterTypeLabel(qu.quarter_type)}</span>
                     <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${qu.quarter_type === type ? 'bg-white/20' : 'bg-canvas text-rail ring-1 ring-edge'}`}>{qu.total}</span>
@@ -92,7 +95,7 @@ export default function WaitingList() {
 
           <Card flush className="lg:col-span-3" title={type ? `${quarterTypeLabel(type)} — approved, best priority first` : 'Select a quarter type'}
             subtitle={hasPermission('allotment.approve') ? 'Pick an applicant and offer a vacant quarter from the list.' : 'The admin offers quarters from this list.'}>
-            {entries.length === 0 ? <div className="p-5 text-sm text-slate-400">No approved applicants for this type.</div> : (
+            {entries.length === 0 ? <div className="p-5 text-sm text-slate-400">{filters.service_type || filters.category ? 'Nobody matches the filters.' : 'No approved applicants for this type.'}</div> : (
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
@@ -109,7 +112,7 @@ export default function WaitingList() {
                           <div className="font-medium text-ink">{e.application.employee_name ?? '—'}</div>
                           <div className="mono text-[11px] text-slate-400">{e.application.employee_id}</div>
                         </td>
-                        <td className="td text-slate-600">{e.application.category ?? '—'}</td>
+                        <td className="td text-slate-600">{CATEGORIES[e.application.category] ?? e.application.category ?? '—'}<div className="text-[11px] text-slate-400">{e.application.service_type === 'essential' ? 'Essential' : e.application.service_type === 'non_essential' ? 'Non-essential' : ''}</div></td>
                         <td className="td font-semibold text-ink">{e.priority_score} <span className="font-normal text-slate-400">pts</span></td>
                         <td className="td">
                           {e.application.colony_preferences?.length ? (
@@ -130,6 +133,7 @@ export default function WaitingList() {
               </div>
             )}
           </Card>
+        </div>
         </div>
       )}
     </Async>

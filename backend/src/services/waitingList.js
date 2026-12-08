@@ -52,19 +52,24 @@ export async function reRank(quarterType) {
  *   stage "pending"  - in line for the admin's approval (status forwarded), by rank
  *   stage "approved" - approved by the admin, waiting for a quarter to be offered, best score first
  */
-export async function queue(quarterType, stage = 'pending') {
+export async function queue(quarterType, stage = 'pending', filters = {}) {
   const status = stage === 'approved' ? 'approved' : 'forwarded';
+  // optional filters: essential / non-essential service and the social category (General, SC/ST, Handicap / Divyangjan)
+  const extra = [];
+  const extraParams = [];
+  if (filters.service_type) { extra.push('a.service_type = ?'); extraParams.push(filters.service_type); }
+  if (filters.category) { extra.push('a.category = ?'); extraParams.push(filters.category); }
   const rows = await query(
     `SELECT w.id, w.quarter_application_id, w.quarter_type, w.station, w.priority_score, w.\`rank\`,
-            w.waiting_since, a.reference_no, a.category, a.status AS application_status, a.decided_at,
-            u.name AS employee_name, p.user_id AS owner_user_id, p.employee_id, p.designation, p.grade_pay
+            w.waiting_since, a.reference_no, a.category, a.service_type, a.status AS application_status, a.decided_at,
+            u.name AS employee_name, p.user_id AS owner_user_id, p.employee_id, p.hrms_id, p.designation, p.department, p.grade_pay
        FROM waiting_list_entries w
        JOIN quarter_applications a ON a.id = w.quarter_application_id
        JOIN employee_profiles p ON p.id = a.employee_profile_id
        JOIN users u ON u.id = p.user_id
-      WHERE w.quarter_type = ? AND w.is_active = 1 AND a.status = ?
+      WHERE w.quarter_type = ? AND w.is_active = 1 AND a.status = ?${extra.map((c) => ` AND ${c}`).join('')}
       ORDER BY w.priority_score DESC, w.waiting_since ASC, w.id ASC`,
-    [quarterType, status],
+    [quarterType, status, ...extraParams],
   );
   const prefs = await preferencesFor(rows.map((r) => r.quarter_application_id));
   return rows.map((r, i) => ({
@@ -78,12 +83,15 @@ export async function queue(quarterType, stage = 'pending') {
       id: r.quarter_application_id,
       reference_no: r.reference_no,
       category: r.category,
+      service_type: r.service_type,
       status: r.application_status,
       decided_at: r.decided_at,
       employee_name: r.employee_name,
       owner_user_id: r.owner_user_id,
       employee_id: r.employee_id,
+      hrms_id: r.hrms_id,
       designation: r.designation,
+      department: r.department,
       grade_pay: r.grade_pay,
       colony_preferences: prefs.get(r.quarter_application_id) ?? [],
     },

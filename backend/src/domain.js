@@ -34,7 +34,7 @@ export const CATEGORIES = { GENERAL: 'General', SC_ST: 'SC/ST', VIKLANG: 'Handic
 export const STATIONS = [
   'New Delhi (NDLS)', 'Old Delhi (DLI)', 'Delhi Sarai Rohilla (DEE)', 'Delhi Kishanganj (DKZ)', 'Delhi Cantt (DEC)',
   'Hazrat Nizamuddin (NZM)', 'Anand Vihar Terminal (ANVT)', 'Tilak Bridge (TKJ)', 'Sabzi Mandi (SZM)', 'Shakurbasti (SSB)',
-  'Delhi Shahdara (DSA)', 'Ghaziabad (GZB)', 'Faridabad (FDB)', 'Palwal (PWL)', 'Sonipat (SNP)', 'Panipat (PNP)',
+  'Delhi Shahdara (DSA)',
 ];
 // Where the employee lives now. Govt. Quarter asks for colony, quarter number and type; the others for a typed address.
 export const ADDRESS_TYPES = { private: 'Private', govt_quarter: 'Govt. Quarter', govt_quarter_outside_delhi: 'Govt. Quarter Outside Delhi' };

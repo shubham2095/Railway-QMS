@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useHeader } from '../components/Layout.jsx';
+import ApplicationProgress from '../components/ApplicationProgress.jsx';
 import { Async, Card, Dl, ErrorBanner, Icon, Pill } from '../components/ui.jsx';
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
@@ -47,6 +48,9 @@ export default function ApplicationDetail() {
           <div className="grid gap-6 lg:grid-cols-3">
             <div className="space-y-6 lg:col-span-2">
               <ErrorBanner error={act.error} />
+              <Card title="Progress" subtitle="Where this application stands">
+                <ApplicationProgress a={a} allotment={allotment} />
+              </Card>
               <Card>
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>

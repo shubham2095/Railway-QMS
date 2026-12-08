@@ -9,7 +9,12 @@ import { config } from '../config/index.js';
  *   - only the service type is automatic: S (safety category) = essential, NS = non-essential
  */
 const file = path.join(config.rqms.masterData.dir, 'designations.json');
-const ROWS = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : [];
+const ALL_ROWS = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : [];
+
+// Departments that are not offered on the profile form. Their rows go, and with them every designation that exists only
+// in those departments (a designation that is also in another department stays).
+export const EXCLUDED_DEPARTMENTS = ['ACCOUNTS - ACCOUNTS', 'ACCOUNTS - TIME OFFICE', 'SECURITY - RPF', 'MEDICAL'];
+const ROWS = ALL_ROWS.filter((r) => !EXCLUDED_DEPARTMENTS.includes(r.department));
 
 export const DEPARTMENTS = [...new Set(ROWS.map((r) => r.department))].sort();
 
@@ -17,7 +22,7 @@ export const DEPARTMENTS = [...new Set(ROWS.map((r) => r.department))].sort();
 export const DESIGNATIONS = [...new Map(ROWS.map((r) => [r.designation, { name: r.designation, essential: r.safety === 'S' }])).values()]
   .sort((a, b) => a.name.localeCompare(b.name));
 
-export const GRADE_PAYS = [...new Set(ROWS.map((r) => r.grade_pay))].sort((a, b) => a - b);
+export const GRADE_PAYS = [...new Set(ALL_ROWS.map((r) => r.grade_pay))].sort((a, b) => a - b); // the pay scale list does not shrink with the departments
 export const PAY_LEVELS = Array.from({ length: 18 }, (_, i) => `Level-${i + 1}`);
 
 /** Service type from the designation: safety category = essential, otherwise non-essential (null for an unknown designation). */

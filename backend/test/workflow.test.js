@@ -516,7 +516,12 @@ describe('profile: HRMS ID, residence type, drop-down lists, service type from d
 
     // the plain drop-down lists the form shows
     const opt = (await c.get('/api/profile/options')).json;
-    assert.equal(opt.departments.length, 19, 'the 19 departments of the designation master');
+    assert.equal(opt.departments.length, 15, 'the departments of the designation master, without Accounts, Accounts Time Office, RPF and Medical');
+    for (const gone of ['ACCOUNTS - ACCOUNTS', 'ACCOUNTS - TIME OFFICE', 'SECURITY - RPF', 'MEDICAL']) assert.ok(!opt.departments.includes(gone), `${gone} is not offered`);
+    for (const gone of ['Accounts Clerk', 'Pharmacist', 'Constable', 'Hospital Assistant']) assert.ok(!opt.designations.some((d) => d.name === gone), `${gone} went with its department`);
+    assert.ok(opt.designations.some((d) => d.name === 'Station Master') && opt.designations.some((d) => d.name === 'Jr. Clerk'), 'the others stay');
+    for (const gone of ['Ghaziabad (GZB)', 'Palwal (PWL)', 'Sonipat (SNP)', 'Faridabad (FDB)', 'Panipat (PNP)']) assert.ok(!opt.stations.includes(gone), `${gone} is not offered`);
+    assert.equal(opt.stations.length, 11);
     assert.equal(opt.designations.find((d) => d.name === 'Station Master').essential, true);
     assert.equal(opt.designations.find((d) => d.name === 'Jr. Clerk').essential, false);
     assert.deepEqual(opt.grade_pays, [1800, 1900, 2000, 2400, 2800, 4200, 4600, 4800, 5400]);
@@ -537,6 +542,9 @@ describe('profile: HRMS ID, residence type, drop-down lists, service type from d
 
     // drop-downs: department, designation, grade pay, pay level, station - only from the lists, independent of each other
     assert.ok((await put({ hrms_id: 'AB12CD', department: 'COOKING' })).json.errors.department);
+    assert.ok((await put({ hrms_id: 'AB12CD', department: 'MEDICAL' })).json.errors.department, 'a removed department is refused');
+    assert.ok((await put({ hrms_id: 'AB12CD', designation: 'Pharmacist' })).json.errors.designation, 'so is its designation');
+    assert.ok((await put({ hrms_id: 'AB12CD', station: 'Ghaziabad (GZB)' })).json.errors.station, 'and a removed station');
     assert.ok((await put({ hrms_id: 'AB12CD', designation: 'Maharaja' })).json.errors.designation);
     assert.ok((await put({ hrms_id: 'AB12CD', grade_pay: 4501 })).json.errors.grade_pay);
     assert.ok((await put({ hrms_id: 'AB12CD', pay_level: 'Level-19' })).json.errors.pay_level);

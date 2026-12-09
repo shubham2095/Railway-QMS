@@ -5,7 +5,7 @@ const SERVICE = { essential: 'Essential', non_essential: 'Non-essential' };
 
 /**
  * Filters of a queue (essential / non-essential, social category) and the Excel export of exactly what the filters show.
- * `base` is the API path of the queue: '/approval-queue' or '/waiting-list'. The filters live in the URL (?service_type=&category=).
+ * `base` is the API path of the queue: '/approval-queue'. The filters live in the URL (?service_type=&category=).
  */
 export default function QueueFilters({ base, type }) {
   const [params, setParams] = useSearchParams();

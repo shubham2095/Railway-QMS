@@ -48,12 +48,10 @@ export async function reRank(quarterType) {
 }
 
 /**
- * Active entries of one quarter type with applicant details.
- *   stage "pending"  - in line for the admin's approval (status forwarded), by rank
- *   stage "approved" - approved by the admin, waiting for a quarter to be offered, best score first
+ * The line of one quarter type: applications waiting for the admin's approval (status forwarded), by rank, with applicant details.
  */
-export async function queue(quarterType, stage = 'pending', filters = {}) {
-  const status = stage === 'approved' ? 'approved' : 'forwarded';
+export async function queue(quarterType, filters = {}) {
+  const status = 'forwarded';
   // optional filters: essential / non-essential service and the social category (General, SC/ST, Handicap / Divyangjan)
   const extra = [];
   const extraParams = [];
@@ -103,10 +101,9 @@ export async function summary() {
   return query(
     `SELECT w.quarter_type,
             SUM(a.status = 'forwarded') AS pending,
-            SUM(a.status = 'approved') AS approved,
             MAX(CASE WHEN a.status = 'forwarded' THEN w.priority_score END) AS top_score
        FROM waiting_list_entries w JOIN quarter_applications a ON a.id = w.quarter_application_id
-      WHERE w.is_active = 1 AND a.status IN ('forwarded', 'approved')
+      WHERE w.is_active = 1 AND a.status = 'forwarded'
       GROUP BY w.quarter_type ORDER BY w.quarter_type`,
   );
 }

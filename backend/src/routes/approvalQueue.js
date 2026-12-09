@@ -21,16 +21,15 @@ router.get('/', async (req, res) => {
     : (summary.find((r) => Number(r.pending) > 0)?.quarter_type ?? QUARTER_TYPES[0]);
 
   const filters = parseQueueFilters(req.query);
-  const entries = await waitingList.queue(type, 'pending', filters);
+  const entries = await waitingList.queue(type, filters);
   const vacant = await scalar("SELECT COUNT(*) FROM quarters WHERE quarter_type = ? AND status = 'vacant'", [type]);
   res.json({
     type,
-    types: QUARTER_TYPES.map((t) => ({ type: t, pending: Number(byType[t]?.pending ?? 0), approved: Number(byType[t]?.approved ?? 0) })),
+    types: QUARTER_TYPES.map((t) => ({ type: t, pending: Number(byType[t]?.pending ?? 0) })),
     entries,
     filters,
     total_in_line: Number(byType[type]?.pending ?? 0), // without the filters
     vacant_quarters: Number(vacant),
-    approved_waiting: Number(byType[type]?.approved ?? 0),
   });
 });
 
@@ -38,8 +37,8 @@ router.get('/', async (req, res) => {
 router.get('/export', async (req, res) => {
   const type = QUARTER_TYPES.includes(String(req.query.type)) ? String(req.query.type) : QUARTER_TYPES[0];
   const filters = parseQueueFilters(req.query);
-  const entries = await waitingList.queue(type, 'pending', filters);
-  sendWorkbook(res, await queueWorkbook(entries, { type, stage: 'pending', filters }), `approval-queue-type-${type}.xlsx`);
+  const entries = await waitingList.queue(type, filters);
+  sendWorkbook(res, await queueWorkbook(entries, { type, filters }), `approval-queue-type-${type}.xlsx`);
 });
 
 // POST /api/approval-queue/approve   { application_ids: [..], remarks? }

@@ -71,7 +71,6 @@ export default function Dashboard() {
                         <span>Awaiting approval</span><Badge n={review} />
                       </Link>
                       <Link to="/quarters" className="block rounded-lg border border-edge px-3 py-2.5 hover:bg-canvas">Quarter inventory</Link>
-                      <Link to="/waiting-list" className="block rounded-lg border border-edge px-3 py-2.5 hover:bg-canvas">Approved applicants</Link>
                       {hasRole('super_admin', 'estate_officer', 'electrical_dept', 'water_dept', 'accounts_dept') && (
                         <Link to="/vacations?mine_to_action=1" className="flex items-center justify-between rounded-lg border border-edge px-3 py-2.5 hover:bg-canvas">
                           <span>Clearances for me</span><Badge n={badges.clearances_for_me ?? 0} />

@@ -30,7 +30,6 @@ import Retirements from './pages/Retirements.jsx';
 import VacationDetail from './pages/VacationDetail.jsx';
 import VacationForm from './pages/VacationForm.jsx';
 import Vacations from './pages/Vacations.jsx';
-import WaitingList from './pages/WaitingList.jsx';
 import ApprovalQueue from './pages/ApprovalQueue.jsx';
 import LegacyWaitingList from './pages/LegacyWaitingList.jsx';
 
@@ -100,7 +99,6 @@ export default function App() {
         <Route path="/employees/:id" element={<Guard roles={STAFF}><EmployeeDetail /></Guard>} />
         <Route path="/approval-queue" element={<Guard permission="application.decide"><ApprovalQueue /></Guard>} />
         <Route path="/legacy-waiting-list" element={<Guard roles={STAFF}><LegacyWaitingList /></Guard>} />
-        <Route path="/waiting-list" element={<Guard roles={STAFF}><WaitingList /></Guard>} />
 
         <Route path="/quarters" element={<Guard roles={STAFF}><Quarters /></Guard>} />
         <Route path="/quarters/new" element={<Guard permission="quarter.manage"><QuarterForm /></Guard>} />

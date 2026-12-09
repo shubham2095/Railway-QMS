@@ -18,7 +18,7 @@ export default function ApprovalQueue() {
 }
 
 function Queue({ data, reload, setType, setList, list }) {
-  const { type, types, entries, vacant_quarters: vacant, approved_waiting: approvedWaiting, filters = {}, total_in_line: inLine = entries.length } = data;
+  const { type, types, entries, vacant_quarters: vacant, filters = {}, total_in_line: inLine = entries.length } = data;
   const filtered = Boolean(filters.service_type || filters.category);
   const officers = list === 'officers';
   const { refresh, user: me } = useAuth();
@@ -93,10 +93,9 @@ function Queue({ data, reload, setType, setList, list }) {
       ) : (
       <>
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2">
         <Stat label="In the line" value={total} tone="amber" hint={filtered ? `matching the filters, of ${inLine} waiting` : 'waiting for admin approval'} />
         <Stat label="Vacant quarters" value={vacant} tone="emerald" hint={`${quarterTypeLabel(type)} available now`} />
-        <Stat label="Approved, waiting for quarter" value={approvedWaiting} tone="sky" hint="approved earlier, not yet allotted" />
       </div>
 
       <ErrorBanner error={act.error} />

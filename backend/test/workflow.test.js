@@ -146,7 +146,7 @@ describe('authentication & RBAC', () => {
   });
 
   test('employee is blocked from staff/admin endpoints', async () => {
-    for (const url of ['/api/quarters', '/api/waiting-list', '/api/retirements', '/api/reports', '/api/audit', '/api/admin/users']) {
+    for (const url of ['/api/quarters', '/api/approval-queue', '/api/retirements', '/api/reports', '/api/audit', '/api/admin/users']) {
       assert.equal((await as.employee.get(url)).status, 403, url);
     }
   });
@@ -284,11 +284,8 @@ describe('seeded data & priority engine', () => {
     assert.equal(one.rows[0][8], 'Essential service');
     assert.match(one.filtersLine, /Filters: Essential service/);
     assert.equal((await read('/api/approval-queue/export?type=III&category=GENERAL')).rows.length, 0);
-    // the approved applicants list has the same filters and export (no one is approved yet: an empty sheet)
-    const wl = await as.clerk.raw('/api/waiting-list/export?type=III&service_type=essential');
-    assert.equal(wl.status, 200);
-    assert.match(wl.headers.get('content-disposition'), /approved-applicants-type-III\.xlsx/);
-    assert.equal((await as.clerk.get('/api/waiting-list?type=III&category=SC_ST')).status, 200);
+    // the "Approved Applicants" list is gone: approval = allotment, nobody waits approved
+    for (const url of ['/api/waiting-list', '/api/waiting-list/export?type=III']) assert.equal((await as.admin.get(url)).status, 404, url);
   });
 
   test('dashboard stats for staff, snapshot for employee', async () => {
@@ -772,7 +769,7 @@ describe('allotment -> occupancy -> vacation -> clearance (the full chain)', () 
     assert.equal(after.entries.length, 1);
     assert.equal(after.entries[0].rank, 1, 'the line moved up');
     assert.equal(after.entries[0].application.id, meena);
-    assert.equal(after.approved_waiting, 0, 'nobody is left approved-and-waiting: approval is the allotment');
+    assert.equal(after.approved_waiting, undefined, 'nobody is left approved-and-waiting: approval is the allotment');
     assert.equal((await as.admin.post('/api/approval-queue/approve', { application_ids: [ravi.id] })).status, 422, 'already approved');
   });
 
@@ -1111,7 +1108,7 @@ describe('employee self-signup', () => {
       'Designation', 'Department', 'Station',
       'Category', 'Service type', 'Grade pay', 'Pay level', 'Date of appointment', 'Date of joining in current pay', 'Service certificate', 'Payslip',
     ]);
-    for (const url of ['/api/quarters', '/api/admin/users', '/api/audit', '/api/reports', '/api/waiting-list']) {
+    for (const url of ['/api/quarters', '/api/admin/users', '/api/audit', '/api/reports', '/api/approval-queue']) {
       assert.equal((await c.get(url)).status, 403, url);
     }
 

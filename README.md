@@ -122,7 +122,7 @@ through the real priority engine, so the waiting list is populated on first star
 1. **Employee** (`emp@`) → *My Profile* → *Applications → New application*: pick the quarter type and up to **3 preferred colonies in order of priority** (1st choice required; colonies from the quarter inventory are offered as one-click chips, any area name can also be typed), then attach documents.
 2. **Quarter Clerk** (`clerk@`) does **not** verify employee profiles; the clerk checks the application itself: open it → **Approve & forward to admin**. One click: the priority score is worked out and the application is **forwarded to the admin automatically** (with the clerk's optional note) and joins the **approval line** of its quarter type. Before forwarding, the clerk can **Reject application** with a reason. There is no eligibility step. Once submitted, an application cannot be edited by the employee. The *Employees* page is a read-only directory of the details employees entered. An employee can have only **one open application** at a time. The admin works from **Approval Queue**: one ranked line per quarter type (priority score, then earliest application), showing how many quarters are vacant; they select the top N / top 10% / top 20% and **approve them in one go** - approved applicants leave the line and everyone behind moves up. Quarters are offered only to approved applicants (*Approved Applicants* list / the offer screen of a vacant quarter), which show every applicant's colony choices ("Colony A is their choice #1"); the queue itself is still ranked by priority score.
 3. **Admin** (`admin@`) → the application now shows *Forwarded to admin* (sidebar badge) → **Approve** or **Reject** with remarks. The employee is notified either way.
-4. **Clerk / Estate Officer** → *Quarter Master* → open a vacant quarter → the matching queue is suggested → **Offer quarter**.
+4. **Approval = allotment.** When the admin approves (one application, or the top N / 10% / 20% of the line in the *Approval Queue*), each approved applicant is **allotted a vacant quarter of their type at once**: the first of their colony choices that has a vacant quarter, otherwise another colony (the result list shows who got which quarter and flags the ones outside their choices). Applicants for whom no quarter of the type is vacant stay in the line. Nobody can allot a quarter any other way (no offer from a quarter's page or from a list); *Approved Applicants* is a read-only list that is normally empty.
 5. **The quarter is allotted directly**: the employee has nothing to accept or reject. The allotment order is issued, the employee is notified, and the quarter shows as *Allotted*.
 6. **Clerk** → **Record possession** (starts occupancy; issues possession + occupancy certificates).
 7. **Employee** → *Vacations → New request* → starts the clearance chain.
@@ -163,7 +163,7 @@ All routes are under `/api` and require the session cookie unless noted. Errors 
 | Applications (M3-4) | `GET/POST /applications` · `GET /applications/:id` · `POST /applications/:id/verify` *(approve; auto-forwards)* · `/forward` *(only for a verified application that was not forwarded yet)* · `/reject` · `/decide` · `GET /approval-queue?type=` · `POST /approval-queue/approve {application_ids}` (admin, bulk) · `GET /documents/:id` |
 | Waiting list (M5) | `GET /waiting-list?type=&station=` |
 | Quarter master (M2) | `GET/POST /quarters` · `GET/PUT /quarters/:id` |
-| Allotment (M6-7) | `GET /allotments` · `GET /allotments/:id` · `POST /quarters/:id/offer` · `/possession` |
+| Allotment (M6-7) | `GET /allotments` · `GET /allotments/:id` · `/possession` *(there is no direct offer: quarters are allotted only by approving in the approval queue)* |
 | Vacation (M8-9) | `GET/POST /vacations` · `GET /vacations/options` · `GET /vacations/:id` · `POST /vacations/:id/act` |
 | Retirement (M10) | `GET/POST /retirements` · `POST /retirements/run-cycle` |
 | Certificates (M11) | `GET /certificates` · `GET /certificates/:id/view` · `/download` |
@@ -212,7 +212,7 @@ The business rules are ported 1:1. These small hardening changes were made while
 * **Added:** `GET /api/documents/:id` to download uploaded application documents (the Blade app stored them but had no download route).
 
 ### Carried over unchanged (worth knowing)
-* Quarters are allotted directly (no accept / reject by the employee). Older open offers were turned into allotments by a migration.
+* Quarters are allotted directly (no accept / reject by the employee) and only by approving in the approval queue (no direct offer, no `allotment.approve` permission). Older open offers became allotments, and applicants approved earlier but still waiting went back into the approval queue, by migrations.
 * A rejected clearance step marks the request `rejected` and leaves the quarter `vacation_pending`; there is no re-start flow.
 * Notifications are **logged** to `notification_logs` (and the console); the e-mail / SMS / WhatsApp senders in `backend/src/services/notifications.js` are stubs to wire to real providers.
 * Certificates are rendered to HTML (`backend/storage/certificates/`). Swap `generateCertificate()` in `backend/src/services/certificates.js` for a PDF library if PDFs are needed.

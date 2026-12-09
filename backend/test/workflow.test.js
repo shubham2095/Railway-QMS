@@ -159,10 +159,10 @@ describe('authentication & RBAC', () => {
     assert.equal((await as.admin.post('/api/applications/1/forward')).status, 403, 'the admin does not forward');
   });
 
-  test('admin vs super admin: the admin decides and offers quarters; users, quarter master, reports and audit are the super admin\'s', async () => {
-    // the admin: approve + offer from the list, but no user management / quarter master edits / reports / audit trail
+  test('admin vs super admin: the admin approves (= allots a quarter); users, quarter master, reports and audit are the super admin\'s', async () => {
+    // the admin: approve (which allots the quarter), but no user management / quarter master edits / reports / audit trail
     const adminMe = (await as.admin.get('/api/auth/me')).json.user.permissions;
-    assert.deepEqual([...adminMe].sort(), ['allotment.approve', 'application.decide']);
+    assert.deepEqual([...adminMe].sort(), ['application.decide']);
     assert.equal((await as.admin.get('/api/admin/users')).status, 403);
     assert.equal((await as.admin.get('/api/reports')).status, 403);
     assert.equal((await as.admin.get('/api/audit')).status, 403);
@@ -177,7 +177,10 @@ describe('authentication & RBAC', () => {
       assert.equal((await as.super.put('/api/profile', {})).status, 403);
     }
     // the clerk no longer offers quarters; the super admin can do everything
-    assert.equal((await as.clerk.post('/api/quarters/1/offer', { waiting_list_entry_id: 1 })).status, 403, 'the admin gives the quarter, not the clerk');
+    // nobody can offer / allot a quarter directly: quarters are allotted only by approving in the approval queue
+    for (const who of ['clerk', 'admin', 'super', 'estate']) {
+      assert.equal((await as[who].post('/api/quarters/1/offer', { waiting_list_entry_id: 1 })).status, 404, `${who}: there is no direct offer`);
+    }
     assert.equal((await as.super.get('/api/admin/users')).status, 200);
     assert.equal((await as.super.get('/api/reports')).status, 200);
     assert.equal((await as.super.get('/api/audit')).status, 200);
@@ -223,7 +226,7 @@ describe('seeded data & priority engine', () => {
 
     // Nobody is approved yet, so there is nobody to offer a quarter to.
     const q101 = (await as.clerk.get('/api/quarters?q=Q-101')).json.data[0];   // a Type-III quarter in Colony A
-    assert.equal((await as.clerk.get(`/api/quarters/${q101.id}`)).json.suggestions.length, 0);
+    assert.equal((await as.clerk.get(`/api/quarters/${q101.id}`)).json.suggestions, undefined, 'a quarter page no longer suggests applicants to offer it to');
   });
 
   test('application detail exposes the priority breakdown; an application cannot be edited once submitted', async () => {
@@ -368,15 +371,15 @@ describe('everybody but the super admin can apply for a quarter, but nobody deci
     assert.equal(bulk.status, 422);
     assert.match(bulk.json.message, /your own application/);
     assert.equal((await as.admin.get(`/api/applications/${app.json.id}`)).json.application.is_mine, true);
-    assert.equal((await as.super.post(`/api/applications/${app.json.id}/decide`, { decision: 'approve' })).status, 200);
-
-    // ... and the admin cannot allot a quarter to themselves
-    const q101 = (await as.admin.get('/api/quarters?q=Q-101')).json.data[0];
-    const entry = (await as.admin.get('/api/waiting-list?type=III')).json.entries.find((e) => e.application.id === app.json.id);
-    assert.ok(entry);
-    const self = await as.admin.post(`/api/quarters/${q101.id}/offer`, { waiting_list_entry_id: entry.id });
-    assert.equal(self.status, 422);
-    assert.match(self.json.message, /yourself/);
+    const approved = await as.super.post(`/api/applications/${app.json.id}/decide`, { decision: 'approve' });
+    assert.equal(approved.status, 200, approved.text);
+    assert.match(approved.json.message, /allotted/, 'approval = allotment');
+    const [[own]] = await pool.query('SELECT id, quarter_id FROM allotments WHERE quarter_application_id = ?', [app.json.id]);
+    assert.ok(own, 'the admin\'s application was allotted a quarter by somebody else');
+    // give the quarter back: the shared state stays as it was
+    await pool.query("UPDATE quarters SET status = 'vacant' WHERE id = ?", [own.quarter_id]);
+    await pool.query("DELETE FROM certificates WHERE certifiable_type = 'allotment' AND certifiable_id = ?", [own.id]);
+    await pool.query('DELETE FROM allotments WHERE id = ?', [own.id]);
 
     // leave the shared state as it was
     await pool.query('DELETE FROM quarter_applications WHERE employee_profile_id = ?', [pid]);
@@ -734,9 +737,9 @@ describe('quarter master', () => {
 });
 
 describe('allotment -> occupancy -> vacation -> clearance (the full chain)', () => {
-  let quarterId, entryId, allotmentId, vacationId, ravi;
+  let quarterId, allotmentId, vacationId, ravi;
 
-  test('admin approves the top of the line in bulk; the line moves up; the clerk can then offer only to approved applicants', async () => {
+  test('admin approves the top of the line in bulk: approval = allotment, a quarter at once (their colony choice first); the line moves up', async () => {
     const line = (await as.admin.get('/api/approval-queue?type=III')).json;
     assert.equal(line.entries.length, 2);
     ravi = { id: line.entries[0].application.id };
@@ -748,48 +751,36 @@ describe('allotment -> occupancy -> vacation -> clearance (the full chain)', () 
     assert.equal((await as.admin.post('/api/approval-queue/approve', { application_ids: [ravi.id, 999999] })).status, 422);
     assert.equal((await as.employee.get(`/api/applications/${ravi.id}`)).json.application.status, 'forwarded', 'a failed batch changes nothing');
 
-    // the clerk cannot offer a quarter to someone the admin has not approved
     const quarters = await as.clerk.get('/api/quarters?type=III&status=vacant');
-    quarterId = quarters.json.data.find((q) => q.quarter_number === 'Q-101').id;
-    const entry = (await as.admin.get('/api/approval-queue?type=III')).json.entries[0];
-    const early = await as.admin.post(`/api/quarters/${quarterId}/offer`, { waiting_list_entry_id: entry.id });
-    assert.equal(early.status, 422);
-    assert.match(early.json.message, /approved/);
+    assert.ok(quarters.json.data.some((q) => q.quarter_number === 'Q-101'), 'Q-101 is vacant before the approval');
 
-    // top 1 of 2 approved: Ravi leaves the line, Meena moves to rank 1
+    // top 1 of 2 approved: Ravi is allotted a quarter at once (his 1st colony choice), Meena moves to rank 1
     const done = await as.admin.post('/api/approval-queue/approve', { application_ids: [ravi.id], remarks: 'top of the line' });
     assert.equal(done.status, 200, done.text);
     assert.equal(done.json.approved, 1);
-    assert.equal((await as.employee.get(`/api/applications/${ravi.id}`)).json.application.status, 'approved');
+    assert.equal(done.json.skipped, 0);
+    assert.match(done.json.message, /approved and allotted a quarter/);
+    const got = done.json.allotments[0];
+    assert.deepEqual([got.employee_name, got.quarter_number, got.colony_name, got.in_choice], ['Ravi Kumar', 'Q-101', 'Railway Colony A', true], "Colony A is Ravi's 1st choice");
+    quarterId = got.quarter_id;
+    allotmentId = got.allotment_id;
+    const rApp = (await as.employee.get(`/api/applications/${ravi.id}`)).json.application;
+    assert.equal(rApp.status, 'allotted');
+    assert.equal(rApp.decided_by_name, 'System Admin');
+    assert.equal(rApp.remarks, 'top of the line');
     const after = (await as.admin.get('/api/approval-queue?type=III')).json;
     assert.equal(after.entries.length, 1);
     assert.equal(after.entries[0].rank, 1, 'the line moved up');
     assert.equal(after.entries[0].application.id, meena);
-    assert.equal(after.approved_waiting, 1);
+    assert.equal(after.approved_waiting, 0, 'nobody is left approved-and-waiting: approval is the allotment');
     assert.equal((await as.admin.post('/api/approval-queue/approve', { application_ids: [ravi.id] })).status, 422, 'already approved');
-
-    const q = await as.clerk.get(`/api/quarters/${quarterId}`);
-    assert.equal(q.json.suggestions.length, 1);
-    assert.equal(q.json.suggestions[0].application.employee_name, 'Ravi Kumar');
-    assert.equal(q.json.suggestions[0].colony_choice, 1, "Colony A is Ravi's 1st choice");
-    entryId = q.json.suggestions[0].id;
-
-    const wl = (await as.clerk.get('/api/waiting-list?type=III')).json;
-    assert.equal(wl.entries.length, 1, 'the clerk list shows approved applicants only');
   });
 
-  test('offer: guards + success creates allotment order, flips statuses, re-ranks queue', async () => {
-    assert.equal((await as.employee.post(`/api/quarters/${quarterId}/offer`, { waiting_list_entry_id: entryId })).status, 403);
-    assert.equal((await as.estate.post(`/api/quarters/${quarterId}/offer`, {})).status, 422);
+  test('the allotment made by the approval: order, statuses, queue', async () => {
+    // there is no manual allotment: the only way is the approval
+    for (const who of ['admin', 'super']) assert.equal((await as[who].post(`/api/quarters/${quarterId}/offer`, { waiting_list_entry_id: 1 })).status, 404);
 
-    const offer = await as.admin.post(`/api/quarters/${quarterId}/offer`, { waiting_list_entry_id: entryId });
-    assert.equal(offer.status, 201, offer.text);
-    allotmentId = offer.json.id;
-
-    // quarter no longer allocatable; the same quarter can't be offered twice
     assert.equal((await as.clerk.get(`/api/quarters/${quarterId}`)).json.quarter.status, 'allotted');
-    assert.equal((await as.admin.post(`/api/quarters/${quarterId}/offer`, { waiting_list_entry_id: entryId })).status, 422);
-
     // Ravi leaves the queue; Meena is now rank 1
     const wl = await as.admin.get('/api/approval-queue?type=III');
     assert.equal(wl.json.entries.length, 1);
@@ -832,13 +823,11 @@ describe('allotment -> occupancy -> vacation -> clearance (the full chain)', () 
     assert.equal((await as.employee.get('/api/profile')).json.profile.has_active_allotment, true);
   });
 
-  test('the next approved applicant is waiting for a quarter; nothing can be accepted or rejected for an allotment', async () => {
-    const meenaId = (await as.admin.get('/api/approval-queue?type=III')).json.entries[0].application.id;
-    assert.equal((await as.admin.post('/api/approval-queue/approve', { application_ids: [meenaId] })).status, 200);
+  test('nothing can be accepted or rejected for an allotment; the next quarter stays vacant until someone is approved', async () => {
     assert.equal((await as.employee2.post(`/api/allotments/${allotmentId}/respond`, { decision: 'reject' })).status, 404);
     assert.equal((await as.clerk.get('/api/allotments?status=rejected')).json.data.length, 0, 'no rejected allotments any more');
     const q102 = (await as.clerk.get('/api/quarters?q=Q-102')).json.data[0];
-    assert.equal(q102.status, 'vacant', 'the quarter is untouched until the admin allots it');
+    assert.equal(q102.status, 'vacant', 'untouched until the admin approves someone');
   });
 
   test('vacation: only eligible allotments; clearance steps must run in order by the right department', async () => {
@@ -971,15 +960,12 @@ describe('allotment -> occupancy -> vacation -> clearance (the full chain)', () 
     const detail = (await nu.get(`/api/applications/${app.json.id}`)).json.application;
     assert.equal(detail.status, 'forwarded', 'eligible + verified by the clerk -> forwarded to the admin automatically');
     assert.equal(detail.priority_score, 5); // GENERAL 0 + seniority 5
-    assert.equal(detail.rank, 1);
-    assert.equal((await as.admin.post('/api/approval-queue/approve', { application_ids: [app.json.id] })).status, 200);
-
-    const q102 = (await as.clerk.get('/api/quarters?q=Q-102')).json.data[0];
-    const sugg = (await as.clerk.get(`/api/quarters/${q102.id}`)).json.suggestions;
-    assert.equal(sugg.length, 2, 'Meena (approved earlier) and the new employee are waiting');
-    const mine = sugg.find((e) => e.application.id === app.json.id);
-    const offer = await as.estate.post(`/api/quarters/${q102.id}/offer`, { waiting_list_entry_id: mine.id });
-    assert.equal(offer.status, 201, offer.text);
+    assert.equal(detail.rank, 2, 'Meena (35 pts) is ahead of the new employee (5 pts)');
+    const approve = await as.admin.post('/api/approval-queue/approve', { application_ids: [app.json.id] });
+    assert.equal(approve.status, 200, approve.text);
+    assert.equal(approve.json.allotments[0].quarter_number, 'Q-101', 'the first vacant Type-III quarter of his colony (Ravi vacated Q-101 earlier)');
+    assert.equal(approve.json.allotments[0].colony_name, 'Railway Colony A');
+    const offer = { json: { id: approve.json.allotments[0].allotment_id } };
     assert.equal((await as.estate.post(`/api/allotments/${offer.json.id}/possession`)).status, 200);
     const vac = await nu.post('/api/vacations', { allotment_id: offer.json.id, ...vacationForm({ trigger: 'voluntary', requested_vacation_date: '2031-05-05' }) });
     assert.equal(vac.status, 201, vac.text);
@@ -994,7 +980,7 @@ describe('allotment -> occupancy -> vacation -> clearance (the full chain)', () 
     assert.equal(v.certificates.length, 0);
     // nothing further can be done, and the quarter is not freed
     assert.equal((await as.electrical.post(`/api/vacations/${vac.json.id}/act`, { step: 'electrical', decision: 'approve' })).status, 422);
-    assert.equal((await as.clerk.get(`/api/quarters/${q102.id}`)).json.quarter.status, 'vacation_pending');
+    assert.equal((await as.clerk.get(`/api/quarters/${approve.json.allotments[0].quarter_id}`)).json.quarter.status, 'vacation_pending');
   });
 });
 
@@ -1555,16 +1541,17 @@ describe('clerk: checks the application (not the profile) and approves it into t
     const ok = await as.admin.post(`/api/applications/${target}/decide`, { decision: 'approve', remarks: 'Approved for allotment.' });
     assert.equal(ok.status, 200, ok.text);
     const done = (await sita.get(`/api/applications/${target}`)).json.application;
-    assert.equal(done.status, 'approved');
+    assert.equal(done.status, 'allotted', 'approval = allotment');
     assert.equal(done.decided_by_name, 'System Admin');
     assert.equal(done.remarks, 'Approved for allotment.');
+    assert.ok(ok.json.allotment_id, 'the quarter was allotted at once');
     assert.equal((await as.admin.post(`/api/applications/${target}/decide`, { decision: 'reject' })).status, 422, 'already decided');
-    assert.ok((await adminNotes('application_approved')).some((n) => n.user_name === 'Sita Verma'));
-
-    // staff making an offer can see which applicants the admin has approved
+    assert.ok((await adminNotes('quarter_allotted')).some((n) => n.user_name === 'Sita Verma'), 'the employee is told the quarter is allotted');
     const q301 = (await as.clerk.get('/api/quarters?q=Q-301')).json.data[0];                 // Type-II, Colony C
-    const sugg = (await as.clerk.get(`/api/quarters/${q301.id}`)).json.suggestions;
-    assert.equal(sugg.find((e) => e.application.id === target).application.status, 'approved');
+    assert.equal(q301.status, 'allotted');
+    // hand it back so the rest of the test can use the same applicant and quarter
+    await pool.query("UPDATE allotments SET status = 'vacated' WHERE quarter_application_id = ?", [target]);
+    await pool.query("UPDATE quarters SET status = 'vacant' WHERE id = ?", [q301.id]);
 
     // ---- the admin rejects ----
     const toReject = await fdApp('II');

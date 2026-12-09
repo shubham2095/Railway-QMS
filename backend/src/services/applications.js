@@ -6,6 +6,7 @@ import { audit, subject } from './audit.js';
 import { notify } from './notifications.js';
 import { calculatePriority } from './priority.js';
 import { savePreferences } from './colonyPreferences.js';
+import { autoAllot } from './allotments.js';
 import * as waitingList from './waitingList.js';
 
 const userOfProfile = (profileId) =>
@@ -142,42 +143,36 @@ export async function rejectApplication(application, clerk, remarks) {
   return find('quarter_applications', application.id);
 }
 
-/** Estate Officer's final decision. */
-export async function decideApplication(application, officer, approved, remarks = null) {
+/** The admin rejects an application of the line. (Approving allots a quarter: see approveBatch.) */
+export async function rejectByAdmin(application, officer, remarks = null) {
   await update('quarter_applications', application.id, {
-    status: approved ? 'approved' : 'rejected',
+    status: 'rejected',
     decided_by: officer.id,
     decided_at: nowStr(),
     remarks,
   });
-  if (!approved) await waitingList.remove(application);
-  else await waitingList.reRank(application.preferred_quarter_type); // leaves the line: those behind move up
+  await waitingList.remove(application);
 
-  await audit(
-    'application.decide',
-    subject('application', application.id),
-    approved ? 'Approved' : 'Rejected',
-    { remarks },
-  );
+  await audit('application.decide', subject('application', application.id), 'Rejected', { remarks });
   await notify(
     await userOfProfile(application.employee_profile_id),
-    approved ? 'application_approved' : 'application_rejected',
-    approved
-      ? `Your application ${application.reference_no} has been approved.`
-      : `Your application ${application.reference_no} was rejected${remarks ? `: ${remarks}` : '.'}`,
-    approved ? 'Application Approved' : 'Application Rejected',
+    'application_rejected',
+    `Your application ${application.reference_no} was rejected${remarks ? `: ${remarks}` : '.'}`,
+    'Application Rejected',
     ['email'],
   );
   return find('quarter_applications', application.id);
 }
 
 /**
- * The admin approves several applications of the line in one go (e.g. the top 10% / 20%).
- * Everything is applied or nothing is: every id must still be waiting for approval.
+ * The admin approves applications of the line in one go (e.g. the top 10% / 20%) and approval = allotment: each approved
+ * applicant is given a vacant quarter at once (their colony choices first). Those for whom no quarter of the type is vacant
+ * stay in the line. Nothing is applied when an id is not waiting for approval, or when no quarter at all can be allotted.
+ * Returns { allotted: [{ application, allotment, quarter, in_choice }], skipped: [application] }.
  */
 export function approveBatch(ids, officer, remarks = null) {
   return transaction(async () => {
-    const approved = [];
+    const applications = [];
     for (const id of ids) {
       const application = await first('SELECT * FROM quarter_applications WHERE id = ? FOR UPDATE', [id]);
       if (!application) throw new DomainError(`Application #${id} does not exist.`, 'application_ids');
@@ -185,8 +180,27 @@ export function approveBatch(ids, officer, remarks = null) {
         throw new DomainError(`Application ${application.reference_no} is no longer waiting for approval (${application.status}).`, 'application_ids');
       }
       await assertNotOwnApplication(application, officer, 'approve');
-      approved.push(await decideApplication(application, officer, true, remarks));
+      applications.push(application);
     }
-    return approved;
+    // best place in the line first: they choose first
+    const ranks = new Map((await query('SELECT quarter_application_id, `rank` FROM waiting_list_entries WHERE is_active = 1 AND quarter_application_id IN (?)', [ids])).map((r) => [r.quarter_application_id, r.rank ?? 1e9]));
+    applications.sort((a, b) => (ranks.get(a.id) ?? 1e9) - (ranks.get(b.id) ?? 1e9));
+
+    const allotted = [];
+    const skipped = [];
+    for (const application of applications) {
+      const result = await autoAllot(application, officer);
+      if (!result) { skipped.push(application); continue; }
+      await update('quarter_applications', application.id, { decided_by: officer.id, decided_at: nowStr(), remarks });
+      await audit('application.decide', subject('application', application.id), 'Approved and a quarter allotted', {
+        remarks, quarter: result.quarter.quarter_number, colony: result.quarter.colony_name, in_choice: result.in_choice,
+      });
+      allotted.push({ application: await find('quarter_applications', application.id), employee_name: (await userOfProfile(application.employee_profile_id))?.name ?? null, ...result });
+    }
+    if (!allotted.length) {
+      const types = [...new Set(applications.map((a) => `Type-${a.preferred_quarter_type}`))].join(', ');
+      throw new DomainError(`There is no vacant ${types} quarter to allot, so nobody was approved. They stay in the line.`, 'application_ids');
+    }
+    return { allotted, skipped };
   });
 }

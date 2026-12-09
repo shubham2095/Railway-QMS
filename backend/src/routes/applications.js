@@ -277,7 +277,14 @@ router.post('/:id/decide', requirePermission('application.decide'), async (req, 
     throw new DomainError('An application can be approved or rejected only after the clerk has verified it and forwarded it.', 'status');
   }
   await applications.assertNotOwnApplication(app, req.user, 'decide on');
-  await applications.decideApplication(app, req.user, data.decision === 'approve', data.remarks ?? null);
+  if (data.decision === 'approve') {
+    // approval = allotment: the applicant is given a vacant quarter at once
+    const { allotted } = await applications.approveBatch([app.id], req.user, data.remarks ?? null);
+    const q = allotted[0].quarter;
+    res.json({ message: `Approved. Quarter ${q.quarter_number}${q.colony_name ? ` (${q.colony_name})` : ''} allotted.`, allotment_id: allotted[0].allotment.id });
+    return;
+  }
+  await applications.rejectByAdmin(app, req.user, data.remarks ?? null);
   res.json({ message: 'Decision recorded.' });
 });
 

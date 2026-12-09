@@ -89,7 +89,7 @@ export function createApp() {
   api.use('/approval-queue', approvalQueueRouter);
   api.use('/legacy-waiting-list', legacyWaitingListRouter);
   api.use('/quarters', quartersRouter);
-  api.use('/', allotmentsRouter); // /allotments..., /quarters/:id/offer
+  api.use('/', allotmentsRouter); // /allotments...
   api.use('/vacations', vacationsRouter);
   api.use('/retirements', retirementsRouter);
   api.use('/certificates', certificatesRouter);

@@ -37,7 +37,6 @@ const PERMISSIONS = {
   },
   quarter: { 'quarter.manage': 'Manage quarter master data' },
   allotment: {
-    'allotment.approve': 'Offer/approve allotments',
     'allotment.possession': 'Record possession',
   },
   vacation: {
@@ -59,13 +58,13 @@ const ROLE_PERMISSIONS = {
   employee: [],
   // The clerk checks applications and records possession; quarter master changes, retirements and the vacation inspection step are not the clerk's.
   quarter_clerk: ['application.verify', 'allotment.possession'],
-  estate_officer: ['application.decide', 'allotment.approve', 'allotment.possession', 'vacation.estate_officer', 'reports.view'],
+  estate_officer: ['application.decide', 'allotment.possession', 'vacation.estate_officer', 'reports.view'],
   electrical_dept: ['vacation.electrical'],
   water_dept: ['vacation.water'],
   accounts_dept: ['vacation.accounts'],
-  // The admin decides who gets a quarter: approves applications and offers quarters from the approved list.
+  // The admin decides who gets a quarter: approving an application allots a quarter (there is no separate offer).
   // Users & roles, quarter master changes, reports and the audit trail belong to the super admin.
-  admin: ['application.decide', 'allotment.approve'],
+  admin: ['application.decide'],
   super_admin: Object.values(PERMISSIONS).flatMap((g) => Object.keys(g)),
 };
 

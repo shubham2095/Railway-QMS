@@ -1,4 +1,4 @@
-import { find, first, insert, isDuplicateKey, transaction, update } from '../db.js';
+import { find, first, insert, isDuplicateKey, query, transaction, update } from '../db.js';
 import { DomainError } from '../utils/http.js';
 import { compactDate, randomUpper } from '../utils/helpers.js';
 import { nowStr, todayStr } from '../utils/dates.js';
@@ -7,94 +7,86 @@ import { generateCertificate } from './certificates.js';
 import { notify } from './notifications.js';
 import * as waitingList from './waitingList.js';
 
-/** Module 6 - applicants the admin has approved for this quarter type: only they can be allotted a quarter. */
-export async function suggestionsFor(quarter) {
-  if (quarter.status !== 'vacant') return [];
-  return waitingList.queue(quarter.quarter_type, 'approved');
+/**
+ * The only way a quarter is allotted (through autoAllot, from the approval queue): gives `quarter` (vacant, row already locked) to the applicant of `application` inside the running transaction:
+ * the allotment order, the statuses, the waiting line and the notification. The allotment starts as 'accepted'
+ * (= allotted, waiting for possession): nobody has to accept it.
+ */
+async function allotTo(application, quarter, approver) {
+  const profile = await find('employee_profiles', application.employee_profile_id);
+  const user = await first('SELECT id, name, email, mobile FROM users WHERE id = ?', [profile.user_id]);
+
+  let allotmentId;
+  let orderNo;
+  for (let attempt = 0; ; attempt++) {
+    orderNo = `AO-${compactDate()}-${randomUpper(4)}`;
+    try {
+      allotmentId = await insert('allotments', {
+        allotment_order_no: orderNo,
+        quarter_id: quarter.id,
+        quarter_application_id: application.id,
+        employee_profile_id: application.employee_profile_id,
+        status: 'accepted',
+        offered_at: nowStr(), // the day it was allotted
+        responded_at: nowStr(),
+        approved_by: approver.id,
+      });
+      break;
+    } catch (err) {
+      if (isDuplicateKey(err) && attempt < 5) continue;
+      throw err;
+    }
+  }
+
+  await update('quarters', quarter.id, { status: 'allotted' });
+  await update('quarter_applications', application.id, { status: 'allotted' });
+  await waitingList.remove(application);
+
+  // Module 6 - generate the allotment order document.
+  await generateCertificate(
+    subject('allotment', allotmentId),
+    'allotment_order',
+    {
+      allotment_order_no: orderNo,
+      quarter: {
+        quarter_number: quarter.quarter_number,
+        quarter_type: quarter.quarter_type,
+        colony_name: quarter.colony_name,
+        station: quarter.station,
+      },
+      employee: { employee_id: profile.employee_id, designation: profile.designation },
+    },
+    approver.id,
+  );
+
+  await audit('allotment.offer', subject('allotment', allotmentId), 'Quarter allotted to the applicant');
+  await notify(
+    user,
+    'quarter_allotted',
+    `Quarter ${quarter.quarter_number}${quarter.colony_name ? ` (${quarter.colony_name})` : ''} has been allotted to you. Order ${orderNo}.`,
+    'Quarter Allotted',
+    ['email', 'sms', 'whatsapp'],
+  );
+  return find('allotments', allotmentId);
 }
 
 /**
- * Allot a quarter to an approved applicant (admin / super admin). The quarter is allotted directly: there is no accept / reject
- * step for the employee. The allotment starts as 'accepted' (= allotted, waiting for possession) and the clerk records possession.
+ * Approval = allotment. Picks a vacant quarter of the applicant's type: the first of their colony choices that has one,
+ * otherwise any other colony. Returns { allotment, quarter, in_choice } or null when no quarter of the type is vacant.
+ * Runs inside the caller's transaction (the quarter row is locked).
  */
-export function offerQuarter(quarterId, entryId, approver) {
-  return transaction(async () => {
-    // Lock the quarter row so two officers cannot allot the same quarter at once.
-    const quarter = await first('SELECT * FROM quarters WHERE id = ? FOR UPDATE', [quarterId]);
-    if (!quarter) throw new DomainError('The selected quarter does not exist.', 'quarter');
-    if (quarter.status !== 'vacant') throw new DomainError('This quarter is not available for allotment.', 'quarter');
-
-    const entry = await first('SELECT * FROM waiting_list_entries WHERE id = ?', [entryId]);
-    if (!entry) throw new DomainError('The selected waiting list entry does not exist.', 'waiting_list_entry_id');
-    if (!entry.is_active) throw new DomainError('This applicant is no longer on the waiting list.', 'waiting_list_entry_id');
-    if (entry.quarter_type !== quarter.quarter_type) {
-      throw new DomainError('The applicant is waiting for a different quarter type.', 'waiting_list_entry_id');
-    }
-
-    const application = await find('quarter_applications', entry.quarter_application_id);
-    if (application.status !== 'approved') {
-      throw new DomainError('A quarter can be allotted only to an applicant the admin has approved.', 'waiting_list_entry_id');
-    }
-    const profile = await find('employee_profiles', application.employee_profile_id);
-    if (profile.user_id === approver.id) {
-      throw new DomainError('You cannot allot a quarter to yourself. Another admin or the super admin has to do that.', 'waiting_list_entry_id');
-    }
-    const user = await first('SELECT id, name, email, mobile FROM users WHERE id = ?', [profile.user_id]);
-
-    let allotmentId;
-    let orderNo;
-    for (let attempt = 0; ; attempt++) {
-      orderNo = `AO-${compactDate()}-${randomUpper(4)}`;
-      try {
-        allotmentId = await insert('allotments', {
-          allotment_order_no: orderNo,
-          quarter_id: quarter.id,
-          quarter_application_id: application.id,
-          employee_profile_id: application.employee_profile_id,
-          status: 'accepted',
-          offered_at: nowStr(), // the day it was allotted
-          responded_at: nowStr(),
-          approved_by: approver.id,
-        });
-        break;
-      } catch (err) {
-        if (isDuplicateKey(err) && attempt < 5) continue;
-        throw err;
-      }
-    }
-
-    await update('quarters', quarter.id, { status: 'allotted' });
-    await update('quarter_applications', application.id, { status: 'allotted' });
-    await waitingList.remove(application);
-
-    // Module 6 - generate the allotment order document.
-    await generateCertificate(
-      subject('allotment', allotmentId),
-      'allotment_order',
-      {
-        allotment_order_no: orderNo,
-        quarter: {
-          quarter_number: quarter.quarter_number,
-          quarter_type: quarter.quarter_type,
-          colony_name: quarter.colony_name,
-          station: quarter.station,
-        },
-        employee: { employee_id: profile.employee_id, designation: profile.designation },
-      },
-      approver.id,
-    );
-
-    await audit('allotment.offer', subject('allotment', allotmentId), 'Quarter allotted to the applicant');
-    await notify(
-      user,
-      'quarter_allotted',
-      `Quarter ${quarter.quarter_number} has been allotted to you. Order ${orderNo}.`,
-      'Quarter Allotted',
-      ['email', 'sms', 'whatsapp'],
-    );
-
-    return find('allotments', allotmentId);
-  });
+export async function autoAllot(application, approver) {
+  const type = application.preferred_quarter_type;
+  const choices = (await query('SELECT colony_name FROM application_colony_preferences WHERE quarter_application_id = ? ORDER BY priority', [application.id])).map((r) => r.colony_name);
+  let quarter = null;
+  let inChoice = false;
+  for (const colony of choices) {
+    quarter = await first("SELECT * FROM quarters WHERE quarter_type = ? AND status = 'vacant' AND colony_name = ? ORDER BY id LIMIT 1 FOR UPDATE", [type, colony]);
+    if (quarter) { inChoice = true; break; }
+  }
+  quarter ??= await first("SELECT * FROM quarters WHERE quarter_type = ? AND status = 'vacant' ORDER BY id LIMIT 1 FOR UPDATE", [type]);
+  if (!quarter) return null;
+  return { allotment: await allotTo(application, quarter, approver), quarter, in_choice: inChoice };
 }
 
 /** Module 7 - record possession: start occupancy, mark the quarter occupied. */

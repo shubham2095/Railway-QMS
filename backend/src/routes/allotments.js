@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { find, first, query } from '../db.js';
 import { ALLOTMENT_STATUSES } from '../domain.js';
 import { requirePermission } from '../middleware/auth.js';
-import { offerQuarter, takePossession } from '../services/allotments.js';
+import { takePossession } from '../services/allotments.js';
 import { DomainError, HttpError, abortUnless, idParam, optInt, reqEnum, validate } from '../utils/http.js';
 import { paginate } from '../utils/paginate.js';
 
@@ -70,17 +70,6 @@ router.get('/allotments/:id', async (req, res) => {
     vacation_request: vacation,
     is_owner: isOwner,
   });
-});
-
-// POST /api/quarters/:id/offer  - allot a vacant quarter to an approved applicant (directly: the employee has nothing to accept)
-router.post('/quarters/:id/offer', requirePermission('allotment.approve'), async (req, res) => {
-  const quarterId = idParam(req.params.id);
-  const data = validate(
-    z.object({ waiting_list_entry_id: optInt('waiting list entry id', { min: 1 }).refine((v) => v !== undefined, 'The waiting list entry id field is required.') }),
-    req.body,
-  );
-  const allotment = await offerQuarter(quarterId, data.waiting_list_entry_id, req.user);
-  res.status(201).json({ id: allotment.id, message: `Allotment ${allotment.allotment_order_no} issued.` });
 });
 
 // POST /api/allotments/:id/possession

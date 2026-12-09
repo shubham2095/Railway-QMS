@@ -52,8 +52,20 @@ router.post('/approve', async (req, res) => {
     req.body,
   );
   const ids = [...new Set(data.application_ids)];
-  const approved = await approveBatch(ids, req.user, data.remarks ?? null);
-  res.json({ approved: approved.length, message: `${approved.length} application${approved.length === 1 ? '' : 's'} approved. The line has moved up.` });
+  const { allotted, skipped } = await approveBatch(ids, req.user, data.remarks ?? null);
+  const n = allotted.length;
+  const other = allotted.filter((a) => !a.in_choice).length;
+  res.json({
+    approved: n,
+    skipped: skipped.length,
+    allotments: allotted.map((a) => ({
+      application_id: a.application.id, allotment_id: a.allotment.id, allotment_order_no: a.allotment.allotment_order_no,
+      quarter_id: a.quarter.id, quarter_number: a.quarter.quarter_number, colony_name: a.quarter.colony_name, in_choice: a.in_choice,
+      employee_name: a.employee_name,
+    })),
+    message: `${n} application${n === 1 ? '' : 's'} approved and allotted a quarter${other ? ` (${other} in a colony other than their choices)` : ''}.`
+      + `${skipped.length ? ` ${skipped.length} could not be allotted (no vacant quarter) and stay in the line.` : ''}`,
+  });
 });
 
 export default router;

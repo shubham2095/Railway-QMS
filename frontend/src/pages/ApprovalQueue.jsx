@@ -27,6 +27,7 @@ function Queue({ data, reload, setType, setList, list }) {
   const [selected, setSelected] = useState(() => new Set());
   const [count, setCount] = useState('');
   const [remarks, setRemarks] = useState('');
+  const [result, setResult] = useState(null); // who was allotted which quarter by the last approval
   const total = entries.length;
 
   // Anything no longer in the line (approved elsewhere) drops out of the selection.
@@ -48,10 +49,10 @@ function Queue({ data, reload, setType, setList, list }) {
 
   const approve = async () => {
     if (selected.size === 0) return;
-    if (!window.confirm(`Approve ${selected.size} applicant${selected.size === 1 ? '' : 's'} of ${quarterTypeLabel(type)}? Everyone behind them will move up.`)) return;
+    if (!window.confirm(`Approve ${selected.size} applicant${selected.size === 1 ? '' : 's'} of ${quarterTypeLabel(type)}? Each one is allotted a vacant quarter right away (their colony choices first), and everyone behind moves up.`)) return;
     const ids = [...selected].sort((a, b) => ranks.get(a) - ranks.get(b));
     const res = await act.run(() => api.post('/approval-queue/approve', { application_ids: ids, remarks }));
-    if (res) { flash.success(res.message); setSelected(new Set()); setRemarks(''); setCount(''); reload(); refresh(); }
+    if (res) { flash.success(res.message); setResult(res); setSelected(new Set()); setRemarks(''); setCount(''); reload(); refresh(); }
   };
 
   return (
@@ -95,13 +96,32 @@ function Queue({ data, reload, setType, setList, list }) {
       <div className="grid gap-4 sm:grid-cols-3">
         <Stat label="In the line" value={total} tone="amber" hint={filtered ? `matching the filters, of ${inLine} waiting` : 'waiting for admin approval'} />
         <Stat label="Vacant quarters" value={vacant} tone="emerald" hint={`${quarterTypeLabel(type)} available now`} />
-        <Stat label="Approved, waiting for quarter" value={approvedWaiting} tone="sky" hint="clerk will offer them quarters" />
+        <Stat label="Approved, waiting for quarter" value={approvedWaiting} tone="sky" hint="approved earlier, not yet allotted" />
       </div>
 
       <ErrorBanner error={act.error} />
 
+      {result && result.allotments?.length > 0 && (
+        <Card title="Allotted just now" subtitle="Approval = allotment: each approved applicant was given a quarter"
+          actions={<button type="button" className="btn-ghost btn-xs" onClick={() => setResult(null)}>Hide</button>}>
+          <ul className="divide-y divide-edge text-sm">
+            {result.allotments.map((a) => (
+              <li key={a.allotment_id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <span className="font-medium text-ink">{a.employee_name ?? 'Applicant'}</span>
+                <span className="text-slate-600">
+                  Quarter <Link to={`/quarters/${a.quarter_id}`} className="mono text-rail hover:underline">{a.quarter_number}</Link>
+                  {a.colony_name ? ` · ${a.colony_name}` : ''}{!a.in_choice && <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">not one of their choices</span>}
+                </span>
+                <Link to={`/allotments/${a.allotment_id}`} className="mono text-xs text-rail hover:underline">{a.allotment_order_no}</Link>
+              </li>
+            ))}
+          </ul>
+          {result.skipped > 0 && <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">{result.skipped} could not be allotted (no vacant quarter) and stay in the line.</p>}
+        </Card>
+      )}
+
       <Card flush title={`${quarterTypeLabel(type)} — line by priority`}
-        subtitle="Rank 1 is the highest priority. Select how many from the top to approve; the rest move up.">
+        subtitle="Rank 1 is the highest priority. Select how many from the top to approve — each is allotted a quarter at once; the rest move up.">
         {total === 0 ? <div className="p-5 text-sm text-slate-400">{filtered ? 'Nobody in this line matches the filters.' : 'Nobody is waiting for approval for this quarter type.'}</div> : (
           <>
             <div className="flex flex-wrap items-center gap-2 border-b border-edge px-5 py-3 text-sm">
@@ -153,7 +173,7 @@ function Queue({ data, reload, setType, setList, list }) {
             </div>
             <div className="flex flex-wrap items-center gap-3 border-t border-edge px-5 py-4">
               <input className="input mt-0 min-w-0 flex-1" placeholder="Remarks (optional)" value={remarks} onChange={(e) => setRemarks(e.target.value)} />
-              <button className="btn-ok" disabled={act.busy || selected.size === 0} onClick={approve}>Approve {selected.size || ''} selected</button>
+              <button className="btn-ok" disabled={act.busy || selected.size === 0} onClick={approve}>Approve &amp; allot {selected.size || ''} selected</button>
             </div>
           </>
         )}

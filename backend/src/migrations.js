@@ -173,6 +173,19 @@ const MIGRATIONS = [
       return (await query("UPDATE allotments SET status = 'accepted', responded_at = COALESCE(responded_at, offered_at) WHERE status = 'offered'")).affectedRows > 0;
     },
   },
+  {
+    // Quarters are only allotted through the approval queue now: applicants approved earlier and still waiting for a quarter go
+    // back into the queue, where the admin's approval allots their quarter.
+    name: 'applications: approved (waiting for a quarter) -> back in the approval queue',
+    async run() {
+      const types = (await query("SELECT DISTINCT preferred_quarter_type AS t FROM quarter_applications WHERE status = 'approved'")).map((r) => r.t);
+      if (!types.length) return false;
+      await query("UPDATE quarter_applications SET status = 'forwarded', decided_by = NULL, decided_at = NULL, remarks = NULL WHERE status = 'approved'");
+      const { reRank } = await import('./services/waitingList.js');
+      for (const t of types) await reRank(t);
+      return true;
+    },
+  },
   addColumn('vacation_requests', 'form_data', 'LONGTEXT NULL AFTER reason'),
   addColumn('vacation_requests', 'inventory', 'LONGTEXT NULL AFTER form_data'),
   addColumn('users', 'hrms_id', 'VARCHAR(6) NULL AFTER mobile'),

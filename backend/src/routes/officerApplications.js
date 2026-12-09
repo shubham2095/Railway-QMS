@@ -1,8 +1,12 @@
+import crypto from 'node:crypto';
+import fsp from 'node:fs/promises';
+import path from 'node:path';
 import { Router } from 'express';
 import { z } from 'zod';
-import { find, query, transaction, update } from '../db.js';
+import { find, insert, query, transaction, update } from '../db.js';
 import { OFFICER_ACCOMMODATION, OFFICER_ENTITLED_TYPES, QUARTER_TYPES, isOfferedColony, officerQuarterType } from '../domain.js';
 import { requireRole } from '../middleware/auth.js';
+import { ALLOWED, upload } from './applications.js';
 import * as applications from '../services/applications.js';
 import { todayStr } from '../utils/dates.js';
 import { HttpError, bool, optNum, optStr, reqDate, reqEnum, reqStr, validate } from '../utils/http.js';
@@ -58,8 +62,29 @@ router.get('/options', (req, res) => {
 });
 
 // POST /api/officer-applications
-router.post('/', async (req, res) => {
+const DOCS = [
+  { field: 'posting_order', category: 'posting_order', label: 'Posting order' },
+  { field: 'charge_assumption', category: 'charge_assumption', label: 'Charge assumption' },
+  { field: 'handover_takeover', category: 'handover_takeover', label: 'Handing over - taking over' },
+  { field: 'payslip', category: 'payslip', label: 'Pay slip' },
+];
+const uploadDocs = upload.fields(DOCS.map((d) => ({ name: d.field, maxCount: 1 })));
+
+router.post('/', uploadDocs, async (req, res) => {
+  const files = Object.values(req.files ?? {}).flat();
+  try {
+    await handle(req, res);
+  } catch (err) {
+    await Promise.all(files.map((f) => fsp.unlink(f.path).catch(() => {})));
+    throw err;
+  }
+});
+
+async function handle(req, res) {
   const data = validate(schema, req.body);
+  for (const d of DOCS) {
+    if (!req.files?.[d.field]?.[0]) throw new HttpError(422, `Attach the ${d.label.toLowerCase()}.`, { [d.field]: [`The ${d.label.toLowerCase()} is required.`] });
+  }
   const profile = req.user.profile;
   if (!profile) throw new HttpError(422, 'Your officer account has no profile yet. Please contact the Estate Office.');
   const type = officerQuarterType(data.accommodation_type, data.entitled_type);
@@ -94,9 +119,18 @@ router.post('/', async (req, res) => {
     await update('employee_profiles', profile.id, { designation: data.designation, pf_number: data.pf_account_no });
     const created = await applications.submitApplication(profile, req.user, { preferred_quarter_type: type, colonies });
     await update('quarter_applications', created.id, { applicant_kind: 'officer', officer_data: JSON.stringify(officerData) });
+    for (const d of DOCS) {
+      const file = req.files[d.field][0];
+      await insert('documents', {
+        documentable_type: 'application', documentable_id: created.id, category: d.category, title: d.label,
+        original_name: file.originalname, path: `application_documents/${file.filename}`, disk: 'local',
+        mime: ALLOWED[path.extname(file.originalname).toLowerCase()] ?? file.mimetype, size: file.size,
+        hash: crypto.createHash('sha256').update(await fsp.readFile(file.path)).digest('hex'), uploaded_by: req.user.id,
+      });
+    }
     return find('quarter_applications', created.id);
   });
   res.status(201).json({ id: application.id, reference_no: application.reference_no, message: `Application ${application.reference_no} submitted.` });
-});
+}
 
 export default router;

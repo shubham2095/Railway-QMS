@@ -21,9 +21,9 @@ const router = Router();
 // ---- file uploads (Module 15): PDF / JPG / PNG up to 5 MB each ----
 const uploadDir = path.join(config.storageDir, 'application_documents');
 fs.mkdirSync(uploadDir, { recursive: true });
-const ALLOWED = { '.pdf': 'application/pdf', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png' };
+export const ALLOWED = { '.pdf': 'application/pdf', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png' };
 
-const upload = multer({
+export const upload = multer({
   storage: multer.diskStorage({
     destination: uploadDir,
     filename: (_req, file, cb) => cb(null, `${crypto.randomBytes(20).toString('hex')}${path.extname(file.originalname).toLowerCase()}`),

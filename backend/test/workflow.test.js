@@ -1816,6 +1816,12 @@ describe('Type-IV Special', () => {
 });
 
 describe('officers: their own form, their own line in the approval queue', () => {
+  const officerFd = (o, skip = []) => {
+    const fd = new FormData();
+    for (const [k, v] of Object.entries(o)) fd.append(k, String(v));
+    for (const n of ['posting_order', 'charge_assumption', 'handover_takeover', 'payslip']) if (!skip.includes(n)) fd.append(n, new Blob(['%PDF-1.1 doc'], { type: 'application/pdf' }), `${n}.pdf`);
+    return fd;
+  };
   const officerForm = (over = {}) => ({
     designation: 'Sr. DEN/Co-ord', last_pay_drawn: 185000, pf_account_no: 'PF778899', attached_with: 'ADRM/Delhi', tele_no: '011-23345678',
     date_of_reporting: '2026-10-01', posting_letter_no: 'E(O)/2026/145', posting_letter_date: '2026-09-20',
@@ -1832,14 +1838,14 @@ describe('officers: their own form, their own line in the approval queue', () =>
     assert.deepEqual(me.roles, ['officer']);
     try {
       // the two forms are not interchangeable
-      assert.equal((await as.employee.post('/api/officer-applications', officerForm())).status, 403, 'employees do not use the officer form');
+      assert.equal((await as.employee.form('/api/officer-applications', officerFd(officerForm()))).status, 403, 'employees do not use the officer form');
       const wrong = await c.form('/api/applications', Object.assign(new FormData(), {}));
       assert.equal(wrong.status, 422);
       assert.match(wrong.json.message, /officer form/i);
 
       // every field of the form is checked
       const bad = async (over, field, why) => {
-        const r = await c.post('/api/officer-applications', officerForm(over));
+        const r = await c.form('/api/officer-applications', officerFd(officerForm(over)));
         assert.equal(r.status, 422, why);
         assert.ok(r.json.errors[field], `${field}: ${why}`);
       };
@@ -1857,9 +1863,14 @@ describe('officers: their own form, their own line in the approval queue', () =>
       await bad({ colony_1: 'Nowhere' }, 'colony_1', 'localities come from the quarter master');
       await bad({ colony_1: '' }, 'colony_1', 'the 1st locality is required');
 
-      const ok = await c.post('/api/officer-applications', officerForm());
+      for (const n of ['posting_order', 'charge_assumption', 'handover_takeover', 'payslip']) {
+        const r = await c.form('/api/officer-applications', officerFd(officerForm(), [n]));
+        assert.equal(r.status, 422, `${n} is required`);
+        assert.ok(r.json.errors[n]);
+      }
+      const ok = await c.form('/api/officer-applications', officerFd(officerForm()));
       assert.equal(ok.status, 201, ok.text);
-      assert.equal((await c.post('/api/officer-applications', officerForm())).status, 422, 'one application at a time');
+      assert.equal((await c.form('/api/officer-applications', officerFd(officerForm()))).status, 422, 'one application at a time');
 
       // the clerk checks it like any application; it carries no points
       const listed = (await as.clerk.get('/api/applications?status=submitted')).json.data.find((a) => a.id === ok.json.id);

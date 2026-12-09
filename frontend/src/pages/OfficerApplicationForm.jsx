@@ -14,6 +14,13 @@ const EMPTY = {
   has_house: false, house_locality: '', house_plot_size: '', house_floor_area: '', house_monthly_rent: '', agrees_to_rules: false,
 };
 
+const DOCS = [
+  ['posting_order', 'Posting order'],
+  ['charge_assumption', 'Charge assumption'],
+  ['handover_takeover', 'Handing over - taking over'],
+  ['payslip', 'Pay slip'],
+];
+
 const Fixed = ({ label, children }) => (
   <div><p className="lbl">{label}</p><div className="input flex min-h-[2.5rem] items-center bg-canvas text-slate-600">{children || <span className="text-slate-300">—</span>}</div></div>
 );
@@ -31,6 +38,7 @@ export default function OfficerApplicationForm() {
   const [colonies, setColonies] = useState(['', '', '', '', '']); // localities in order of preference
   const [listSize, setListSize] = useState(null);
   const [localErr, setLocalErr] = useState(null);
+  const [files, setFiles] = useState({});
   const set = (k) => (e) => setF((s) => ({ ...s, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
   const setBool = (k, v) => setF((s) => ({ ...s, [k]: v }));
 
@@ -39,9 +47,11 @@ export default function OfficerApplicationForm() {
     const problem = listSize === 0 ? null : colonyProblem(colonies);
     setLocalErr(problem ? { message: problem } : null);
     if (problem) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
-    const body = { ...f };
-    colonies.forEach((c, i) => { body[`colony_${i + 1}`] = c.trim(); });
-    const res = await save.run(() => api.post('/officer-applications', body));
+    const fd = new FormData();
+    Object.entries(f).forEach(([k, v]) => fd.append(k, String(v)));
+    colonies.forEach((c, i) => fd.append(`colony_${i + 1}`, c.trim()));
+    DOCS.forEach(([k]) => { if (files[k]) fd.append(k, files[k]); });
+    const res = await save.run(() => api.upload('/officer-applications', fd));
     if (res) navigate(`/applications/${res.id}`, { state: { flash: res.message } });
   };
 
@@ -114,6 +124,17 @@ export default function OfficerApplicationForm() {
                     <ColonyPreferences value={colonies} onChange={setColonies} onLoaded={setListSize} quarterType={qType} station="" />
                   </div>
                 ) : <p className="rounded-lg bg-canvas px-3 py-2.5 text-sm text-slate-500">11. Locality preference: choose the type of accommodation first.</p>}
+              </div>
+            </Card>
+
+            <Card title="Documents to attach" subtitle="PDF, JPG or PNG, up to 5 MB each. All four are required">
+              <div className="grid gap-4 sm:grid-cols-2">
+                {DOCS.map(([k, label]) => (
+                  <div key={k}>
+                    <label className="lbl" htmlFor={k}>{label}<Required /></label>
+                    <input id={k} type="file" accept=".pdf,.jpg,.jpeg,.png" required className="input" onChange={(e) => setFiles((s) => ({ ...s, [k]: e.target.files?.[0] ?? null }))} />
+                  </div>
+                ))}
               </div>
             </Card>
 

@@ -4,7 +4,7 @@ import { config } from '../config/index.js';
 import { query } from '../db.js';
 import { nowStr } from '../utils/dates.js';
 
-const FILE_RE = /^quarters-type(I|II|III|IV|V|VI|VII)\.json$/;
+const FILE_RE = /^quarters-type(I|II|III|IV-S|IV|V|VI|VII)\.json$/;
 
 /** Master-data files in `dir`, e.g. quarters-typeI.json (converted from the Excel sheets). */
 export const masterDataFiles = (dir) =>

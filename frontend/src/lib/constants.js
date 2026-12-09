@@ -1,11 +1,13 @@
 // Domain enums shared with the backend (src/domain.js).
-export const QUARTER_TYPES = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
-export const quarterTypeLabel = (t) => `Type-${t}`;
+// 'IV-S' is Type-IV Special
+export const QUARTER_TYPES = ['I', 'II', 'III', 'IV', 'IV-S', 'V', 'VI', 'VII'];
+export const quarterTypeLabel = (t) => `Type-${t === 'IV-S' ? 'IV Special' : t}`;
 // Entitlement by grade pay (Railway Board Master Circular 49, para 2.1): the entitled type or any lower one. Keep in sync with backend/src/domain.js.
 export const entitledQuarterTypes = (gradePay) => {
   const gp = Number(gradePay);
   const max = gp <= 1800 ? 'I' : gp <= 2400 ? 'II' : gp <= 4200 ? 'III' : 'IV';
-  return QUARTER_TYPES.slice(0, QUARTER_TYPES.indexOf(max) + 1);
+  const types = QUARTER_TYPES.slice(0, QUARTER_TYPES.indexOf(max) + 1);
+  return max === 'IV' ? [...types, 'IV-S'] : types; // above grade pay 4200: Type-IV or Type-IV Special
 };
 
 export const QUARTER_STATUSES = ['vacant', 'occupied', 'reserved', 'under_maintenance', 'allotted', 'vacation_pending', 'retired_occupancy'];

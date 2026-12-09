@@ -7,7 +7,7 @@ import multer from 'multer';
 import { config } from '../config/index.js';
 import { z } from 'zod';
 import { find, first, insert, query, scalar, transaction, update } from '../db.js';
-import { ADDRESS_TYPES, CATEGORIES, QUARTER_TYPES, STATIONS } from '../domain.js';
+import { ADDRESS_TYPES, CATEGORIES, QUARTER_TYPES, STATIONS, quarterTypeLabel } from '../domain.js';
 import { DEPARTMENTS, DESIGNATIONS, GRADE_PAYS, PAY_LEVELS, serviceTypeOf } from '../services/designations.js';
 import { requireApplicant } from '../middleware/auth.js';
 import { audit, subject } from '../services/audit.js';
@@ -186,25 +186,25 @@ router.put('/', requireApplicant, async (req, res) => {
     const colonies = (await query("SELECT DISTINCT colony_name FROM quarters WHERE quarter_type = ? AND colony_name IS NOT NULL AND colony_name <> ''", [data.quarter_type])).map((r) => r.colony_name);
     const match = colonies.find((c) => c.trim().toLowerCase() === data.quarter_colony.trim().toLowerCase());
     if (colonies.length && !match) {
-      const msg = `"${data.quarter_colony}" is not a colony with Type ${data.quarter_type} quarters. Choose from the list.`;
+      const msg = `"${data.quarter_colony}" is not a colony with ${quarterTypeLabel(data.quarter_type).replace('-', ' ')} quarters. Choose from the list.`;
       throw new HttpError(422, msg, { quarter_colony: [msg] });
     }
     const colonyName = match ?? data.quarter_colony;
     const numbers = (await query('SELECT DISTINCT quarter_number FROM quarters WHERE quarter_type = ? AND colony_name = ?', [data.quarter_type, colonyName])).map((r) => r.quarter_number);
     const numberMatch = numbers.find((n) => String(n).trim().toLowerCase() === data.quarter_number.trim().toLowerCase());
     if (numbers.length && !numberMatch) {
-      const msg = `"${data.quarter_number}" is not a quarter of ${colonyName} (Type ${data.quarter_type}). Choose from the list.`;
+      const msg = `"${data.quarter_number}" is not a quarter of ${colonyName} (${quarterTypeLabel(data.quarter_type).replace('-', ' ')}). Choose from the list.`;
       throw new HttpError(422, msg, { quarter_number: [msg] });
     }
     quarter.quarter_type = data.quarter_type;
     quarter.quarter_colony = colonyName;
     quarter.quarter_number = numberMatch ?? data.quarter_number;
-    currentAddress = `Quarter ${quarter.quarter_number}, ${quarter.quarter_colony} (Type ${data.quarter_type}) - Govt. Quarter`;
+    currentAddress = `Quarter ${quarter.quarter_number}, ${quarter.quarter_colony} (${quarterTypeLabel(data.quarter_type).replace('-', ' ')}) - Govt. Quarter`;
   } else if (data.address_type === 'govt_quarter_outside_delhi') {
     quarter.quarter_type = data.quarter_type;
     quarter.quarter_colony = data.quarter_colony;
     quarter.quarter_number = data.quarter_number;
-    currentAddress = `Quarter ${data.quarter_number}, ${data.quarter_colony} (Type ${data.quarter_type}) - Govt. Quarter (Outside Delhi)`;
+    currentAddress = `Quarter ${data.quarter_number}, ${data.quarter_colony} (${quarterTypeLabel(data.quarter_type).replace('-', ' ')}) - Govt. Quarter (Outside Delhi)`;
   }
 
   const fields = {

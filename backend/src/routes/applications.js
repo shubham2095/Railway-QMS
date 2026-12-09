@@ -7,7 +7,7 @@ import multer from 'multer';
 import { z } from 'zod';
 import { config } from '../config/index.js';
 import { find, first, insert, query, transaction } from '../db.js';
-import { QUARTER_TYPES, APPLICATION_STATUSES, entitledQuarterTypes } from '../domain.js';
+import { QUARTER_TYPES, APPLICATION_STATUSES, entitledQuarterTypes, isOfferedColony, maxQuarterTypeForGradePay, quarterTypeLabel } from '../domain.js';
 import { requireApplicant, requirePermission } from '../middleware/auth.js';
 import * as applications from '../services/applications.js';
 import { DomainError, HttpError, abortUnless, bool, idParam, optStr, reqEnum, reqStr, validate } from '../utils/http.js';
@@ -125,12 +125,13 @@ router.post('/', requireApplicant, upload.array('documents', 10), async (req, re
     }
     const entitled = entitledQuarterTypes(profile.grade_pay);
     if (!entitled.includes(data.preferred_quarter_type)) {
-      const msg = `With grade pay ${profile.grade_pay} you are entitled to Type-${entitled.at(-1)} or lower quarters; Type-${data.preferred_quarter_type} is not allowed.`;
+      const msg = `With grade pay ${profile.grade_pay} you are entitled to ${quarterTypeLabel(maxQuarterTypeForGradePay(profile.grade_pay))} or lower quarters; ${quarterTypeLabel(data.preferred_quarter_type)} is not allowed.`;
       throw new HttpError(422, msg, { preferred_quarter_type: [msg] });
     }
     // Colonies come from the quarter master only: the choices must be colonies that have quarters of this type.
     const known = new Map(
       (await query("SELECT DISTINCT colony_name FROM quarters WHERE quarter_type = ? AND colony_name IS NOT NULL AND colony_name <> ''", [data.preferred_quarter_type]))
+        .filter((r) => isOfferedColony(r.colony_name))
         .map((r) => [r.colony_name.trim().toLowerCase(), r.colony_name]),
     );
     const picks = [data.colony_1, data.colony_2, data.colony_3, data.colony_4, data.colony_5];

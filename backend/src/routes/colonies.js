@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { query } from '../db.js';
+import { isOfferedColony } from '../domain.js';
 import { like } from '../utils/paginate.js';
 
 const router = Router();
@@ -23,6 +24,8 @@ router.get('/', async (req, res) => {
   let rows = station ? await run(['(station LIKE ? OR division LIKE ?)'], [like(station), like(station)]) : await run();
   let stationMatched = true;
   if (station && rows.length === 0) { rows = await run(); stationMatched = false; } // nothing for that text: offer every colony of the type
+  // the application form (?choices=1) does not offer every colony; the profile's residence list does
+  if (['1', 'true'].includes(String(req.query.choices))) rows = rows.filter((r) => isOfferedColony(r.colony_name));
   res.json({
     data: rows.map((r) => ({ colony_name: r.colony_name, quarters: Number(r.quarters), vacant: Number(r.vacant) })),
     station_matched: stationMatched,

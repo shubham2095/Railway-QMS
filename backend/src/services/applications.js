@@ -1,4 +1,5 @@
 import { find, first, insert, query, transaction, update } from '../db.js';
+import { quarterTypeLabel } from '../domain.js';
 import { DomainError } from '../utils/http.js';
 import { compactDate, randomUpper } from '../utils/helpers.js';
 import { nowStr } from '../utils/dates.js';
@@ -198,7 +199,7 @@ export function approveBatch(ids, officer, remarks = null) {
       allotted.push({ application: await find('quarter_applications', application.id), employee_name: (await userOfProfile(application.employee_profile_id))?.name ?? null, ...result });
     }
     if (!allotted.length) {
-      const types = [...new Set(applications.map((a) => `Type-${a.preferred_quarter_type}`))].join(', ');
+      const types = [...new Set(applications.map((a) => quarterTypeLabel(a.preferred_quarter_type)))].join(', ');
       throw new DomainError(`None of the chosen colonies has a vacant ${types} quarter, so nobody was approved. They stay in the line.`, 'application_ids');
     }
     return { allotted, skipped };

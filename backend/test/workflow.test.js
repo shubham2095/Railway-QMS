@@ -1732,3 +1732,85 @@ describe('allotment in colony-priority order: 1st choice, else 2nd, else 3rd (be
     }
   });
 });
+
+describe('colonies: not offered as a choice, and "Ngr" spelt "Nagar"', () => {
+  test('four colonies are hidden from the application form (still listed for residences); Pandav Ngr / Patel Ngr become Nagar', async () => {
+    const ins = (colony, no) => pool.query(
+      "INSERT INTO quarters (station, colony_name, quarter_number, quarter_type, status, railway_zone, division, created_at, updated_at) VALUES ('NDLS', ?, ?, 'I', 'vacant', 'Northern Railway', 'Delhi', NOW(), NOW())", [colony, no]);
+    const hidden = ['Sewa Nagar', 'Pragati Maidan', 'Mayur Vihar', 'Baroda House Compound'];
+    try {
+      for (const [i, c] of [...hidden, 'Pandav Ngr', 'Patel Ngr', 'Lodhi Colony'].entries()) await ins(c, `HID-${i}`);
+
+      // the application form's list (?choices=1) leaves the four out; the profile's residence list keeps them
+      const names = async (qs) => (await as.employee.get(`/api/colonies?type=I${qs}`)).json.data.map((c) => c.colony_name);
+      const forApplication = await names('&choices=1');
+      for (const h of hidden) assert.ok(!forApplication.includes(h), `${h} is not offered as a choice`);
+      assert.ok(forApplication.includes('Lodhi Colony'));
+      const forResidence = await names('');
+      for (const h of hidden) assert.ok(forResidence.includes(h), `${h} stays in the residence list`);
+
+      // the server refuses them too
+      const emp = client(); await emp.login('emp2@rqms.test');
+      const fd = new FormData(); fd.append('preferred_quarter_type', 'I'); fd.append('colony_1', 'Sewa Nagar');
+      const r = await emp.form('/api/applications', fd);
+      assert.equal(r.status, 422, r.text);
+      assert.match(r.json.errors.colony_1[0], /not a colony/);
+
+      // the migration spells "Ngr" out everywhere it is stored
+      const { runMigrations } = await import('../src/migrations.js');
+      await runMigrations();
+      const after = await names('');
+      assert.ok(after.includes('Pandav Nagar') && after.includes('Patel Nagar'));
+      assert.ok(!after.some((n) => /\bNgr\b/i.test(n)), 'no "Ngr" left');
+    } finally {
+      await pool.query("DELETE FROM quarters WHERE quarter_number LIKE 'HID-%'");
+    }
+  });
+});
+
+describe('Type-IV Special', () => {
+  test('a quarter type of its own: admin tab, quarter master, and employees above grade pay 4200 can choose it next to Type-IV', async () => {
+    const { entitledQuarterTypes, quarterTypeLabel } = await import('../src/domain.js');
+    assert.equal(quarterTypeLabel('IV-S'), 'Type-IV Special');
+    assert.deepEqual(entitledQuarterTypes(4200), ['I', 'II', 'III'], 'grade pay 4200: no Type-IV, no Special');
+    assert.deepEqual(entitledQuarterTypes(4600), ['I', 'II', 'III', 'IV', 'IV-S'], 'above 4200: Type-IV or Type-IV Special');
+    assert.deepEqual(entitledQuarterTypes(1800), ['I']);
+
+    // admin: its own tab in the approval queue, after Type-IV
+    const queue = (await as.admin.get('/api/approval-queue?type=IV-S')).json;
+    assert.equal(queue.type, 'IV-S');
+    assert.deepEqual(queue.types.map((t) => t.type).slice(3, 6), ['IV', 'IV-S', 'V']);
+    assert.equal((await as.admin.get('/api/approval-queue/export?type=IV-S')).status, 200);
+
+    // quarter master: add / filter by the type
+    const body = { quarter_number: 'IVS-1', quarter_type: 'IV-S', colony_name: 'Special Colony', station: 'NDLS', status: 'vacant' };
+    const made = await as.super.post('/api/quarters', body);
+    assert.equal(made.status, 201, made.text);
+    assert.equal((await as.clerk.get('/api/quarters?type=IV-S')).json.data.length, 1);
+    assert.ok((await as.clerk.get('/api/quarters')).json.types.includes('IV-S'));
+    assert.deepEqual((await as.employee.get('/api/colonies?type=IV-S&choices=1')).json.data.map((c) => c.colony_name), ['Special Colony']);
+
+    // employees: grade pay above 4200 may apply for it (the demo employee has 4200: refused, with the entitlement message)
+    const refused = new FormData(); refused.append('preferred_quarter_type', 'IV-S'); refused.append('colony_1', 'Special Colony');
+    const r = await as.employee.form('/api/applications', refused);
+    assert.equal(r.status, 422);
+    assert.match(r.json.errors.preferred_quarter_type[0], /entitled to Type-III or lower/);
+    await pool.query("UPDATE employee_profiles SET grade_pay = 4600, pay_level = 'Level-7' WHERE employee_id = 'EMP1001'");
+    try {
+      await withdrawOpen();
+      const ok = new FormData(); ok.append('preferred_quarter_type', 'IV-S'); ok.append('colony_1', 'Special Colony');
+      const a = await as.employee.form('/api/applications', ok);
+      assert.equal(a.status, 201, a.text);
+      assert.equal((await as.employee.get(`/api/applications/${a.json.id}`)).json.application.preferred_quarter_type, 'IV-S');
+      assert.equal((await as.clerk.post(`/api/applications/${a.json.id}/verify`)).status, 200);
+      // approving allots the Special quarter
+      const res = await as.admin.post('/api/approval-queue/approve', { application_ids: [a.json.id] });
+      assert.equal(res.status, 200, res.text);
+      assert.equal(res.json.allotments[0].quarter_number, 'IVS-1');
+    } finally {
+      await pool.query("UPDATE employee_profiles SET grade_pay = 4200, pay_level = 'Level-6' WHERE employee_id = 'EMP1001'");
+      await pool.query("DELETE FROM allotments WHERE quarter_id = ?", [made.json.id]);
+      await pool.query("DELETE FROM quarters WHERE id = ?", [made.json.id]);
+    }
+  });
+});

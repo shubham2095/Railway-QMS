@@ -56,7 +56,7 @@ for book in books:
             if sp(r[c_col]): colony = COLONY.get(sp(r[c_col]).lower(), sp(r[c_col]))
             qtype, no = sp(r[c_typ]).upper(), sp(r[c_no])
             if not qtype or not no: continue
-            if qtype not in ('I', 'II', 'III', 'IV', 'V', 'VI', 'VII'):
+            if qtype not in ('I', 'II', 'III', 'IV', 'IV-S', 'V', 'VI', 'VII'):
                 print(f'  skipped row with unknown type {qtype!r}: {colony} {no}'); continue
             num = number(colony, r[c_blk] if c_blk is not None else None, no)
             k = (colony.lower(), norm(num))

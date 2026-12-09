@@ -1,4 +1,5 @@
 import { find, first, insert, isDuplicateKey, query, transaction, update } from '../db.js';
+import { isOfferedColony } from '../domain.js';
 import { DomainError } from '../utils/http.js';
 import { compactDate, randomUpper } from '../utils/helpers.js';
 import { nowStr, todayStr } from '../utils/dates.js';
@@ -80,6 +81,7 @@ export async function autoAllot(application, approver) {
   const type = application.preferred_quarter_type;
   const choices = (await query('SELECT colony_name FROM application_colony_preferences WHERE quarter_application_id = ? ORDER BY priority', [application.id])).map((r) => r.colony_name);
   for (const [i, colony] of choices.entries()) {
+    if (!isOfferedColony(colony)) continue; // colonies no longer offered (older applications may still list them)
     const quarter = await first("SELECT * FROM quarters WHERE quarter_type = ? AND status = 'vacant' AND colony_name = ? ORDER BY id LIMIT 1 FOR UPDATE", [type, colony]);
     if (quarter) return { allotment: await allotTo(application, quarter, approver), quarter, choice_no: i + 1 };
   }

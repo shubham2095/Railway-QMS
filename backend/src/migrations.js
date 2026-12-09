@@ -186,6 +186,23 @@ const MIGRATIONS = [
       return true;
     },
   },
+  {
+    // "Ngr" is spelt out: Pandav Ngr -> Pandav Nagar, Patel Ngr -> Patel Nagar (quarters, choices, residences).
+    name: 'colony names: Ngr -> Nagar',
+    async run() {
+      const names = (await query("SELECT DISTINCT colony_name AS n FROM quarters WHERE colony_name REGEXP '(^|[^A-Za-z])Ngr([^A-Za-z]|$)'")).map((r) => r.n);
+      const fix = (n) => n.replace(/\bNgr\b/gi, 'Nagar');
+      let changed = 0;
+      for (const old of names) {
+        const to = fix(old);
+        // UPDATE IGNORE: a quarter that would collide with an existing one of the new name is left as it is
+        for (const [table, column] of [['quarters', 'colony_name'], ['application_colony_preferences', 'colony_name'], ['quarter_applications', 'preferred_colony'], ['employee_profiles', 'quarter_colony']]) {
+          changed += (await query(`UPDATE IGNORE ${table} SET ${column} = ? WHERE ${column} = ?`, [to, old])).affectedRows;
+        }
+      }
+      return changed > 0;
+    },
+  },
   addColumn('vacation_requests', 'form_data', 'LONGTEXT NULL AFTER reason'),
   addColumn('vacation_requests', 'inventory', 'LONGTEXT NULL AFTER form_data'),
   addColumn('users', 'hrms_id', 'VARCHAR(6) NULL AFTER mobile'),

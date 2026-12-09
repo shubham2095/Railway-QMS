@@ -1,8 +1,10 @@
 // Domain enums (ported from Laravel app/Enums/*).
 import { titleCase } from './utils/helpers.js';
 
-export const QUARTER_TYPES = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
-export const quarterTypeLabel = (t) => `Type-${t}`;
+// 'IV-S' is Type-IV Special
+export const QUARTER_TYPES = ['I', 'II', 'III', 'IV', 'IV-S', 'V', 'VI', 'VII'];
+export const typeName = (t) => (t === 'IV-S' ? 'IV Special' : t);
+export const quarterTypeLabel = (t) => `Type-${typeName(t)}`;
 
 /**
  * Entitlement by grade pay (Railway Board Master Circular No. 49, RBE 135/2019, para 2.1; staff, not gazetted officers):
@@ -16,7 +18,11 @@ export const maxQuarterTypeForGradePay = (gradePay) => {
   if (gp <= 4200) return 'III';
   return 'IV';
 };
-export const entitledQuarterTypes = (gradePay) => QUARTER_TYPES.slice(0, QUARTER_TYPES.indexOf(maxQuarterTypeForGradePay(gradePay)) + 1);
+export const entitledQuarterTypes = (gradePay) => {
+  const max = maxQuarterTypeForGradePay(gradePay);
+  const types = QUARTER_TYPES.slice(0, QUARTER_TYPES.indexOf(max) + 1);
+  return max === 'IV' ? [...types, 'IV-S'] : types; // above grade pay 4200: Type-IV or Type-IV Special
+};
 
 export const QUARTER_STATUSES = [
   'vacant', 'occupied', 'reserved', 'under_maintenance', 'allotted', 'vacation_pending', 'retired_occupancy',
@@ -42,6 +48,10 @@ export const SERVICE_TYPES = { essential: 'Essential Service', non_essential: 'N
 
 // 'accepted' means allotted (the quarter is given directly, nobody has to accept it) and waiting for possession; 'offered' / 'rejected' only exist on old records
 export const ALLOTMENT_STATUSES = ['accepted', 'possession_taken', 'vacated', 'offered', 'rejected'];
+// Colonies that stay in the quarter master (people live there) but are not offered as a choice on the application form.
+export const NOT_OFFERED_COLONIES = ['Sewa Nagar', 'Pragati Maidan', 'Mayur Vihar', 'Baroda House Compound'];
+export const isOfferedColony = (name) => !NOT_OFFERED_COLONIES.some((n) => n.toLowerCase() === String(name ?? '').trim().toLowerCase());
+
 // The reasons on the Quarter Vacation Form; "resignation" and "voluntary" only exist on older requests.
 export const VACATION_TRIGGERS = ['retirement', 'transfer', 'death', 'eviction'];
 export const LEGACY_VACATION_TRIGGERS = ['resignation', 'voluntary'];

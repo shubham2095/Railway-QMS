@@ -55,7 +55,7 @@ export default function ApplicationForm() {
             <select className="input" required value={f.preferred_quarter_type} onChange={set('preferred_quarter_type')}>
               {entitledQuarterTypes(profile.grade_pay).map((t) => <option key={t} value={t}>{quarterTypeLabel(t)}</option>)}
             </select>
-            <p className="mt-1 text-[11px] text-slate-400">Grade pay {profile.grade_pay}: you can apply for Type-{entitledQuarterTypes(profile.grade_pay).at(-1)} or lower (Railway Board Master Circular 49).</p>
+            <p className="mt-1 text-[11px] text-slate-400">Grade pay {profile.grade_pay}: you can apply for {entitledQuarterTypes(profile.grade_pay).includes('IV-S') ? 'Type-IV or Type-IV Special' : quarterTypeLabel(entitledQuarterTypes(profile.grade_pay).at(-1))} or lower (Railway Board Master Circular 49).</p>
           </div>
           <ColonyPreferences value={colonies} onChange={setColonies} onLoaded={setListSize} quarterType={f.preferred_quarter_type} station="" />
         </div>

@@ -144,7 +144,7 @@ function Queue({ data, reload, setType, setList, list }) {
                 <thead>
                   <tr className="border-b border-edge text-left text-[11px] uppercase tracking-wide text-slate-400">
                     <th className="th w-10"><input type="checkbox" aria-label="Select all" checked={allOn} onChange={() => { setCount(''); setSelected(allOn ? new Set() : new Set(open.map((e) => e.application.id))); }} /></th>
-                    <th className="th">Rank</th><th className="th">Employee</th><th className="th">Category</th><th className="th">Service</th><th className="th">Priority</th><th className="th">Colony preference</th><th className="th">Waiting since</th><th className="th">Application</th>
+                    <th className="th">Rank</th><th className="th">Employee</th><th className="th">Category</th><th className="th">Service</th><th className="th">Priority</th><th className="th">Colony preference</th><th className="th">Waiting since</th><th className="th">Priority number</th>
                   </tr>
                 </thead>
                 <tbody>

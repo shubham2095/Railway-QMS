@@ -3,6 +3,7 @@ import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { useHeader } from '../components/Layout.jsx';
 import { Async, Card, ErrorBanner, Required } from '../components/ui.jsx';
 import { api } from '../lib/api.js';
+import { quarterTypeLabel } from '../lib/constants.js';
 import { fmtDate, todayIso } from '../lib/format.js';
 import { useAction, useApi } from '../lib/hooks.js';
 import { AADHAAR_MESSAGE, isValidAadhaar } from '../lib/validators.js';
@@ -70,7 +71,7 @@ export default function VacationForm() {
                   </div>
                 )}
                 <Fixed label="Quarter No.">{al.quarter_number}</Fixed>
-                <Fixed label="Type">{al.quarter_type ? `Type-${al.quarter_type}` : ''}</Fixed>
+                <Fixed label="Type">{al.quarter_type ? quarterTypeLabel(al.quarter_type) : ''}</Fixed>
                 <Fixed label="Railway Colony">{al.colony_name}</Fixed>
                 <Fixed label="Allotted on">{al.possession_date ? fmtDate(al.possession_date) : ''}</Fixed>
                 <div className="sm:col-span-2">

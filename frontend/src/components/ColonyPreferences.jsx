@@ -41,7 +41,7 @@ const Arrow = ({ up }) => (
  */
 export default function ColonyPreferences({ value, onChange, quarterType, station, onLoaded }) {
   const debouncedStation = useDebounced(station.trim());
-  const q = useApi('/colonies', { type: quarterType, station: debouncedStation });
+  const q = useApi('/colonies', { type: quarterType, station: debouncedStation, choices: 1 });
   const options = q.data?.data ?? [];
   const problem = colonyProblem(value);
   const touched = value.some((v) => v.trim());
@@ -96,7 +96,7 @@ export default function ColonyPreferences({ value, onChange, quarterType, statio
               >
                 <option value="">{q.loading ? 'Loading…' : i === 0 ? '1st choice (required) — select a colony' : `${ORDINAL[i]} choice (optional)`}</option>
                 {offered(i).map((o) => (
-                  <option key={o.colony_name} value={o.colony_name}>{o.colony_name} · {o.vacant > 0 ? `${o.vacant} vacant` : 'no vacancy now'}</option>
+                  <option key={o.colony_name} value={o.colony_name}>{o.colony_name}</option>
                 ))}
               </select>
               <div className="flex w-full shrink-0 items-center gap-1 pl-10 sm:w-auto sm:pl-0">

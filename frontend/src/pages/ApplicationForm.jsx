@@ -7,8 +7,9 @@ import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
 import { CATEGORIES, entitledQuarterTypes, SERVICE_TYPES, quarterTypeLabel } from '../lib/constants.js';
 import { useAction } from '../lib/hooks.js';
+import OfficerApplicationForm from './OfficerApplicationForm.jsx';
 
-export default function ApplicationForm() {
+function StaffApplicationForm() {
   useHeader('New Application', 'Module 3 — apply for a quarter allotment');
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -67,4 +68,10 @@ export default function ApplicationForm() {
       </div>
     </form>
   );
+}
+
+/** Officers fill their own form (Application for Allotment of Residential Accommodation, Delhi Area - officers only). */
+export default function ApplicationForm() {
+  const { hasRole } = useAuth();
+  return hasRole('officer') ? <OfficerApplicationForm /> : <StaffApplicationForm />;
 }

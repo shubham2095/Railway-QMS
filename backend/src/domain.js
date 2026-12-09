@@ -48,6 +48,19 @@ export const SERVICE_TYPES = { essential: 'Essential Service', non_essential: 'N
 
 // 'accepted' means allotted (the quarter is given directly, nobody has to accept it) and waiting for possession; 'offered' / 'rejected' only exist on old records
 export const ALLOTMENT_STATUSES = ['accepted', 'possession_taken', 'vacated', 'offered', 'rejected'];
+// The officer form (Application for Allotment of Residential Accommodation, Delhi Area - OFFICERS ONLY), item 10.
+export const OFFICER_ACCOMMODATION = {
+  transit: 'Transit (Sr./Jr. Scale officers)',
+  regular: 'Regular',
+  type_iv: 'Type IV',
+  type_iv_spl: 'Type IV Special',
+  type_v_above: 'Type V, Type VI and above',
+};
+/** Quarter type an officer registers for: fixed for Type IV / IV Special, otherwise the entitlement the officer writes in (this list). */
+export const OFFICER_ENTITLED_TYPES = { transit: ['III', 'IV', 'IV-S', 'V', 'VI', 'VII'], regular: ['III', 'IV', 'IV-S', 'V', 'VI', 'VII'], type_v_above: ['V', 'VI', 'VII'] };
+export const officerQuarterType = (accommodationType, entitledType) =>
+  accommodationType === 'type_iv' ? 'IV' : accommodationType === 'type_iv_spl' ? 'IV-S' : (OFFICER_ENTITLED_TYPES[accommodationType]?.includes(entitledType) ? entitledType : null);
+
 // Colonies that stay in the quarter master (people live there) but are not offered as a choice on the application form.
 export const NOT_OFFERED_COLONIES = ['Sewa Nagar', 'Pragati Maidan', 'Mayur Vihar', 'Baroda House Compound'];
 export const isOfferedColony = (name) => !NOT_OFFERED_COLONIES.some((n) => n.toLowerCase() === String(name ?? '').trim().toLowerCase());

@@ -112,7 +112,7 @@ export default function Dashboard() {
                       <Pill status={al.status} />
                     </Link>
                   ))}
-                  {!d.has_profile && (
+                  {!d.has_profile && !hasRole('officer') && (
                     <div className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700">
                       Complete your <Link to="/profile/edit" className="font-semibold underline">employee profile</Link> to apply for a quarter.
                     </div>

@@ -1814,3 +1814,87 @@ describe('Type-IV Special', () => {
     }
   });
 });
+
+describe('officers: their own form, their own line in the approval queue', () => {
+  const officerForm = (over = {}) => ({
+    designation: 'Sr. DEN/Co-ord', last_pay_drawn: 185000, pf_account_no: 'PF778899', attached_with: 'ADRM/Delhi', tele_no: '011-23345678',
+    date_of_reporting: '2026-10-01', posting_letter_no: 'E(O)/2026/145', posting_letter_date: '2026-09-20',
+    accommodation_details: 'Transit flat at S E Road, Delhi', reported_within_year: false, accommodation_type: 'type_iv',
+    colony_1: 'Railway Colony B', has_house: false, agrees_to_rules: true, ...over,
+  });
+
+  test('sign up as an officer, apply with the officer form, the clerk checks it, the admin approves it and a quarter is allotted', async () => {
+    const c = client();
+    const reg = await c.post('/api/auth/register', { name: 'Anil Officer', email: 'anil.officer@rqms.test', mobile: '9876500777', hrms_id: 'OFC001', account_type: 'officer', password: 'longenough1', password_confirmation: 'longenough1' });
+    assert.equal(reg.status, 201, reg.text);
+    assert.equal((await c.post('/api/auth/register', { name: 'X', email: 'x.officer@rqms.test', mobile: '9876500778', hrms_id: 'OFC002', account_type: 'chairman', password: 'longenough1', password_confirmation: 'longenough1' })).status, 422, 'only employee or officer');
+    const me = (await c.login('anil.officer@rqms.test', 'longenough1')).user;
+    assert.deepEqual(me.roles, ['officer']);
+    try {
+      // the two forms are not interchangeable
+      assert.equal((await as.employee.post('/api/officer-applications', officerForm())).status, 403, 'employees do not use the officer form');
+      const wrong = await c.form('/api/applications', Object.assign(new FormData(), {}));
+      assert.equal(wrong.status, 422);
+      assert.match(wrong.json.message, /officer form/i);
+
+      // every field of the form is checked
+      const bad = async (over, field, why) => {
+        const r = await c.post('/api/officer-applications', officerForm(over));
+        assert.equal(r.status, 422, why);
+        assert.ok(r.json.errors[field], `${field}: ${why}`);
+      };
+      for (const f of ['designation', 'pf_account_no', 'attached_with', 'tele_no', 'posting_letter_no', 'accommodation_details']) await bad({ [f]: '' }, f, `${f} is required`);
+      await bad({ last_pay_drawn: '' }, 'last_pay_drawn', 'last pay drawn is required');
+      await bad({ tele_no: 'abc' }, 'tele_no', 'a real tele no.');
+      await bad({ date_of_reporting: '2999-01-01' }, 'date_of_reporting', 'not in the future');
+      await bad({ posting_letter_date: '' }, 'posting_letter_date', 'posting order date');
+      await bad({ reported_within_year: true }, 'previous_registration_no', 'a previous registration is asked for');
+      await bad({ accommodation_type: 'transit' }, 'entitled_type', 'transit needs the quarter type of the entitlement');
+      await bad({ accommodation_type: 'type_v_above', entitled_type: 'III' }, 'entitled_type', 'Type V and above: V, VI or VII');
+      await bad({ accommodation_type: 'penthouse' }, 'accommodation_type', 'from the list');
+      await bad({ has_house: true }, 'house_locality', 'a house declared needs its details');
+      await bad({ agrees_to_rules: false }, 'agrees_to_rules', 'the declaration must be accepted');
+      await bad({ colony_1: 'Nowhere' }, 'colony_1', 'localities come from the quarter master');
+      await bad({ colony_1: '' }, 'colony_1', 'the 1st locality is required');
+
+      const ok = await c.post('/api/officer-applications', officerForm());
+      assert.equal(ok.status, 201, ok.text);
+      assert.equal((await c.post('/api/officer-applications', officerForm())).status, 422, 'one application at a time');
+
+      // the clerk checks it like any application; it carries no points
+      const listed = (await as.clerk.get('/api/applications?status=submitted')).json.data.find((a) => a.id === ok.json.id);
+      assert.equal(listed.applicant_kind, 'officer');
+      assert.equal((await as.clerk.post(`/api/applications/${ok.json.id}/verify`)).status, 200);
+      const detail = (await c.get(`/api/applications/${ok.json.id}`)).json;
+      assert.equal(detail.application.status, 'forwarded');
+      assert.equal(detail.application.priority_score, 0);
+      assert.equal(detail.officer.designation, 'Sr. DEN/Co-ord');
+      assert.equal(detail.officer.quarter_type, 'IV');
+      assert.equal(detail.officer.name, 'Anil Officer');
+      assert.equal(detail.officer.hrms_id, 'OFC001');
+
+      // the officers' line is separate from the staff line of the same type
+      const staff = (await as.admin.get('/api/approval-queue?type=IV')).json;
+      assert.equal(staff.entries.length, 0, 'not in the staff line');
+      assert.equal(staff.officers_pending, 1);
+      const line = (await as.admin.get('/api/approval-queue?list=officers')).json;
+      assert.equal(line.entries.length, 1);
+      assert.equal(line.entries[0].application.officer_name, 'Anil Officer');
+      assert.equal(line.entries[0].quarter_type, 'IV');
+      assert.equal((await as.clerk.get('/api/approval-queue?list=officers')).status, 403, 'officers line: admin and super admin only');
+      assert.equal((await c.get('/api/approval-queue?list=officers')).status, 403);
+
+      // approval = allotment, in the officer's locality
+      const res = await as.admin.post('/api/approval-queue/approve', { application_ids: [ok.json.id] });
+      assert.equal(res.status, 200, res.text);
+      assert.deepEqual([res.json.allotments[0].quarter_number, res.json.allotments[0].colony_name, res.json.allotments[0].choice_no], ['Q-201', 'Railway Colony B', 1]);
+      assert.equal((await c.get(`/api/applications/${ok.json.id}`)).json.application.status, 'allotted');
+      assert.equal((await as.admin.get('/api/approval-queue?list=officers')).json.entries.length, 0);
+    } finally {
+      const [[u]] = await pool.query("SELECT id FROM users WHERE email = 'anil.officer@rqms.test'");
+      await pool.query("UPDATE allotments SET status = 'vacated' WHERE employee_profile_id IN (SELECT id FROM employee_profiles WHERE user_id = ?)", [u.id]);
+      await pool.query("UPDATE quarters SET status = 'vacant' WHERE quarter_number = 'Q-201'");
+      assert.equal((await as.super.del(`/api/admin/users/${u.id}`)).status, 200, 'the test officer is removed again');
+    }
+  });
+});

@@ -5,7 +5,7 @@ import QueueFilters from '../components/QueueFilters.jsx';
 import { Async, Card, ErrorBanner, Stat } from '../components/ui.jsx';
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
-import { CATEGORIES, quarterTypeLabel } from '../lib/constants.js';
+import { CATEGORIES, OFFICER_ACCOMMODATION, quarterTypeLabel } from '../lib/constants.js';
 import { useFlash } from '../lib/flash.jsx';
 import { fmtDate } from '../lib/format.js';
 import { useAction, useApi } from '../lib/hooks.js';
@@ -13,12 +13,14 @@ import { useAction, useApi } from '../lib/hooks.js';
 export default function ApprovalQueue() {
   useHeader('Approval Queue', 'Applications verified by the clerk — approve the top of the line in one go');
   const [params, setParams] = useSearchParams();
-  const q = useApi('/approval-queue', Object.fromEntries(params));
+  // the staff payload always supplies the tab counts; the officers' line is fetched by its own component
+  const staffParams = Object.fromEntries([...params].filter(([k]) => k !== 'list'));
+  const q = useApi('/approval-queue', staffParams);
   return <Async q={q}>{(data) => <Queue key={data.type} data={data} reload={q.reload} setType={(t) => { const next = new URLSearchParams(params); next.set('type', t); next.delete('list'); setParams(next); }} setList={(l) => { const next = new URLSearchParams(params); next.set('list', l); setParams(next); }} list={params.get('list') ?? ''} />}</Async>;
 }
 
 function Queue({ data, reload, setType, setList, list }) {
-  const { type, types, entries, vacant_quarters: vacant, filters = {}, total_in_line: inLine = entries.length } = data;
+  const { type, types, entries, vacant_quarters: vacant, officers_pending: officersPending = 0, filters = {}, total_in_line: inLine = entries.length } = data;
   const filtered = Boolean(filters.service_type || filters.category);
   const officers = list === 'officers';
   const { refresh, user: me } = useAuth();
@@ -78,18 +80,13 @@ function Queue({ data, reload, setType, setList, list }) {
           <button onClick={() => setList('officers')}
             className={`rounded-lg px-3 py-2 text-sm font-medium transition ${officers ? 'bg-rail text-white' : 'bg-paper text-rail ring-1 ring-edge hover:bg-canvas'}`}>
             Officers
-            <span className={`ml-2 rounded-full px-2 py-0.5 text-[11px] font-semibold ${officers ? 'bg-white/20' : 'bg-canvas ring-1 ring-edge'}`}>0</span>
+            <span className={`ml-2 rounded-full px-2 py-0.5 text-[11px] font-semibold ${officers ? 'bg-white/20' : 'bg-canvas ring-1 ring-edge'}`}>{officersPending}</span>
           </button>
         </div>
       </div>
 
       {officers ? (
-        <Card title="Officers" subtitle="Officers have their own form and fields; their line will be listed here, apart from the staff">
-          <div className="flex flex-col items-center gap-3 px-6 py-12 text-center">
-            <p className="text-sm font-semibold text-ink">No officers in this line yet</p>
-            <p className="max-w-md text-sm text-slate-500">The officer form and its fields are being set up. Officers who apply will be listed here.</p>
-          </div>
-        </Card>
+        <OfficerLine reload={reload} />
       ) : (
       <>
 
@@ -186,5 +183,108 @@ function Queue({ data, reload, setType, setList, list }) {
       </>
       )}
     </div>
+  );
+}
+
+/** The officers' line: officers apply with their own form; they are listed in the order they applied (no points). */
+function OfficerLine({ reload }) {
+  const q = useApi('/approval-queue', { list: 'officers' });
+  const { refresh, user: me } = useAuth();
+  const flash = useFlash();
+  const act = useAction();
+  const [selected, setSelected] = useState(() => new Set());
+  const [remarks, setRemarks] = useState('');
+  const [result, setResult] = useState(null);
+
+  return (
+    <Async q={q}>
+      {({ entries, vacant_by_type: vacant }) => {
+        const mine = (e) => e.application.owner_user_id === me.id;
+        const open = entries.filter((e) => !mine(e));
+        const toggle = (id) => setSelected((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+        const allOn = open.length > 0 && selected.size === open.length;
+        const approve = async () => {
+          if (selected.size === 0) return;
+          if (!window.confirm(`Approve ${selected.size} officer${selected.size === 1 ? '' : 's'}? Each one is allotted a vacant quarter of the type they registered for right away, in their 1st locality choice if it has one, otherwise the 2nd, then the 3rd.`)) return;
+          const ids = entries.filter((e) => selected.has(e.application.id)).map((e) => e.application.id);
+          const res = await act.run(() => api.post('/approval-queue/approve', { application_ids: ids, remarks }));
+          if (res) { flash.success(res.message); setResult(res); setSelected(new Set()); setRemarks(''); q.reload(); reload(); refresh(); }
+        };
+        return (
+          <div className="space-y-6">
+            <ErrorBanner error={act.error} />
+            {result && result.allotments?.length > 0 && (
+              <Card title="Allotted just now" actions={<button type="button" className="btn-ghost btn-xs" onClick={() => setResult(null)}>Hide</button>}>
+                <ul className="divide-y divide-edge text-sm">
+                  {result.allotments.map((a) => (
+                    <li key={a.allotment_id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                      <span className="font-medium text-ink">{a.employee_name ?? 'Officer'}</span>
+                      <span className="text-slate-600">Quarter <Link to={`/quarters/${a.quarter_id}`} className="mono text-rail hover:underline">{a.quarter_number}</Link>{a.colony_name ? ` · ${a.colony_name}` : ''}
+                        <span className="ml-2 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">{['1st', '2nd', '3rd', '4th', '5th'][a.choice_no - 1] ?? `${a.choice_no}th`} choice</span></span>
+                      <Link to={`/allotments/${a.allotment_id}`} className="mono text-xs text-rail hover:underline">{a.allotment_order_no}</Link>
+                    </li>
+                  ))}
+                </ul>
+                {result.skipped > 0 && <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">{result.skipped} could not be allotted (no vacant quarter in any of their chosen localities) and stay in the line.</p>}
+              </Card>
+            )}
+            <Card flush title="Officers — in the order they applied" subtitle="Officers apply with their own form. Approving allots a vacant quarter of the type they registered for, in their locality order. Open an application to reject it.">
+              {entries.length === 0 ? <div className="p-5 text-sm text-slate-400">No officer is waiting for approval.</div> : (
+                <>
+                  <div className="flex items-center justify-between border-b border-edge px-5 py-3 text-sm">
+                    <span className="text-slate-500">{entries.length} officer{entries.length === 1 ? '' : 's'} waiting</span>
+                    <span className="font-medium text-ink">{selected.size} selected</span>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="border-b border-edge text-left text-[11px] uppercase tracking-wide text-slate-400">
+                          <th className="th w-10"><input type="checkbox" aria-label="Select all officers" checked={allOn} onChange={() => setSelected(allOn ? new Set() : new Set(open.map((e) => e.application.id)))} /></th>
+                          <th className="th">#</th><th className="th">Officer</th><th className="th">Accommodation</th><th className="th">Locality preference</th><th className="th">Reported in Delhi</th><th className="th">Waiting since</th><th className="th">Priority number</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {entries.map((e) => {
+                          const o = e.application.officer ?? {};
+                          const on = selected.has(e.application.id);
+                          return (
+                            <tr key={e.id} onClick={() => !mine(e) && toggle(e.application.id)} className={`border-b border-edge last:border-0 ${mine(e) ? 'bg-amber-50/60' : `cursor-pointer ${on ? 'bg-emerald-50' : 'hover:bg-canvas'}`}`}>
+                              <td className="td"><input type="checkbox" aria-label={`Select ${e.application.officer_name}`} checked={on} disabled={mine(e)} onChange={() => toggle(e.application.id)} onClick={(ev) => ev.stopPropagation()} /></td>
+                              <td className="td"><span className="flex h-7 w-7 items-center justify-center rounded-full bg-canvas font-display text-sm font-bold text-rail ring-1 ring-edge">{e.rank}</span></td>
+                              <td className="td">
+                                <div className="font-medium text-ink">{e.application.officer_name}</div>
+                                <div className="text-[11px] text-slate-400">{o.designation}{o.pf_account_no ? ` · PF ${o.pf_account_no}` : ''}</div>
+                              </td>
+                              <td className="td text-slate-600">
+                                {OFFICER_ACCOMMODATION[o.accommodation_type] ?? '—'}
+                                <div className="text-[11px] text-slate-400">{quarterTypeLabel(e.quarter_type)} · {vacant?.[e.quarter_type] ?? 0} vacant</div>
+                              </td>
+                              <td className="td">
+                                {e.application.colony_preferences?.length ? (
+                                  <ol className="space-y-0.5 text-xs text-slate-600">
+                                    {e.application.colony_preferences.map((p) => <li key={p.priority}><span className="mr-1 font-semibold text-rail">{p.priority}.</span>{p.colony_name}</li>)}
+                                  </ol>
+                                ) : <span className="text-slate-300">—</span>}
+                              </td>
+                              <td className="td text-slate-600">{fmtDate(o.date_of_reporting)}<div className="text-[11px] text-slate-400">{o.posting_letter_no}</div></td>
+                              <td className="td text-slate-600">{fmtDate(e.waiting_since)}</td>
+                              <td className="td"><Link to={`/applications/${e.application.id}`} onClick={(ev) => ev.stopPropagation()} className="mono text-xs text-rail hover:underline">{e.application.reference_no}</Link></td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3 border-t border-edge px-5 py-4">
+                    <input className="input mt-0 min-w-0 flex-1" placeholder="Remarks (optional)" value={remarks} onChange={(e) => setRemarks(e.target.value)} />
+                    <button className="btn-ok" disabled={act.busy || selected.size === 0} onClick={approve}>Approve &amp; allot {selected.size || ''} selected</button>
+                  </div>
+                </>
+              )}
+            </Card>
+          </div>
+        );
+      }}
+    </Async>
   );
 }

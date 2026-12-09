@@ -20,6 +20,7 @@ async function upsert(table, where, data) {
 
 const ROLES = {
   employee: 'Employee',
+  officer: 'Officer',
   quarter_clerk: 'Quarter Clerk',
   estate_officer: 'Estate Officer',
   electrical_dept: 'Electrical Department',
@@ -56,6 +57,7 @@ const PERMISSIONS = {
 
 const ROLE_PERMISSIONS = {
   employee: [],
+  officer: [], // officers apply with their own form; they decide nothing
   // The clerk checks applications and records possession; quarter master changes, retirements and the vacation inspection step are not the clerk's.
   quarter_clerk: ['application.verify', 'allotment.possession'],
   estate_officer: ['application.decide', 'allotment.possession', 'vacation.estate_officer', 'reports.view'],

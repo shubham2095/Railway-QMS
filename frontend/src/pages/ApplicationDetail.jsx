@@ -5,9 +5,9 @@ import ApplicationProgress from '../components/ApplicationProgress.jsx';
 import { Async, Card, Dl, ErrorBanner, Icon, Pill } from '../components/ui.jsx';
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
-import { SERVICE_TYPES, quarterTypeLabel } from '../lib/constants.js';
+import { OFFICER_ACCOMMODATION, SERVICE_TYPES, quarterTypeLabel } from '../lib/constants.js';
 import { useFlash } from '../lib/flash.jsx';
-import { fmtDate, fmtDateTime, kb, titleCase } from '../lib/format.js';
+import { fmtDate, fmtDateTime, inr, kb, titleCase } from '../lib/format.js';
 import { useAction, useApi } from '../lib/hooks.js';
 
 const BREAK_LABELS = {
@@ -33,7 +33,7 @@ export default function ApplicationDetail() {
 
   return (
     <Async q={q}>
-      {({ application: a, documents, allotment, category_certificate: certificate, service_certificate: service, payslip }) => {
+      {({ application: a, officer, documents, allotment, category_certificate: certificate, service_certificate: service, payslip }) => {
         const canVerify = hasPermission('application.verify');
         const canDecide = hasPermission('application.decide');
         const rejectBlock = (
@@ -51,6 +51,28 @@ export default function ApplicationDetail() {
               <Card title="Progress" subtitle="Where this application stands">
                 <ApplicationProgress a={a} allotment={allotment} />
               </Card>
+              {officer && (
+                <Card title="Officer application" subtitle="Application for Allotment of Residential Accommodation, Delhi Area (Officers only)">
+                  <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+                    <Dl label="1. Name">{String(officer.name ?? '').toUpperCase()}</Dl>
+                    <Dl label="HRMS ID" mono>{officer.hrms_id}</Dl>
+                    <Dl label="2. Designation">{officer.designation}</Dl>
+                    <Dl label="3. Last pay drawn">{inr(officer.last_pay_drawn)}</Dl>
+                    <Dl label="4. P.F. account no." mono>{officer.pf_account_no}</Dl>
+                    <Dl label="Phone">{officer.mobile}</Dl>
+                    <Dl label="5. Officer attached with">{officer.attached_with}</Dl>
+                    <Dl label="Tele no.">{officer.tele_no}</Dl>
+                    <Dl label="6. Date of reporting in Delhi Area">{fmtDate(officer.date_of_reporting)}</Dl>
+                    <Dl label="7. Posting orders letter">{officer.posting_letter_no} · {fmtDate(officer.posting_letter_date)}</Dl>
+                    <Dl label="8. Railway accommodation in occupation / outside Delhi" className="sm:col-span-2">{officer.accommodation_details}</Dl>
+                    <Dl label="9. Reported in DLI Area within one year">{officer.reported_within_year ? `Yes — previous registration / house no. ${officer.previous_registration_no}` : 'No'}</Dl>
+                    <Dl label="10. Type of accommodation">{OFFICER_ACCOMMODATION[officer.accommodation_type] ?? officer.accommodation_type} · {quarterTypeLabel(officer.quarter_type)}</Dl>
+                    <Dl label="Own house (self or family)" className="sm:col-span-2">
+                      {officer.has_house ? `Yes — ${officer.house_locality}; plot ${officer.house_plot_size}; floor area ${officer.house_floor_area} sqm; monthly rental value ${inr(officer.house_monthly_rent)}` : 'No house'}
+                    </Dl>
+                  </dl>
+                </Card>
+              )}
               <Card>
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
@@ -62,8 +84,8 @@ export default function ApplicationDetail() {
                 <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-3 border-t border-edge pt-4 text-sm sm:grid-cols-3">
                   <Dl label="Applicant">{a.employee_name}</Dl>
                   <Dl label="Employee ID" mono>{a.employee_id}</Dl>
-                  <Dl label="Category">{a.category}</Dl>
-                  <Dl label="Service">{SERVICE_TYPES[a.service_type]}</Dl>
+                  {!officer && <Dl label="Category">{a.category}</Dl>}
+                  {!officer && <Dl label="Service">{SERVICE_TYPES[a.service_type]}</Dl>}
                 </dl>
                 {a.colony_preferences?.length > 0 && (
                   <div className="mt-4 border-t border-edge pt-4">
@@ -93,7 +115,7 @@ export default function ApplicationDetail() {
                 )}
               </Card>
 
-              {brk && (
+              {brk && !officer && (
                 <Card title="Priority score" subtitle="Module 4 — priority matrix">
                   <div className="mb-3 flex items-baseline gap-2">
                     <span className="font-display text-3xl font-bold text-ink">{a.priority_score}</span>
@@ -149,7 +171,7 @@ export default function ApplicationDetail() {
             </div>
 
             <div className="space-y-6">
-              {(canVerify || canDecide || hasRole('admin', 'super_admin')) && a.profile_id && (
+              {!officer && (canVerify || canDecide || hasRole('admin', 'super_admin')) && a.profile_id && (
                 <Card title="Employee profile">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-sm text-slate-500">Details entered by the employee</span>

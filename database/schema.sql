@@ -160,6 +160,8 @@ CREATE TABLE quarter_applications (
   family_size            SMALLINT UNSIGNED NOT NULL DEFAULT 1,
   medical_ground         TINYINT(1) NOT NULL DEFAULT 0,
   special_grounds        TEXT NULL,
+  applicant_kind         VARCHAR(10) NOT NULL DEFAULT 'staff',   -- staff | officer (officers use their own form and line)
+  officer_data           LONGTEXT NULL,                 -- JSON: the officer's application form
   status                 VARCHAR(255) NOT NULL DEFAULT 'submitted',
   priority_score         INT UNSIGNED NULL,
   eligibility_result     LONGTEXT NULL,                 -- JSON (engine breakdown)

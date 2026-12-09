@@ -35,15 +35,18 @@ export async function reRank(quarterType) {
         SET w.\`rank\` = NULL WHERE w.quarter_type = ? AND a.status <> 'forwarded'`,
     [quarterType],
   );
-  const entries = await query(
-    `SELECT w.id FROM waiting_list_entries w JOIN quarter_applications a ON a.id = w.quarter_application_id
-      WHERE w.quarter_type = ? AND w.is_active = 1 AND a.status = 'forwarded'
-      ORDER BY w.priority_score DESC, w.waiting_since ASC, w.id ASC`,
-    [quarterType],
-  );
-  let rank = 1;
-  for (const entry of entries) {
-    await update('waiting_list_entries', entry.id, { rank: rank++ });
+  // staff and officers have separate lines (officers have no points: first come, first served)
+  for (const kind of ['staff', 'officer']) {
+    const entries = await query(
+      `SELECT w.id FROM waiting_list_entries w JOIN quarter_applications a ON a.id = w.quarter_application_id
+        WHERE w.quarter_type = ? AND w.is_active = 1 AND a.status = 'forwarded' AND a.applicant_kind = ?
+        ORDER BY w.priority_score DESC, w.waiting_since ASC, w.id ASC`,
+      [quarterType, kind],
+    );
+    let rank = 1;
+    for (const entry of entries) {
+      await update('waiting_list_entries', entry.id, { rank: rank++ });
+    }
   }
 }
 
@@ -65,7 +68,7 @@ export async function queue(quarterType, filters = {}) {
        JOIN quarter_applications a ON a.id = w.quarter_application_id
        JOIN employee_profiles p ON p.id = a.employee_profile_id
        JOIN users u ON u.id = p.user_id
-      WHERE w.quarter_type = ? AND w.is_active = 1 AND a.status = ?${extra.map((c) => ` AND ${c}`).join('')}
+      WHERE w.quarter_type = ? AND w.is_active = 1 AND a.status = ? AND a.applicant_kind = 'staff'${extra.map((c) => ` AND ${c}`).join('')}
       ORDER BY w.priority_score DESC, w.waiting_since ASC, w.id ASC`,
     [quarterType, status, ...extraParams],
   );
@@ -103,7 +106,7 @@ export async function summary() {
             SUM(a.status = 'forwarded') AS pending,
             MAX(CASE WHEN a.status = 'forwarded' THEN w.priority_score END) AS top_score
        FROM waiting_list_entries w JOIN quarter_applications a ON a.id = w.quarter_application_id
-      WHERE w.is_active = 1 AND a.status = 'forwarded'
+      WHERE w.is_active = 1 AND a.status = 'forwarded' AND a.applicant_kind = 'staff'
       GROUP BY w.quarter_type ORDER BY w.quarter_type`,
   );
 }
@@ -115,3 +118,39 @@ export async function remove(application) {
   await update('waiting_list_entries', entry.id, { is_active: 0, rank: null });
   await reRank(entry.quarter_type);
 }
+
+/**
+ * The officers' line: every officer application waiting for the admin's approval, of all quarter types, in the order they applied.
+ */
+export async function officerQueue() {
+  const rows = await query(
+    `SELECT w.id, w.quarter_application_id, w.quarter_type, w.waiting_since, a.reference_no, a.status AS application_status, a.officer_data,
+            u.name AS officer_name, p.user_id AS owner_user_id, p.hrms_id
+       FROM waiting_list_entries w
+       JOIN quarter_applications a ON a.id = w.quarter_application_id
+       JOIN employee_profiles p ON p.id = a.employee_profile_id
+       JOIN users u ON u.id = p.user_id
+      WHERE w.is_active = 1 AND a.status = 'forwarded' AND a.applicant_kind = 'officer'
+      ORDER BY w.waiting_since ASC, w.id ASC`,
+  );
+  const prefs = await preferencesFor(rows.map((r) => r.quarter_application_id));
+  return rows.map((r, i) => ({
+    id: r.id,
+    rank: i + 1,
+    quarter_type: r.quarter_type,
+    waiting_since: r.waiting_since,
+    application: {
+      id: r.quarter_application_id,
+      reference_no: r.reference_no,
+      status: r.application_status,
+      owner_user_id: r.owner_user_id,
+      officer_name: r.officer_name,
+      hrms_id: r.hrms_id,
+      officer: r.officer_data ? JSON.parse(r.officer_data) : null,
+      colony_preferences: prefs.get(r.quarter_application_id) ?? [],
+    },
+  }));
+}
+
+/** Officers waiting for approval. */
+export const officerCount = async () => Number((await first("SELECT COUNT(*) AS n FROM quarter_applications WHERE status = 'forwarded' AND applicant_kind = 'officer'")).n);

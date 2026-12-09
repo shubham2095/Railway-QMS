@@ -22,6 +22,7 @@ import documentsRouter from './routes/documents.js';
 import { audit as auditRouter, notifications as notificationsRouter, reports as reportsRouter } from './routes/misc.js';
 import profileRouter from './routes/profile.js';
 import quartersRouter from './routes/quarters.js';
+import officerApplicationsRouter from './routes/officerApplications.js';
 import retirementsRouter from './routes/retirements.js';
 import vacationsRouter from './routes/vacations.js';
 import approvalQueueRouter from './routes/approvalQueue.js';
@@ -90,6 +91,7 @@ export function createApp() {
   api.use('/', allotmentsRouter); // /allotments...
   api.use('/vacations', vacationsRouter);
   api.use('/retirements', retirementsRouter);
+  api.use('/officer-applications', officerApplicationsRouter);
   api.use('/certificates', certificatesRouter);
   api.use('/notifications', notificationsRouter);
   api.use('/reports', reportsRouter);

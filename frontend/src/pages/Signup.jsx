@@ -20,10 +20,14 @@ const T = {
   submit: { en: 'Create account', hi: 'खाता बनाएँ' },
   have: { en: 'Already have an account?', hi: 'पहले से खाता है?' },
   login: { en: 'Sign in', hi: 'लॉगिन करें' },
+  nextOfficer: { en: 'After creating your account, sign in and fill the officer application form for a quarter.', hi: 'खाता बनाने के बाद लॉगिन करें और क्वार्टर हेतु अधिकारी आवेदन फ़ॉर्म भरें।' },
   next: { en: 'After creating your account, sign in and complete your employee profile before applying for a quarter.', hi: 'खाता बनाने के बाद लॉगिन करें और क्वार्टर हेतु आवेदन से पहले अपनी कर्मचारी प्रोफ़ाइल पूरी करें।' },
   created: { en: 'Account created successfully. Please sign in to continue.', hi: 'खाता सफलतापूर्वक बन गया। आगे बढ़ने के लिए लॉगिन करें।' },
   off: { en: 'Self-registration is currently switched off.', hi: 'स्वयं पंजीकरण फ़िलहाल बंद है।' },
   offHint: { en: 'Please contact the Estate Office to get an account.', hi: 'खाते के लिए कृपया संपदा कार्यालय से संपर्क करें।' },
+  iAm: { en: 'I am an', hi: 'मैं हूँ' },
+  employee: { en: 'Employee', hi: 'कर्मचारी' },
+  officer: { en: 'Officer', hi: 'अधिकारी' },
   mismatch: { en: 'The two passwords do not match.', hi: 'दोनों पासवर्ड मेल नहीं खाते।' },
 };
 
@@ -49,7 +53,7 @@ export default function Signup() {
   const [lang, setLang] = useLang();
   const t = (k) => T[k][lang];
 
-  const [f, setF] = useState({ name: '', email: '', mobile: '', hrms_id: '', password: '', password_confirmation: '' });
+  const [f, setF] = useState({ account_type: 'employee', name: '', email: '', mobile: '', hrms_id: '', password: '', password_confirmation: '' });
   const [show, setShow] = useState(false);
   const [errors, setErrors] = useState({});
   const [message, setMessage] = useState('');
@@ -108,6 +112,17 @@ export default function Signup() {
           )}
 
           <form onSubmit={submit} className="mt-6 space-y-4" noValidate>
+            <fieldset>
+              <legend className="mb-1.5 block text-sm font-semibold text-ink">{t('iAm')}</legend>
+              <div className="grid grid-cols-2 gap-2">
+                {['employee', 'officer'].map((k) => (
+                  <label key={k} className={`flex cursor-pointer items-center justify-center rounded-lg border px-3 py-2.5 text-sm font-semibold transition ${f.account_type === k ? 'border-rail bg-rail text-white' : 'border-edge bg-white text-rail hover:bg-canvas'}`}>
+                    <input type="radio" name="account_type" value={k} checked={f.account_type === k} onChange={set('account_type')} className="sr-only" />
+                    {t(k)}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
             <Field id="name" label={t('name')} icon={<UserIcon />} error={err('name')}>
               <input id="name" name="name" required autoFocus autoComplete="name" maxLength={120} value={f.name} onChange={set('name')} className={inputCls} />
             </Field>
@@ -141,7 +156,7 @@ export default function Signup() {
             </button>
           </form>
 
-          <p className="mt-4 rounded-lg bg-canvas px-3 py-2.5 text-xs text-rail">{t('next')}</p>
+          <p className="mt-4 rounded-lg bg-canvas px-3 py-2.5 text-xs text-rail">{t(f.account_type === 'officer' ? 'nextOfficer' : 'next')}</p>
 
           <div className="mt-5 border-t border-edge pt-4 text-center text-sm text-slate-500">
             {t('have')}{' '}

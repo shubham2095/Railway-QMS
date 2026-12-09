@@ -95,7 +95,7 @@ router.get('/', async (req, res) => {
 
   const result = await paginate(req, {
     perPage: 15,
-    select: `a.id, a.reference_no, a.preferred_quarter_type, a.station, a.applied_at, a.priority_score, a.status,
+    select: `a.id, a.reference_no, a.preferred_quarter_type, a.station, a.applied_at, a.priority_score, a.status, a.applicant_kind,
              u.name AS employee_name, p.employee_id, w.\`rank\` AS \`rank\``,
     from: `quarter_applications a
            JOIN employee_profiles p ON p.id = a.employee_profile_id
@@ -112,6 +112,7 @@ router.get('/', async (req, res) => {
 router.post('/', requireApplicant, upload.array('documents', 10), async (req, res) => {
   const files = req.files ?? [];
   try {
+    if (req.user.hasRole('officer')) throw new HttpError(422, 'Officers apply with the officer form.');
     const profile = req.user.profile;
     if (!isProfileComplete(profile)) {
       const msg = `Please complete your profile first (missing: ${missingProfileFields(profile).join(', ')}).`;
@@ -202,6 +203,7 @@ router.get('/:id', async (req, res) => {
     application: {
       ...app,
       eligibility_result: undefined, // legacy column: there is no eligibility step any more
+      officer_data: undefined,
       priority_breakdown: parseJson(app.priority_breakdown),
       employee_name: owner?.name ?? null,
       employee_id: owner?.employee_id ?? null,
@@ -213,6 +215,7 @@ router.get('/:id', async (req, res) => {
       forwarded_by_name: await nameOf(app.forwarded_by),
       decided_by_name: await nameOf(app.decided_by),
     },
+    officer: app.officer_data ? JSON.parse(app.officer_data) : null, // the officer's form
     documents,
     category_certificate: await certificateOf(profileRow?.category_certificate_id),
     service_certificate: await certificateOf(profileRow?.service_certificate_id),

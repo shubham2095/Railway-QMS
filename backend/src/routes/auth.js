@@ -40,6 +40,7 @@ const registerSchema = z
     email: emailField(),
     mobile: phoneField(),
     hrms_id: hrmsIdField(),
+    account_type: z.preprocess((v) => (v === undefined || v === '' ? 'employee' : v), z.enum(['employee', 'officer'], { error: 'Choose Employee or Officer.' })),
     // bcrypt only uses the first 72 bytes, so refuse longer passwords instead of silently truncating
     password: reqStr('password', 72).pipe(z.string().min(8, 'The password must be at least 8 characters.')),
     password_confirmation: reqStr('password confirmation', 72),
@@ -95,8 +96,8 @@ router.post('/register', registerLimiter, async (req, res) => {
   }
   const data = validate(registerSchema, req.body);
 
-  const role = await first("SELECT id FROM roles WHERE slug = 'employee'");
-  if (!role) throw new HttpError(500, 'Registration is not available yet: the employee role has not been set up.');
+  const role = await first('SELECT id FROM roles WHERE slug = ?', [data.account_type]);
+  if (!role) throw new HttpError(500, 'Registration is not available yet: the role has not been set up.');
 
   // The HRMS ID identifies the employee: one account (and one profile) per HRMS ID.
   const hrmsTaken = new HttpError(422, 'An account with this HRMS ID already exists.', { hrms_id: ['An account with this HRMS ID already exists.'] });
@@ -121,12 +122,14 @@ router.post('/register', registerLimiter, async (req, res) => {
       throw err;
     }
     await query('INSERT INTO role_user (role_id, user_id) VALUES (?, ?)', [role.id, id]);
+    // An officer has no employee profile form; a bare profile row (HRMS ID) carries their applications and allotment.
+    if (data.account_type === 'officer') await insert('employee_profiles', { user_id: id, hrms_id: data.hrms_id, verification_status: 'verified' });
     return id;
   });
 
   // No session is issued: the employee signs in afterwards, then completes the profile.
   currentContext().user = { id: userId };
-  await audit('auth.register', subject('user', userId), 'Employee self-registered');
+  await audit('auth.register', subject('user', userId), data.account_type === 'officer' ? 'Officer self-registered' : 'Employee self-registered');
 
   res.status(201).json({ message: 'Account created successfully. Please sign in.' });
 });

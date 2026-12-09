@@ -12,6 +12,9 @@ export const entitledQuarterTypes = (gradePay) => {
 
 export const QUARTER_STATUSES = ['vacant', 'occupied', 'reserved', 'under_maintenance', 'allotted', 'vacation_pending', 'retired_occupancy'];
 
+// The officer form (Application for Allotment of Residential Accommodation, Delhi Area - officers only), item 10
+export const OFFICER_ACCOMMODATION = { transit: 'Transit (Sr./Jr. Scale officers)', regular: 'Regular', type_iv: 'Type IV', type_iv_spl: 'Type IV Special', type_v_above: 'Type V, Type VI and above' };
+
 export const CATEGORIES = { GENERAL: 'General', SC_ST: 'SC/ST', VIKLANG: 'Handicap / Divyangjan' };
 export const SERVICE_TYPES = { essential: 'Essential Service', non_essential: 'Non-Essential Service' };
 

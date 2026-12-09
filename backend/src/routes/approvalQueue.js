@@ -14,6 +14,14 @@ router.use(requirePermission('application.decide'));
 // GET /api/approval-queue?type=I
 // The line of applications the clerk has verified, ranked by priority, for the admin to approve in bulk.
 router.get('/', async (req, res) => {
+  // the officers' line: their own applications, in the order they applied
+  if (String(req.query.list) === 'officers') {
+    const entries = await waitingList.officerQueue();
+    const vacant = {};
+    for (const t of new Set(entries.map((e) => e.quarter_type))) vacant[t] = Number(await scalar("SELECT COUNT(*) FROM quarters WHERE quarter_type = ? AND status = 'vacant'", [t]));
+    res.json({ list: 'officers', entries, vacant_by_type: vacant, officers_pending: entries.length });
+    return;
+  }
   const summary = await waitingList.summary();
   const byType = Object.fromEntries(summary.map((r) => [r.quarter_type, r]));
   const type = QUARTER_TYPES.includes(String(req.query.type))
@@ -27,6 +35,7 @@ router.get('/', async (req, res) => {
     type,
     types: QUARTER_TYPES.map((t) => ({ type: t, pending: Number(byType[t]?.pending ?? 0) })),
     entries,
+    officers_pending: await waitingList.officerCount(),
     filters,
     total_in_line: Number(byType[type]?.pending ?? 0), // without the filters
     vacant_quarters: Number(vacant),

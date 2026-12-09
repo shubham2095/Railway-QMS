@@ -84,7 +84,8 @@ export async function runEngine(applicationId) {
   return transaction(async () => {
     const application = await find('quarter_applications', applicationId);
     const profile = await find('employee_profiles', application.employee_profile_id);
-    const priority = calculatePriority(application, profile);
+    // officers have no points: their line is first come, first served
+    const priority = application.applicant_kind === 'officer' ? { score: 0, breakdown: {} } : calculatePriority(application, profile);
     await update('quarter_applications', application.id, {
       status: 'waitlisted',
       priority_score: priority.score,

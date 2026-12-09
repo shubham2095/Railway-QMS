@@ -47,7 +47,7 @@ export default function QuarterDetail() {
                 {allotments.length === 0 ? <p className="text-sm text-slate-400">No allotments recorded.</p> : (
                   <div className="overflow-x-auto">
                     <table className="w-full text-sm">
-                      <thead><tr className="text-left text-[11px] uppercase tracking-wide text-slate-400"><th className="pb-2 font-medium">Order No.</th><th className="pb-2 font-medium">Allottee</th><th className="pb-2 font-medium">Offered</th><th className="pb-2 font-medium">Status</th></tr></thead>
+                      <thead><tr className="text-left text-[11px] uppercase tracking-wide text-slate-400"><th className="pb-2 font-medium">Order No.</th><th className="pb-2 font-medium">Allottee</th><th className="pb-2 font-medium">Allotted on</th><th className="pb-2 font-medium">Status</th></tr></thead>
                       <tbody>
                         {allotments.map((al) => (
                           <tr key={al.id} onClick={() => navigate(`/allotments/${al.id}`)} className="cursor-pointer border-t border-edge hover:bg-canvas">

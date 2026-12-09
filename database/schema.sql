@@ -299,9 +299,11 @@ CREATE TABLE vacation_requests (
   allotment_id            BIGINT UNSIGNED NOT NULL,
   quarter_id              BIGINT UNSIGNED NOT NULL,
   employee_profile_id     BIGINT UNSIGNED NOT NULL,
-  `trigger`               VARCHAR(255) NOT NULL,       -- transfer|retirement|resignation|death|voluntary
+  `trigger`               VARCHAR(255) NOT NULL,       -- retirement|transfer|death|eviction (older: resignation|voluntary)
   requested_vacation_date DATE NOT NULL,
   reason                  TEXT NULL,
+  form_data               LONGTEXT NULL,                -- JSON: the Quarter Vacation Form as submitted (with the employee's details)
+  inventory               LONGTEXT NULL,                -- JSON: the Inventory Form (fittings and fixtures) filled in at the inspection
   status                  VARCHAR(255) NOT NULL DEFAULT 'submitted',  -- submitted|in_clearance|completed|rejected
   current_step            VARCHAR(255) NULL,
   completed_at            DATETIME NULL,

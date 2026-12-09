@@ -150,7 +150,7 @@ router.delete('/users/:id', requireRole('super_admin'), async (req, res) => {
       [profile.id],
     );
     if (holding) {
-      throw new HttpError(422, 'This employee has a quarter allotted or offered. Complete the vacation (or reject the offer) first, then delete the account.');
+      throw new HttpError(422, 'This employee has a quarter allotted. Complete the vacation first, then delete the account.');
     }
   }
 

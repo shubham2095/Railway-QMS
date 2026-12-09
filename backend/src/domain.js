@@ -40,8 +40,20 @@ export const STATIONS = [
 export const ADDRESS_TYPES = { private: 'Private', govt_quarter: 'Govt. Quarter', govt_quarter_outside_delhi: 'Govt. Quarter Outside Delhi' };
 export const SERVICE_TYPES = { essential: 'Essential Service', non_essential: 'Non-Essential Service' };
 
-export const ALLOTMENT_STATUSES = ['offered', 'accepted', 'rejected', 'possession_taken', 'vacated'];
-export const VACATION_TRIGGERS = ['transfer', 'retirement', 'resignation', 'death', 'voluntary'];
+// 'accepted' means allotted (the quarter is given directly, nobody has to accept it) and waiting for possession; 'offered' / 'rejected' only exist on old records
+export const ALLOTMENT_STATUSES = ['accepted', 'possession_taken', 'vacated', 'offered', 'rejected'];
+// The reasons on the Quarter Vacation Form; "resignation" and "voluntary" only exist on older requests.
+export const VACATION_TRIGGERS = ['retirement', 'transfer', 'death', 'eviction'];
+export const LEGACY_VACATION_TRIGGERS = ['resignation', 'voluntary'];
+export const VACATION_TRIGGER_LABELS = { retirement: 'Retirement', transfer: 'Transfer', death: 'Death', eviction: 'Eviction / Court case', resignation: 'Resignation', voluntary: 'Voluntary' };
+
+// The Inventory Form (list of fittings and fixtures) filled in when the quarter is inspected, in the order of the printed form.
+export const INVENTORY_ITEMS = [
+  'FAN', 'REGULATOR', 'SHADE', 'HOLDER', 'BULBS', 'SWITCHES', 'TUBELIGHT', 'MS BOARD', '3 PIN SOCKET', 'CALL BELLS', 'PUSH BUTTON',
+  'GEYSER', 'EXHAUST FAN', 'WATER TAP', 'WASH BASIN', 'LOOKING MIRROR', 'SOAP', 'ALUMINIUM HANGER', 'TOWEL ROD', 'TIE HANGER',
+  '3 PAGED HANGER', 'SHOWER', 'FLUSH', 'INDIAN', 'EUROPEAN', 'WOODEN', 'TOWEL', 'SYNTAX WATER TANK', 'SINK', 'CFL', 'OTHERS',
+];
+export const INVENTORY_CONDITIONS = ['good', 'damaged', 'missing'];
 
 export const CLEARANCE_STEPS = {
   clerk_inspection: { label: 'Quarter Inspection', role: 'super_admin' },

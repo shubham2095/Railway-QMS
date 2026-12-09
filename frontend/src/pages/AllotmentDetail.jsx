@@ -43,8 +43,7 @@ export default function AllotmentDetail() {
                 <Dl label="Allottee">{a.employee_name}</Dl>
                 <Dl label="Employee ID" mono>{a.employee_id}</Dl>
                 <Dl label="Station">{quarter.station}</Dl>
-                <Dl label="Offered">{fmtDate(a.offered_at)}</Dl>
-                <Dl label="Responded">{fmtDate(a.responded_at)}</Dl>
+                <Dl label="Allotted on">{fmtDate(a.offered_at)}</Dl>
                 <Dl label="Possession">{fmtDate(a.possession_date)}</Dl>
                 {application && <Dl label="Application"><Link to={`/applications/${application.id}`} className="mono text-rail hover:underline">{application.reference_no}</Link></Dl>}
               </dl>
@@ -66,15 +65,6 @@ export default function AllotmentDetail() {
           </div>
 
           <div className="space-y-6">
-            {isOwner && a.status === 'offered' && (
-              <Card title="Respond to offer">
-                <p className="mb-3 text-sm text-slate-500">A quarter has been offered to you. Accept to proceed to possession, or reject to release it back to the queue.</p>
-                <div className="flex gap-2">
-                  <button className="btn-ok flex-1" disabled={act.busy} onClick={run(() => api.post(`/allotments/${id}/respond`, { decision: 'accept' }), 'Response recorded.')}>Accept</button>
-                  <button className="btn-signal flex-1" disabled={act.busy} onClick={run(() => api.post(`/allotments/${id}/respond`, { decision: 'reject' }), 'Response recorded.')}>Reject</button>
-                </div>
-              </Card>
-            )}
             {hasPermission('allotment.possession') && a.status === 'accepted' && (
               <Card title="Record possession">
                 <p className="mb-3 text-sm text-slate-500">Mark that the allottee has taken physical possession. This starts the occupancy and issues the possession &amp; occupancy certificates.</p>

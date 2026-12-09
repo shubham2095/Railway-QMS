@@ -1,11 +1,14 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import CertificateList from '../components/CertificateList.jsx';
+import InventoryForm, { blankInventory } from '../components/InventoryForm.jsx';
+import VacationFormView from '../components/VacationFormView.jsx';
 import { useHeader } from '../components/Layout.jsx';
 import { Async, Card, ErrorBanner, Icon, Pill } from '../components/ui.jsx';
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
 import { useFlash } from '../lib/flash.jsx';
+import { VACATION_TRIGGER_LABELS } from '../lib/constants.js';
 import { fmtDate, fmtDateTime, inr, titleCase } from '../lib/format.js';
 import { useAction, useApi } from '../lib/hooks.js';
 
@@ -16,14 +19,19 @@ export default function VacationDetail() {
   const flash = useFlash();
   const act = useAction();
   const [form, setForm] = useState({ meter_reading: '', dues_amount: '0', has_damage: false, remarks: '' });
+  const [inv, setInv] = useState(blankInventory()); // the Inventory Form, filled in at the inspection
+  const [printing, setPrinting] = useState('form'); // which form the Print button prints
   const set = (k) => (e) => setForm((s) => ({ ...s, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
   useHeader(q.data ? `Vacation ${q.data.vacation.reference_no}` : 'Vacation', q.data ? `Quarter ${q.data.quarter.quarter_number} · Module 9 clearance` : '');
 
   const decide = (step, decision) => async () => {
-    const res = await act.run(() => api.post(`/vacations/${id}/act`, { step, decision, ...form }));
+    // the Inventory Form goes with the approval of the inspection
+    const body = { step, decision, ...form, ...(step === 'clerk_inspection' && decision === 'approve' ? { inventory: inv } : {}) };
+    const res = await act.run(() => api.post(`/vacations/${id}/act`, body));
     if (res) {
       flash.success(res.message);
       setForm({ meter_reading: '', dues_amount: '0', has_damage: false, remarks: '' });
+      setInv(blankInventory());
       q.reload();
       refresh(); // sidebar "awaiting me" badge
     }
@@ -31,7 +39,7 @@ export default function VacationDetail() {
 
   return (
     <Async q={q}>
-      {({ vacation: v, quarter, allotment, clearances, certificates }) => {
+      {({ vacation: v, quarter, allotment, clearances, certificates, form: vform, inventory }) => {
         const current = v.current_step;
         const canAct = v.status === 'in_clearance' && current && hasPermission(`vacation.${current}`);
         return (
@@ -43,7 +51,7 @@ export default function VacationDetail() {
                     <p className="mono text-lg font-semibold text-ink">{v.reference_no}</p>
                     <p className="mt-1 text-sm text-slate-500">
                       Quarter <Link to={`/quarters/${quarter.id}`} className="mono text-rail hover:underline">{quarter.quarter_number}</Link>
-                      {' '}· {titleCase(v.trigger)} · vacate by {fmtDate(v.requested_vacation_date)}
+                      {' '}· {VACATION_TRIGGER_LABELS[v.trigger] ?? titleCase(v.trigger)} · vacate by {fmtDate(v.requested_vacation_date)}
                     </p>
                   </div>
                   <Pill status={v.status} />
@@ -91,6 +99,23 @@ export default function VacationDetail() {
                   })}
                 </ol>
               </Card>
+
+              {vform && (
+                <Card title="Quarter Vacation Form" subtitle="As submitted by the employee"
+                  actions={<button type="button" className="btn-ghost btn-xs no-print" onClick={() => { setPrinting('form'); setTimeout(() => window.print(), 50); }}>Print form</button>}>
+                  <div><VacationFormView vacation={v} form={vform} printable={printing === 'form'} /></div>
+                </Card>
+              )}
+
+              {(inventory || (canAct && current === 'clerk_inspection')) && (
+                <Card title="Inventory Form" subtitle="List of fittings and fixtures at the time of vacation — filled in at the inspection"
+                  actions={inventory ? <button type="button" className="btn-ghost btn-xs no-print" onClick={() => { setPrinting('inventory'); setTimeout(() => window.print(), 50); }}>Print form</button> : null}>
+                  {inventory
+                    ? <InventoryForm value={inventory} printable={printing === 'inventory'} />
+                    : <InventoryForm value={inv} onChange={setInv} edit />}
+                  {!inventory && <p className="mt-3 text-xs text-slate-500">Fill this in, then use <b>Approve</b> on the right to approve the inspection.</p>}
+                </Card>
+              )}
 
               {certificates.length > 0 && (
                 <Card title="Certificates" subtitle="Module 11"><CertificateList certificates={certificates} /></Card>

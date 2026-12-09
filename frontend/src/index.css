@@ -41,3 +41,11 @@ body { background-color: #EDF1F7; }
   .th { @apply px-5 py-3 font-medium; }
   .td { @apply px-5 py-3; }
 }
+
+/* Printing a form (Quarter Vacation Form / Inventory Form): only the .print-area is printed */
+@media print {
+  body * { visibility: hidden !important; }
+  .print-area, .print-area * { visibility: visible !important; }
+  .print-area { position: absolute; left: 0; top: 0; width: 100%; padding: 0 !important; border: 0 !important; box-shadow: none !important; }
+  .no-print { display: none !important; }
+}

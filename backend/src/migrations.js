@@ -166,6 +166,15 @@ const MIGRATIONS = [
   addColumn('employee_profiles', 'quarter_colony', 'VARCHAR(255) NULL AFTER quarter_type'),
   addColumn('employee_profiles', 'quarter_number', 'VARCHAR(50) NULL AFTER quarter_colony'),
   addColumn('employee_profiles', 'service_certificate_id', 'BIGINT UNSIGNED NULL AFTER category_certificate_id'),
+  {
+    // Quarters are allotted directly now (no accept / reject step): open offers count as allotted ('accepted' = allotted, waiting for possession).
+    name: 'allotments: offered -> accepted',
+    async run() {
+      return (await query("UPDATE allotments SET status = 'accepted', responded_at = COALESCE(responded_at, offered_at) WHERE status = 'offered'")).affectedRows > 0;
+    },
+  },
+  addColumn('vacation_requests', 'form_data', 'LONGTEXT NULL AFTER reason'),
+  addColumn('vacation_requests', 'inventory', 'LONGTEXT NULL AFTER form_data'),
   addColumn('users', 'hrms_id', 'VARCHAR(6) NULL AFTER mobile'),
   {
     // Existing employees carry the HRMS ID of their profile on the account too (it is asked at sign-up now).

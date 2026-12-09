@@ -1,21 +1,47 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { find, first, query } from '../db.js';
-import { ALL_STAFF_ROLES, CLEARANCE_STEPS, STEP_FOR_ROLE, VACATION_TRIGGERS, stepLabel } from '../domain.js';
+import { ALL_STAFF_ROLES, CLEARANCE_STEPS, INVENTORY_CONDITIONS, INVENTORY_ITEMS, LEGACY_VACATION_TRIGGERS, STEP_FOR_ROLE, VACATION_TRIGGERS, VACATION_TRIGGER_LABELS, stepLabel } from '../domain.js';
 import { initiateVacation, actOnClearance } from '../services/vacations.js';
-import { DomainError, HttpError, abortUnless, bool, idParam, optNum, optStr, reqDate, reqEnum, validate } from '../utils/http.js';
+import { DomainError, HttpError, aadhaarField, abortUnless, bool, idParam, optDate, optNum, optStr, reqDate, reqEnum, reqStr, validate } from '../utils/http.js';
 import { paginate } from '../utils/paginate.js';
 
 const router = Router();
 
 const myStepOf = (u) => Object.entries(STEP_FOR_ROLE).find(([role]) => u.hasRole(role))?.[1] ?? null;
 
-const createSchema = z.object({
-  allotment_id: z.coerce.number({ error: 'The allotment id field is required.' }).int().min(1),
-  trigger: reqEnum('trigger', VACATION_TRIGGERS),
-  requested_vacation_date: reqDate('requested vacation date'),
-  reason: optStr('reason', 1000),
-});
+// The Quarter Vacation Form (Delhi Area Allotment Committee). The employee's own details (name, designation, pay, dates, HRMS ID,
+// mobile, e-mail) are taken from the profile and kept with the request as they were on the day.
+const createSchema = z
+  .object({
+    allotment_id: z.coerce.number({ error: 'The allotment id field is required.' }).int().min(1),
+    trigger: reqEnum('reason of vacation', [...VACATION_TRIGGERS, ...LEGACY_VACATION_TRIGGERS]),
+    requested_vacation_date: reqDate('date of vacation'),
+    reason: optStr('reason', 1000),
+    allotted_on_account_of: reqStr('allotted on account of', 255),
+    no_unauthorized_construction: bool,
+    electric_checked_by: optStr('electric staff of SSE', 255),
+    electric_checked_on: optDate('electric check date'),
+    transfer_status: reqEnum('transfer details', ['never', 'transferred']),
+    transferred_on: optDate('date of transfer out of Delhi area'),
+    relieved_on: optDate('date of relief'),
+    relieved_shift: z.preprocess((v) => (v === '' ? undefined : v), z.enum(['FN', 'AN'], { error: 'Choose FN or AN.' }).optional()),
+    retirement_date: optDate('date of retirement'),
+    office_address: reqStr('office address', 500),
+    bill_unit_no: reqStr('bill unit no.', 50),
+    bill_preparing_authority: reqStr('bill preparing authority', 255),
+    pf_account_no: reqStr('P.F. account no.', 25).pipe(z.string().regex(/^[A-Za-z0-9/-]+$/, 'The P.F. account no. may have only letters, digits, / and -.')),
+    aadhaar_no: aadhaarField(),
+    igl_noc: optStr('IGL NOC', 100),
+    postal_address: reqStr('postal address', 500),
+  })
+  .superRefine((d, ctx) => {
+    const need = (field, label) => { if (!d[field]) ctx.addIssue({ code: 'custom', path: [field], message: `The ${label} field is required.` }); };
+    if (!d.no_unauthorized_construction) ctx.addIssue({ code: 'custom', path: ['no_unauthorized_construction'], message: 'Certify that no un-authorized construction was made in, around or adjoining the quarter.' });
+    if (d.transfer_status === 'transferred') { need('transferred_on', 'date of transfer'); need('relieved_on', 'date of relief'); need('relieved_shift', 'FN / AN'); }
+    if (d.trigger === 'eviction') need('reason', 'reason of vacation');
+    if (d.electric_checked_by && !d.electric_checked_on) need('electric_checked_on', 'electric check date');
+  });
 
 const actSchema = z.object({
   step: reqEnum('step', Object.keys(CLEARANCE_STEPS)),
@@ -24,6 +50,21 @@ const actSchema = z.object({
   dues_amount: optNum('dues amount', { min: 0 }),
   has_damage: bool,
   remarks: optStr('remarks', 1000),
+  // The Inventory Form of the inspection (fittings and fixtures at vacation, with the damage charges)
+  inventory: z.preprocess(
+    (v) => (v === '' || v === null ? undefined : v),
+    z.object({
+      items: z.array(z.object({
+        name: z.enum(INVENTORY_ITEMS),
+        quantity: z.coerce.number().int().min(0).max(999),
+        condition: z.enum(INVENTORY_CONDITIONS),
+        remarks: optStr('item remarks', 200),
+      })).max(INVENTORY_ITEMS.length),
+      all_complete: bool,
+      damage_charges: optNum('damage charges', { min: 0 }),
+      remarks: optStr('inventory remarks', 1000),
+    }).optional(),
+  ),
 });
 
 const loadVacation = async (id) => {
@@ -66,7 +107,7 @@ router.get('/options', async (req, res) => {
   const profile = req.user.profile;
   const allotments = profile
     ? await query(
-        `SELECT al.id, al.allotment_order_no, q.quarter_number, q.colony_name
+        `SELECT al.id, al.allotment_order_no, al.possession_date, q.quarter_number, q.quarter_type, q.colony_name
            FROM allotments al JOIN quarters q ON q.id = al.quarter_id
           WHERE al.employee_profile_id = ? AND al.status IN ('possession_taken','accepted')
             AND NOT EXISTS (SELECT 1 FROM vacation_requests v WHERE v.allotment_id = al.id)
@@ -74,7 +115,15 @@ router.get('/options', async (req, res) => {
         [profile.id],
       )
     : [];
-  res.json({ allotments, triggers: VACATION_TRIGGERS });
+  res.json({
+    allotments,
+    triggers: VACATION_TRIGGERS.map((t) => ({ value: t, label: VACATION_TRIGGER_LABELS[t] })),
+    employee: profile && {
+      name: req.user.name, father_name: profile.father_name, designation: profile.designation, department: profile.department,
+      grade_pay: profile.grade_pay, pay_level: profile.pay_level, date_of_birth: profile.date_of_birth, date_of_appointment: profile.date_of_appointment,
+      retirement_date: profile.retirement_date, hrms_id: profile.hrms_id, mobile: req.user.mobile, email: req.user.email, current_address: profile.current_address,
+    },
+  });
 });
 
 // POST /api/vacations
@@ -92,7 +141,24 @@ router.post('/', async (req, res) => {
     throw new DomainError('A vacation request already exists for this allotment.', 'allotment_id');
   }
 
-  const vacation = await initiateVacation(allotment, data);
+  // the form as submitted: what the employee typed + their details from the profile as they are today
+  const quarter = await find('quarters', allotment.quarter_id);
+  const { allotment_id, trigger, requested_vacation_date, reason, ...entered } = data;
+  const formData = {
+    ...entered,
+    quarter_number: quarter?.quarter_number ?? null,
+    quarter_type: quarter?.quarter_type ?? null,
+    colony_name: quarter?.colony_name ?? null,
+    allotment_order_no: allotment.allotment_order_no,
+    allotted_on: allotment.possession_date ?? null,
+    employee: {
+      name: req.user.name, father_name: profile.father_name, designation: profile.designation, department: profile.department,
+      grade_pay: profile.grade_pay, pay_level: profile.pay_level, date_of_birth: profile.date_of_birth,
+      date_of_appointment: profile.date_of_appointment, date_of_retirement: data.retirement_date ?? profile.retirement_date ?? null,
+      hrms_id: profile.hrms_id, mobile: req.user.mobile, email: req.user.email,
+    },
+  };
+  const vacation = await initiateVacation(allotment, { trigger, requested_vacation_date, reason, form_data: formData });
   res.status(201).json({
     id: vacation.id,
     message: `Vacation request ${vacation.reference_no} started. Clearance workflow initiated.`,
@@ -122,9 +188,13 @@ router.get('/:id', async (req, res) => {
   res.json({
     vacation: {
       ...v,
+      form_data: undefined,
+      inventory: undefined,
       employee_name: owner?.name ?? null,
       current_step_label: v.current_step ? stepLabel(v.current_step) : null,
     },
+    form: v.form_data ? JSON.parse(v.form_data) : null, // the Quarter Vacation Form as submitted
+    inventory: v.inventory ? JSON.parse(v.inventory) : null, // the Inventory Form (once the quarter is inspected)
     quarter: quarter && { id: quarter.id, quarter_number: quarter.quarter_number },
     allotment,
     clearances: clearances.map((c) => ({
@@ -154,6 +224,7 @@ router.post('/:id/act', async (req, res) => {
     dues_amount: data.dues_amount ?? null,
     has_damage: data.has_damage,
     remarks: data.remarks ?? null,
+    inventory: data.inventory ?? null,
   });
   res.json({ message: `${stepLabel(data.step)} ${data.decision === 'approve' ? 'approved.' : 'rejected.'}` });
 });

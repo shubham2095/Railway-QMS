@@ -21,6 +21,7 @@ export function initiateVacation(allotment, data) {
       trigger: data.trigger,
       requested_vacation_date: data.requested_vacation_date,
       reason: data.reason ?? null,
+      form_data: data.form_data ? JSON.stringify(data.form_data) : null,
       status: 'in_clearance',
       current_step: steps[0],
     });
@@ -57,12 +58,27 @@ export function actOnClearance(vacation, step, actor, approve, data = {}) {
       throw new DomainError('This is not the current clearance step.', 'step');
     }
 
+    // The Inventory Form is part of the inspection: it has to be filled in before the inspection can be approved.
+    let hasDamage = data.has_damage ?? null;
+    if (step === 'clerk_inspection') {
+      const inv = data.inventory;
+      if (approve && !inv?.items?.length) {
+        throw new DomainError('Fill in the Inventory Form (fittings and fixtures) before approving the inspection.', 'inventory');
+      }
+      if (inv) {
+        hasDamage = hasDamage || inv.items.some((i) => i.condition !== 'good');
+        await update('vacation_requests', vacation.id, {
+          inventory: JSON.stringify({ ...inv, filled_by: actor.name, filled_at: nowStr() }),
+        });
+      }
+    }
+
     await update('vacation_clearances', clearance.id, {
       status: approve ? 'approved' : 'rejected',
       handled_by: actor.id,
       meter_reading: data.meter_reading ?? null,
       dues_amount: data.dues_amount ?? null,
-      has_damage: data.has_damage ?? null,
+      has_damage: hasDamage,
       remarks: data.remarks ?? null,
       acted_at: nowStr(),
     });

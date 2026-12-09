@@ -34,7 +34,7 @@ export default function Allotments() {
                   <thead>
                     <tr className="border-b border-edge text-left text-[11px] uppercase tracking-wide text-slate-400">
                       <th className="th">Order No.</th><th className="th">Quarter</th>{isStaff && <th className="th">Allottee</th>}
-                      <th className="th">Offered</th><th className="th">Possession</th><th className="th">Status</th>
+                      <th className="th">Allotted on</th><th className="th">Possession</th><th className="th">Status</th>
                     </tr>
                   </thead>
                   <tbody>

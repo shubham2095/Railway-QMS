@@ -13,8 +13,17 @@ export const QUARTER_STATUSES = ['vacant', 'occupied', 'reserved', 'under_mainte
 export const CATEGORIES = { GENERAL: 'General', SC_ST: 'SC/ST', VIKLANG: 'Handicap / Divyangjan' };
 export const SERVICE_TYPES = { essential: 'Essential Service', non_essential: 'Non-Essential Service' };
 
-export const ALLOTMENT_STATUSES = ['offered', 'accepted', 'rejected', 'possession_taken', 'vacated'];
-export const VACATION_TRIGGERS = ['transfer', 'retirement', 'resignation', 'death', 'voluntary'];
+export const ALLOTMENT_STATUSES = ['accepted', 'possession_taken', 'vacated', 'offered', 'rejected'];
+// The reasons on the Quarter Vacation Form (older requests may also say resignation / voluntary)
+export const VACATION_TRIGGERS = ['retirement', 'transfer', 'death', 'eviction'];
+export const VACATION_TRIGGER_LABELS = { retirement: 'Retirement', transfer: 'Transfer', death: 'Death', eviction: 'Eviction / Court case', resignation: 'Resignation', voluntary: 'Voluntary' };
+// The Inventory Form: fittings and fixtures, in the order of the printed form
+export const INVENTORY_ITEMS = [
+  'FAN', 'REGULATOR', 'SHADE', 'HOLDER', 'BULBS', 'SWITCHES', 'TUBELIGHT', 'MS BOARD', '3 PIN SOCKET', 'CALL BELLS', 'PUSH BUTTON',
+  'GEYSER', 'EXHAUST FAN', 'WATER TAP', 'WASH BASIN', 'LOOKING MIRROR', 'SOAP', 'ALUMINIUM HANGER', 'TOWEL ROD', 'TIE HANGER',
+  '3 PAGED HANGER', 'SHOWER', 'FLUSH', 'INDIAN', 'EUROPEAN', 'WOODEN', 'TOWEL', 'SYNTAX WATER TANK', 'SINK', 'CFL', 'OTHERS',
+];
+export const INVENTORY_CONDITIONS = { good: 'Good', damaged: 'Damaged', missing: 'Missing' };
 
 export const CERTIFICATE_LABELS = {
   allotment_order: 'Allotment Order',

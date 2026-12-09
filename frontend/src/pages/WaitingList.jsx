@@ -19,7 +19,7 @@ function OfferPanel({ entry, onClose }) {
   const quarters = useApi('/quarters', { type: entry.quarter_type, status: 'vacant', ...(colony ? { colony } : {}) });
 
   const offer = async (qr) => {
-    if (!window.confirm(`Offer quarter ${qr.quarter_number} (${qr.colony_name ?? '-'}) to ${entry.application.employee_name}?`)) return;
+    if (!window.confirm(`Allot quarter ${qr.quarter_number} (${qr.colony_name ?? '-'}) to ${entry.application.employee_name}? It is allotted directly; the employee has nothing to accept.`)) return;
     const res = await act.run(() => api.post(`/quarters/${qr.id}/offer`, { waiting_list_entry_id: entry.id }));
     if (res) navigate(`/allotments/${res.id}`, { state: { flash: res.message } });
   };
@@ -28,7 +28,7 @@ function OfferPanel({ entry, onClose }) {
     <div className="space-y-3 bg-canvas px-5 py-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-sm font-semibold text-ink">Offer a {quarterTypeLabel(entry.quarter_type)} quarter to {entry.application.employee_name}</p>
+          <p className="text-sm font-semibold text-ink">Allot a {quarterTypeLabel(entry.quarter_type)} quarter to {entry.application.employee_name}</p>
           <p className="text-xs text-slate-500">{prefs.length ? `Wants: ${prefs.map((p) => `${p.priority}. ${p.colony_name}`).join('  ·  ')}` : 'No colony preference given.'}</p>
         </div>
         <div className="flex items-end gap-2">
@@ -55,7 +55,7 @@ function OfferPanel({ entry, onClose }) {
                     <p className="mono text-sm font-medium text-ink">{qr.quarter_number}</p>
                     <p className="text-[11px] text-slate-400">{qr.colony_name ?? '—'}{qr.pool ? ` · ${qr.pool}` : ''}</p>
                   </div>
-                  <button className="btn-primary px-3 py-1 text-xs" disabled={act.busy} onClick={() => offer(qr)}>Offer</button>
+                  <button className="btn-primary px-3 py-1 text-xs" disabled={act.busy} onClick={() => offer(qr)}>Allot</button>
                 </div>
               ))}
             </div>
@@ -67,7 +67,7 @@ function OfferPanel({ entry, onClose }) {
 }
 
 export default function WaitingList() {
-  useHeader('Approved Applicants', 'Approved by the admin — waiting for a quarter to be offered');
+  useHeader('Approved Applicants', 'Approved by the admin — waiting for a quarter to be allotted');
   const [params] = useSearchParams();
   const q = useApi('/waiting-list', Object.fromEntries(params));
   const { hasPermission, user: me } = useAuth();
@@ -94,7 +94,7 @@ export default function WaitingList() {
           </Card>
 
           <Card flush className="lg:col-span-3" title={type ? `${quarterTypeLabel(type)} — approved, best priority first` : 'Select a quarter type'}
-            subtitle={hasPermission('allotment.approve') ? 'Pick an applicant and offer a vacant quarter from the list.' : 'The admin offers quarters from this list.'}>
+            subtitle={hasPermission('allotment.approve') ? 'Pick an applicant and allot a vacant quarter from the list. It is allotted directly.' : 'The admin allots quarters from this list.'}>
             {entries.length === 0 ? <div className="p-5 text-sm text-slate-400">{filters.service_type || filters.category ? 'Nobody matches the filters.' : 'No approved applicants for this type.'}</div> : (
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
@@ -123,7 +123,7 @@ export default function WaitingList() {
                         </td>
                         <td className="td text-slate-600">{fmtDate(e.application.decided_at)}</td>
                         <td className="td"><Link to={`/applications/${e.application.id}`} className="mono text-xs text-rail hover:underline">{e.application.reference_no}</Link></td>
-                        <td className="td">{hasPermission('allotment.approve') && e.application.owner_user_id !== me.id && <button className="btn-primary px-3 py-1 text-xs" onClick={() => setOpen(open === e.id ? null : e.id)}>{open === e.id ? 'Close' : 'Offer quarter'}</button>}</td>
+                        <td className="td">{hasPermission('allotment.approve') && e.application.owner_user_id !== me.id && <button className="btn-primary px-3 py-1 text-xs" onClick={() => setOpen(open === e.id ? null : e.id)}>{open === e.id ? 'Close' : 'Allot quarter'}</button>}</td>
                       </tr>
                       {open === e.id && <tr><td colSpan={8} className="p-0"><OfferPanel entry={e} onClose={() => setOpen(null)} /></td></tr>}
                       </Fragment>

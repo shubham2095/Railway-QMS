@@ -7,13 +7,16 @@ import { generateCertificate } from './certificates.js';
 import { notify } from './notifications.js';
 import * as waitingList from './waitingList.js';
 
-/** Module 6 - applicants the admin has approved for this quarter type: only they can be offered a quarter. */
+/** Module 6 - applicants the admin has approved for this quarter type: only they can be allotted a quarter. */
 export async function suggestionsFor(quarter) {
   if (quarter.status !== 'vacant') return [];
   return waitingList.queue(quarter.quarter_type, 'approved');
 }
 
-/** Offer a quarter to a waiting-list applicant (Clerk / Estate Officer action). */
+/**
+ * Allot a quarter to an approved applicant (admin / super admin). The quarter is allotted directly: there is no accept / reject
+ * step for the employee. The allotment starts as 'accepted' (= allotted, waiting for possession) and the clerk records possession.
+ */
 export function offerQuarter(quarterId, entryId, approver) {
   return transaction(async () => {
     // Lock the quarter row so two officers cannot allot the same quarter at once.
@@ -30,11 +33,11 @@ export function offerQuarter(quarterId, entryId, approver) {
 
     const application = await find('quarter_applications', entry.quarter_application_id);
     if (application.status !== 'approved') {
-      throw new DomainError('A quarter can be offered only to an applicant the admin has approved.', 'waiting_list_entry_id');
+      throw new DomainError('A quarter can be allotted only to an applicant the admin has approved.', 'waiting_list_entry_id');
     }
     const profile = await find('employee_profiles', application.employee_profile_id);
     if (profile.user_id === approver.id) {
-      throw new DomainError('You cannot offer a quarter to yourself. Another admin or the super admin has to do that.', 'waiting_list_entry_id');
+      throw new DomainError('You cannot allot a quarter to yourself. Another admin or the super admin has to do that.', 'waiting_list_entry_id');
     }
     const user = await first('SELECT id, name, email, mobile FROM users WHERE id = ?', [profile.user_id]);
 
@@ -48,8 +51,9 @@ export function offerQuarter(quarterId, entryId, approver) {
           quarter_id: quarter.id,
           quarter_application_id: application.id,
           employee_profile_id: application.employee_profile_id,
-          status: 'offered',
-          offered_at: nowStr(),
+          status: 'accepted',
+          offered_at: nowStr(), // the day it was allotted
+          responded_at: nowStr(),
           approved_by: approver.id,
         });
         break;
@@ -80,31 +84,17 @@ export function offerQuarter(quarterId, entryId, approver) {
       approver.id,
     );
 
-    await audit('allotment.offer', subject('allotment', allotmentId), 'Quarter offered to applicant');
+    await audit('allotment.offer', subject('allotment', allotmentId), 'Quarter allotted to the applicant');
     await notify(
       user,
       'quarter_allotted',
-      `Quarter ${quarter.quarter_number} offered. Order ${orderNo}.`,
+      `Quarter ${quarter.quarter_number} has been allotted to you. Order ${orderNo}.`,
       'Quarter Allotted',
       ['email', 'sms', 'whatsapp'],
     );
 
     return find('allotments', allotmentId);
   });
-}
-
-/** Employee accepts or rejects the offered quarter. */
-export async function respondToOffer(allotment, accepted) {
-  await update('allotments', allotment.id, {
-    status: accepted ? 'accepted' : 'rejected',
-    responded_at: nowStr(),
-  });
-  if (!accepted) {
-    // Release the quarter back to the pool.
-    await update('quarters', allotment.quarter_id, { status: 'vacant' });
-  }
-  await audit('allotment.respond', subject('allotment', allotment.id), accepted ? 'Accepted' : 'Rejected');
-  return find('allotments', allotment.id);
 }
 
 /** Module 7 - record possession: start occupancy, mark the quarter occupied. */

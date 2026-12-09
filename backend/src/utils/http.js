@@ -88,6 +88,23 @@ export const emailField = () =>
     z.string({ error: 'The email field is required.' }).min(1, 'The email field is required.').refine(isValidEmail, EMAIL_MESSAGE),
   );
 
+/** Aadhaar number: 12 digits (spaces allowed), the first 2-9, a valid Verhoeff check digit, not one digit repeated. Keep in sync with the frontend. */
+const V_D = [[0,1,2,3,4,5,6,7,8,9],[1,2,3,4,0,6,7,8,9,5],[2,3,4,0,1,7,8,9,5,6],[3,4,0,1,2,8,9,5,6,7],[4,0,1,2,3,9,5,6,7,8],[5,9,8,7,6,0,4,3,2,1],[6,5,9,8,7,1,0,4,3,2],[7,6,5,9,8,2,1,0,4,3],[8,7,6,5,9,3,2,1,0,4],[9,8,7,6,5,4,3,2,1,0]];
+const V_P = [[0,1,2,3,4,5,6,7,8,9],[1,5,7,6,2,8,3,0,9,4],[5,8,0,3,7,9,6,1,4,2],[8,9,1,6,0,4,3,5,2,7],[9,4,5,3,1,2,6,8,7,0],[4,2,8,6,5,7,3,9,0,1],[2,7,9,3,8,0,6,4,1,5],[7,0,4,6,9,1,3,2,5,8]];
+export const isValidAadhaar = (v) => {
+  const n = String(v ?? '').replace(/\s/g, '');
+  if (!/^[2-9][0-9]{11}$/.test(n) || /^(\d)\1{11}$/.test(n)) return false;
+  let c = 0;
+  [...n].reverse().forEach((ch, i) => { c = V_D[c][V_P[i % 8][Number(ch)]]; });
+  return c === 0;
+};
+export const AADHAAR_MESSAGE = 'Enter a valid 12-digit Aadhaar number.';
+export const aadhaarField = () =>
+  z.preprocess(
+    (v) => (typeof v === 'string' ? v.replace(/\s/g, '') : v),
+    z.string({ error: 'The Aadhaar number field is required.' }).min(1, 'The Aadhaar number field is required.').refine(isValidAadhaar, AADHAAR_MESSAGE),
+  );
+
 /** HRMS ID: exactly 6 letters / digits (stored in capitals), not one character repeated. */
 export const HRMS_MESSAGE = 'The HRMS ID must be exactly 6 letters or digits (no spaces or symbols).';
 export const isValidHrms = (v) => typeof v === 'string' && /^[A-Z0-9]{6}$/.test(v) && !/^(.)\1{5}$/.test(v);

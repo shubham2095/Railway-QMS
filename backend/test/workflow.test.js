@@ -18,6 +18,7 @@ await applySchema();
 const { config } = await import('../src/config/index.js');
 const { createApp } = await import('../src/app.js');
 const { outbox } = await import('../src/services/mailer.js');
+const { INVENTORY_ITEMS } = await import('../src/domain.js');
 const { seedAll } = await import('../src/scripts/seed.js');
 const { pool } = await import('../src/db.js');
 await seedAll();
@@ -86,6 +87,16 @@ const svcCert = async (c) => {
   assert.equal(pay.status, 201, pay.text);
   return up('/api/profile/service-certificate', 'service-certificate.pdf');
 };
+
+/** a complete, valid Quarter Vacation Form (the Aadhaar number has a valid check digit) */
+const vacationForm = (over = {}) => ({
+  trigger: 'transfer', requested_vacation_date: '2030-01-01', reason: 'Transferred',
+  allotted_on_account_of: 'Regular allotment', no_unauthorized_construction: true, transfer_status: 'never',
+  office_address: 'DRM Office, State Entry Road, New Delhi', bill_unit_no: 'BU-101', bill_preparing_authority: 'SSE/Pers/NDLS',
+  pf_account_no: 'PF1234567', aadhaar_no: '234567890124', postal_address: '12 Railway Colony, New Delhi 110001', ...over,
+});
+/** the Inventory Form of the inspection: every fitting in good condition */
+const inventoryOk = () => ({ items: INVENTORY_ITEMS.map((name) => ({ name, quantity: 1, condition: 'good' })), all_complete: true, damage_charges: 0 });
 
 const as = {};
 
@@ -786,7 +797,8 @@ describe('allotment -> occupancy -> vacation -> clearance (the full chain)', () 
     assert.equal((await as.employee.get(`/api/applications/${ravi.id}`)).json.application.status, 'allotted');
 
     const detail = await as.employee.get(`/api/allotments/${allotmentId}`);
-    assert.equal(detail.json.allotment.status, 'offered');
+    assert.equal(detail.json.allotment.status, 'accepted', 'allotted directly: nothing for the employee to accept or reject');
+    assert.ok(detail.json.allotment.responded_at, 'no pending response');
     assert.equal(detail.json.certificates.length, 1);
     assert.equal(detail.json.certificates[0].type, 'allotment_order');
     assert.match(detail.json.certificates[0].number, /^AO\/\d{4}\/\d{5}$/);
@@ -800,12 +812,11 @@ describe('allotment -> occupancy -> vacation -> clearance (the full chain)', () 
     assert.equal((await as.employee2.get(`/api/allotments/${allotmentId}`)).status, 403);
   });
 
-  test('respond: only the owner, only once; possession only after acceptance', async () => {
-    assert.equal((await as.employee2.post(`/api/allotments/${allotmentId}/respond`, { decision: 'accept' })).status, 403);
-    assert.equal((await as.clerk.post(`/api/allotments/${allotmentId}/possession`)).status, 422, 'not accepted yet');
-    assert.equal((await as.employee.post(`/api/allotments/${allotmentId}/respond`, { decision: 'maybe' })).status, 422);
-    assert.equal((await as.employee.post(`/api/allotments/${allotmentId}/respond`, { decision: 'accept' })).status, 200);
-    assert.equal((await as.employee.post(`/api/allotments/${allotmentId}/respond`, { decision: 'reject' })).status, 422, 'already answered');
+  test('no accept / reject step: the quarter is allotted directly and possession can be recorded at once', async () => {
+    for (const decision of ['accept', 'reject']) {
+      assert.equal((await as.employee.post(`/api/allotments/${allotmentId}/respond`, { decision })).status, 404, 'the employee has no response to give');
+    }
+    assert.equal((await as.clerk.get(`/api/quarters/${quarterId}`)).json.quarter.status, 'allotted');
 
     assert.equal((await as.employee.post(`/api/allotments/${allotmentId}/possession`)).status, 403);
     assert.equal((await as.clerk.post(`/api/allotments/${allotmentId}/possession`)).status, 200);
@@ -821,31 +832,52 @@ describe('allotment -> occupancy -> vacation -> clearance (the full chain)', () 
     assert.equal((await as.employee.get('/api/profile')).json.profile.has_active_allotment, true);
   });
 
-  test('a rejected offer releases the quarter back to vacant', async () => {
-    // Meena applies pipeline: offer Q-102 to her and reject
-    const q102 = (await as.clerk.get('/api/quarters?q=Q-102')).json.data[0];
+  test('the next approved applicant is waiting for a quarter; nothing can be accepted or rejected for an allotment', async () => {
     const meenaId = (await as.admin.get('/api/approval-queue?type=III')).json.entries[0].application.id;
     assert.equal((await as.admin.post('/api/approval-queue/approve', { application_ids: [meenaId] })).status, 200);
-    const sugg = (await as.clerk.get(`/api/quarters/${q102.id}`)).json.suggestions;
-    assert.equal(sugg.length, 1);
-    const offer = await as.admin.post(`/api/quarters/${q102.id}/offer`, { waiting_list_entry_id: sugg[0].id });
-    assert.equal(offer.status, 201);
-    assert.equal((await as.employee2.post(`/api/allotments/${offer.json.id}/respond`, { decision: 'reject' })).status, 200);
-    assert.equal((await as.clerk.get(`/api/quarters/${q102.id}`)).json.quarter.status, 'vacant');
-    assert.equal((await as.clerk.get(`/api/allotments?status=rejected`)).json.data.length, 1);
+    assert.equal((await as.employee2.post(`/api/allotments/${allotmentId}/respond`, { decision: 'reject' })).status, 404);
+    assert.equal((await as.clerk.get('/api/allotments?status=rejected')).json.data.length, 0, 'no rejected allotments any more');
+    const q102 = (await as.clerk.get('/api/quarters?q=Q-102')).json.data[0];
+    assert.equal(q102.status, 'vacant', 'the quarter is untouched until the admin allots it');
   });
 
   test('vacation: only eligible allotments; clearance steps must run in order by the right department', async () => {
     assert.equal((await as.employee2.get('/api/vacations/options')).json.allotments.length, 0);
     const opts = await as.employee.get('/api/vacations/options');
     assert.equal(opts.json.allotments.length, 1);
+    assert.deepEqual(opts.json.triggers.map((t) => t.value), ['retirement', 'transfer', 'death', 'eviction'], 'the four reasons of the form');
+    assert.equal(opts.json.employee.name, 'Ravi Kumar', 'the form is pre-filled from the profile');
+    assert.equal(opts.json.allotments[0].quarter_type, 'III');
 
-    assert.equal((await as.employee2.post('/api/vacations', { allotment_id: allotmentId, trigger: 'transfer', requested_vacation_date: '2030-01-01' })).status, 403);
-    assert.equal((await as.employee.post('/api/vacations', { allotment_id: allotmentId, trigger: 'bogus', requested_vacation_date: '2030-01-01' })).status, 422);
-    const created = await as.employee.post('/api/vacations', { allotment_id: allotmentId, trigger: 'transfer', requested_vacation_date: '2030-01-01', reason: 'Transferred' });
+    // the Quarter Vacation Form: every field is checked
+    const bad = async (over, field, why) => {
+      const r = await as.employee.post('/api/vacations', { allotment_id: allotmentId, ...vacationForm(over) });
+      assert.equal(r.status, 422, why);
+      assert.ok(r.json.errors[field], `${field}: ${why}`);
+    };
+    await bad({ no_unauthorized_construction: false }, 'no_unauthorized_construction', 'the certificate must be ticked');
+    for (const f of ['allotted_on_account_of', 'office_address', 'bill_unit_no', 'bill_preparing_authority', 'pf_account_no', 'aadhaar_no', 'postal_address']) await bad({ [f]: '' }, f, `${f} is required`);
+    for (const a of ['123', '234567890123', '034567890124', '999999999999', 'abcdefghijkl']) await bad({ aadhaar_no: a }, 'aadhaar_no', `Aadhaar "${a}" is not valid`);
+    await bad({ pf_account_no: 'PF 12#' }, 'pf_account_no', 'tidy P.F. number');
+    await bad({ transfer_status: 'maybe' }, 'transfer_status', 'never / transferred');
+    await bad({ transfer_status: 'transferred' }, 'transferred_on', 'a transfer needs its dates');
+    await bad({ transfer_status: 'transferred', transferred_on: '2029-12-01', relieved_on: '2029-12-10' }, 'relieved_shift', 'FN / AN');
+    await bad({ trigger: 'eviction', reason: '' }, 'reason', 'an eviction needs the reason (court case)');
+    await bad({ electric_checked_by: 'SSE/Elec/NDLS' }, 'electric_checked_on', 'the electric check needs its date');
+    await bad({ requested_vacation_date: 'tomorrow' }, 'requested_vacation_date', 'a real date');
+
+    assert.equal((await as.employee2.post('/api/vacations', { allotment_id: allotmentId, ...vacationForm() })).status, 403);
+    assert.equal((await as.employee.post('/api/vacations', { allotment_id: allotmentId, ...vacationForm({ trigger: 'bogus' }) })).status, 422);
+    const created = await as.employee.post('/api/vacations', { allotment_id: allotmentId, ...vacationForm() });
     assert.equal(created.status, 201, created.text);
     vacationId = created.json.id;
-    assert.equal((await as.employee.post('/api/vacations', { allotment_id: allotmentId, trigger: 'transfer', requested_vacation_date: '2030-01-01' })).status, 422, 'no duplicate vacation');
+    const form = (await as.employee.get(`/api/vacations/${vacationId}`)).json.form;
+    assert.equal(form.aadhaar_no, '234567890124');
+    assert.equal(form.quarter_type, 'III');
+    assert.equal(form.employee.name, 'Ravi Kumar', 'the employee details are kept with the request');
+    assert.equal(form.employee.hrms_id, 'HR1001');
+    assert.equal((await as.employee.post('/api/vacations', { allotment_id: allotmentId, ...vacationForm({ aadhaar_no: '2345 6789 0124' }) })).status, 422, 'still one request per allotment');
+    assert.equal((await as.employee.post('/api/vacations', { allotment_id: allotmentId, ...vacationForm() })).status, 422, 'no duplicate vacation');
 
     assert.equal((await as.clerk.get(`/api/quarters/${quarterId}`)).json.quarter.status, 'vacation_pending');
     const v = (await as.employee.get(`/api/vacations/${vacationId}`)).json;
@@ -857,6 +889,15 @@ describe('allotment -> occupancy -> vacation -> clearance (the full chain)', () 
     assert.equal((await as.super.get('/api/auth/me')).json.badges.clearances_for_me, 1);
     assert.equal((await as.clerk.get('/api/auth/me')).json.badges.clearances_for_me, 0);
     assert.equal((await as.clerk.post(`/api/vacations/${vacationId}/act`, { step: 'clerk_inspection', decision: 'approve' })).status, 403, 'the clerk no longer does the inspection');
+
+    // the Inventory Form is part of the inspection
+    const noInv = await as.super.post(`/api/vacations/${vacationId}/act`, { step: 'clerk_inspection', decision: 'approve' });
+    assert.equal(noInv.status, 422);
+    assert.match(noInv.json.message, /Inventory Form/);
+    assert.equal((await as.super.post(`/api/vacations/${vacationId}/act`, { step: 'clerk_inspection', decision: 'approve', inventory: { items: [{ name: 'SPACESHIP', quantity: 1, condition: 'good' }] } })).status, 422, 'items come from the printed list');
+    assert.equal((await as.super.post(`/api/vacations/${vacationId}/act`, { step: 'clerk_inspection', decision: 'approve', inventory: { items: [{ name: 'FAN', quantity: 1, condition: 'broken' }] } })).status, 422, 'good / damaged / missing');
+    assert.equal((await as.super.post(`/api/vacations/${vacationId}/act`, { step: 'clerk_inspection', decision: 'approve', inventory: { items: [{ name: 'FAN', quantity: -1, condition: 'good' }] } })).status, 422);
+    assert.equal((await as.employee.get(`/api/vacations/${vacationId}`)).json.inventory, null, 'nothing saved by the refused attempts');
     assert.equal((await as.electrical.get('/api/auth/me')).json.badges.clearances_for_me, 0);
 
     // wrong department / wrong order
@@ -869,12 +910,15 @@ describe('allotment -> occupancy -> vacation -> clearance (the full chain)', () 
 
   test('five-level clearance completes: NOC set issued, quarter vacant, occupancy closed', async () => {
     const act = (who, step, extra = {}) => as[who].post(`/api/vacations/${vacationId}/act`, { step, decision: 'approve', ...extra });
-    assert.equal((await act('super', 'clerk_inspection', { has_damage: true, remarks: 'Minor' })).status, 200);
+    assert.equal((await act('super', 'clerk_inspection', { has_damage: true, remarks: 'Minor', inventory: inventoryOk() })).status, 200);
     assert.equal((await act('electrical', 'electrical', { meter_reading: 1234.5, dues_amount: 0 })).status, 200);
     assert.equal((await act('water', 'water', { meter_reading: 77 })).status, 200);
     assert.equal((await act('accounts', 'accounts', { dues_amount: 0 })).status, 200);
 
     let v = (await as.employee.get(`/api/vacations/${vacationId}`)).json;
+    assert.equal(v.inventory.items.length, INVENTORY_ITEMS.length, 'the whole Inventory Form is kept');
+    assert.equal(v.inventory.filled_by, 'Super Admin');
+    assert.equal(v.clearances.find((c) => c.step === 'clerk_inspection').has_damage, true);
     assert.equal(v.vacation.status, 'in_clearance');
     assert.equal(v.vacation.current_step, 'estate_officer');
     assert.equal(v.certificates.length, 2); // electrical + water clearance
@@ -904,10 +948,9 @@ describe('allotment -> occupancy -> vacation -> clearance (the full chain)', () 
     // employee sees all 8 certificates of the chain; another employee sees none
     const certs = await as.employee.get('/api/certificates');
     assert.equal(certs.json.meta.total, 8);
-    // Meena only owns the (rejected) Q-102 allotment order - none of Ravi's certificates leak to her
+    // Meena has no quarter yet, so she has no certificates - none of Ravi's leak to her
     const meenaCerts = (await as.employee2.get('/api/certificates')).json;
-    assert.equal(meenaCerts.meta.total, 1);
-    assert.equal(meenaCerts.data[0].type, 'allotment_order');
+    assert.equal(meenaCerts.meta.total, 0);
     const noc = certs.json.data.find((c) => c.type === 'vacation_noc');
     const html = await as.employee.get(`/api/certificates/${noc.id}/view`);
     assert.match(html.text, /No Objection Certificate/);
@@ -933,12 +976,12 @@ describe('allotment -> occupancy -> vacation -> clearance (the full chain)', () 
 
     const q102 = (await as.clerk.get('/api/quarters?q=Q-102')).json.data[0];
     const sugg = (await as.clerk.get(`/api/quarters/${q102.id}`)).json.suggestions;
-    assert.equal(sugg.length, 1);
-    const offer = await as.estate.post(`/api/quarters/${q102.id}/offer`, { waiting_list_entry_id: sugg[0].id });
+    assert.equal(sugg.length, 2, 'Meena (approved earlier) and the new employee are waiting');
+    const mine = sugg.find((e) => e.application.id === app.json.id);
+    const offer = await as.estate.post(`/api/quarters/${q102.id}/offer`, { waiting_list_entry_id: mine.id });
     assert.equal(offer.status, 201, offer.text);
-    assert.equal((await nu.post(`/api/allotments/${offer.json.id}/respond`, { decision: 'accept' })).status, 200);
     assert.equal((await as.estate.post(`/api/allotments/${offer.json.id}/possession`)).status, 200);
-    const vac = await nu.post('/api/vacations', { allotment_id: offer.json.id, trigger: 'voluntary', requested_vacation_date: '2031-05-05' });
+    const vac = await nu.post('/api/vacations', { allotment_id: offer.json.id, ...vacationForm({ trigger: 'voluntary', requested_vacation_date: '2031-05-05' }) });
     assert.equal(vac.status, 201, vac.text);
 
     // ... and the clerk rejects at inspection.

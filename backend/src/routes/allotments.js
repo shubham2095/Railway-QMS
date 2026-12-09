@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { find, first, query } from '../db.js';
 import { ALLOTMENT_STATUSES } from '../domain.js';
 import { requirePermission } from '../middleware/auth.js';
-import { offerQuarter, respondToOffer, takePossession } from '../services/allotments.js';
+import { offerQuarter, takePossession } from '../services/allotments.js';
 import { DomainError, HttpError, abortUnless, idParam, optInt, reqEnum, validate } from '../utils/http.js';
 import { paginate } from '../utils/paginate.js';
 
@@ -72,7 +72,7 @@ router.get('/allotments/:id', async (req, res) => {
   });
 });
 
-// POST /api/quarters/:id/offer  - offer a vacant quarter to a waiting-list entry
+// POST /api/quarters/:id/offer  - allot a vacant quarter to an approved applicant (directly: the employee has nothing to accept)
 router.post('/quarters/:id/offer', requirePermission('allotment.approve'), async (req, res) => {
   const quarterId = idParam(req.params.id);
   const data = validate(
@@ -83,20 +83,10 @@ router.post('/quarters/:id/offer', requirePermission('allotment.approve'), async
   res.status(201).json({ id: allotment.id, message: `Allotment ${allotment.allotment_order_no} issued.` });
 });
 
-// POST /api/allotments/:id/respond  - employee accepts / rejects an offer
-router.post('/allotments/:id/respond', async (req, res) => {
-  const a = await loadAllotment(req.params.id);
-  abortUnless(a.employee_profile_id === req.user.profile?.id);
-  const data = validate(z.object({ decision: reqEnum('decision', ['accept', 'reject']) }), req.body);
-  if (a.status !== 'offered') throw new DomainError('This offer has already been answered.', 'allotment');
-  await respondToOffer(a, data.decision === 'accept');
-  res.json({ message: 'Response recorded.' });
-});
-
 // POST /api/allotments/:id/possession
 router.post('/allotments/:id/possession', requirePermission('allotment.possession'), async (req, res) => {
   const a = await loadAllotment(req.params.id);
-  if (a.status !== 'accepted') throw new DomainError('Possession can only be recorded after the offer is accepted.', 'allotment');
+  if (a.status !== 'accepted') throw new DomainError('Possession can only be recorded for an allotted quarter that has not been taken yet.', 'allotment');
   await takePossession(a, req.user);
   res.json({ message: 'Possession recorded; occupancy started.' });
 });

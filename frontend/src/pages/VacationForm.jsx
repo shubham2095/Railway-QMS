@@ -3,62 +3,169 @@ import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { useHeader } from '../components/Layout.jsx';
 import { Async, Card, ErrorBanner, Required } from '../components/ui.jsx';
 import { api } from '../lib/api.js';
-import { VACATION_TRIGGERS } from '../lib/constants.js';
-import { titleCase, todayIso } from '../lib/format.js';
+import { fmtDate, todayIso } from '../lib/format.js';
 import { useAction, useApi } from '../lib/hooks.js';
+import { AADHAAR_MESSAGE, isValidAadhaar } from '../lib/validators.js';
+
+const EMPTY = {
+  allotment_id: '', trigger: '', requested_vacation_date: todayIso(), reason: '', allotted_on_account_of: '',
+  no_unauthorized_construction: false, electric_checked_by: '', electric_checked_on: '',
+  transfer_status: 'never', transferred_on: '', relieved_on: '', relieved_shift: '', retirement_date: '',
+  office_address: '', bill_unit_no: '', bill_preparing_authority: '', pf_account_no: '', aadhaar_no: '', igl_noc: '', postal_address: '',
+};
+
+/** A read-only line of the form (the employee's own details come from the profile). */
+const Fixed = ({ label, children }) => (
+  <div><p className="lbl">{label}</p><div className="input flex min-h-[2.5rem] items-center bg-canvas text-slate-600">{children || <span className="text-slate-300">—</span>}</div></div>
+);
 
 export default function VacationForm() {
-  useHeader('New Vacation Request', 'Module 8 — initiate the clearance workflow');
+  useHeader('Quarter Vacation Form', 'Delhi Area Allotment Committee — vacate your railway quarter');
   const q = useApi('/vacations/options');
   const navigate = useNavigate();
   const save = useAction();
-  const [f, setF] = useState({ allotment_id: '', trigger: 'transfer', requested_vacation_date: todayIso(), reason: '' });
-  const set = (k) => (e) => setF((s) => ({ ...s, [k]: e.target.value }));
+  const [f, setF] = useState(EMPTY);
+  const [localErr, setLocalErr] = useState(null);
+  const set = (k) => (e) => setF((s) => ({ ...s, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
 
   useEffect(() => {
-    if (q.data?.allotments[0]) setF((s) => ({ ...s, allotment_id: s.allotment_id || q.data.allotments[0].id }));
+    if (!q.data) return;
+    setF((s) => ({
+      ...s,
+      allotment_id: s.allotment_id || q.data.allotments[0]?.id || '',
+      trigger: s.trigger || q.data.triggers[0]?.value || '',
+      postal_address: s.postal_address || q.data.employee?.current_address || '',
+    }));
   }, [q.data]);
 
   const submit = async (e) => {
     e.preventDefault();
+    const bad = {};
+    if (!isValidAadhaar(f.aadhaar_no)) bad.aadhaar_no = [AADHAAR_MESSAGE];
+    setLocalErr(Object.keys(bad).length ? { errors: bad } : null);
+    if (Object.keys(bad).length) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
     const res = await save.run(() => api.post('/vacations', f));
     if (res) navigate(`/vacations/${res.id}`, { state: { flash: res.message } });
   };
 
   return (
     <Async q={q}>
-      {({ allotments }) => {
+      {({ allotments, triggers, employee }) => {
         if (allotments.length === 0) {
           return <Navigate to="/vacations" replace state={{ flash: 'You have no active allotment that can be vacated.' }} />;
         }
+        const al = allotments.find((a) => String(a.id) === String(f.allotment_id)) ?? allotments[0];
         return (
-          <form onSubmit={submit} className="mx-auto max-w-2xl">
-            <ErrorBanner error={save.error} />
-            <Card title="Vacation details">
-              <div className="space-y-4">
+          <form onSubmit={submit} className="mx-auto max-w-3xl space-y-6">
+            <ErrorBanner error={localErr ?? save.error} />
+
+            <Card title="Quarter being vacated" subtitle="I have vacated Railway quarter ... which was allotted to me on account of ...">
+              <div className="grid gap-4 sm:grid-cols-2">
+                {allotments.length > 1 && (
+                  <div className="sm:col-span-2">
+                    <label className="lbl">Quarter to vacate<Required /></label>
+                    <select className="input" required value={f.allotment_id} onChange={set('allotment_id')}>
+                      {allotments.map((a) => <option key={a.id} value={a.id}>{a.quarter_number} — {a.colony_name} ({a.allotment_order_no})</option>)}
+                    </select>
+                  </div>
+                )}
+                <Fixed label="Quarter No.">{al.quarter_number}</Fixed>
+                <Fixed label="Type">{al.quarter_type ? `Type-${al.quarter_type}` : ''}</Fixed>
+                <Fixed label="Railway Colony">{al.colony_name}</Fixed>
+                <Fixed label="Allotted on">{al.possession_date ? fmtDate(al.possession_date) : ''}</Fixed>
+                <div className="sm:col-span-2">
+                  <label className="lbl" htmlFor="allotted_on_account_of">Allotted to me on account of<Required /></label>
+                  <input id="allotted_on_account_of" className="input" required maxLength={255} value={f.allotted_on_account_of} onChange={set('allotted_on_account_of')} placeholder="e.g. regular allotment, medical ground, transfer" />
+                </div>
                 <div>
-                  <label className="lbl">Quarter to vacate<Required /></label>
-                  <select className="input" required value={f.allotment_id} onChange={set('allotment_id')}>
-                    {allotments.map((al) => <option key={al.id} value={al.id}>{al.quarter_number} — {al.colony_name} ({al.allotment_order_no})</option>)}
+                  <label className="lbl" htmlFor="trigger">Vacating due to<Required /></label>
+                  <select id="trigger" className="input" required value={f.trigger} onChange={set('trigger')}>
+                    {triggers.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
                   </select>
                 </div>
                 <div>
-                  <label className="lbl">Reason / trigger<Required /></label>
-                  <select className="input" required value={f.trigger} onChange={set('trigger')}>
-                    {VACATION_TRIGGERS.map((t) => <option key={t} value={t}>{titleCase(t)}</option>)}
-                  </select>
+                  <label className="lbl" htmlFor="requested_vacation_date">Date of vacation<Required /></label>
+                  <input id="requested_vacation_date" type="date" className="input" required value={f.requested_vacation_date} onChange={set('requested_vacation_date')} />
                 </div>
-                <div><label className="lbl">Requested vacation date<Required /></label><input type="date" className="input" required value={f.requested_vacation_date} onChange={set('requested_vacation_date')} /></div>
-                <div><label className="lbl">Remarks</label><textarea rows="3" className="input" value={f.reason} onChange={set('reason')} /></div>
-              </div>
-              <div className="mt-4 rounded-lg bg-canvas px-4 py-3 text-xs text-rail">
-                On submission, a multi-level clearance will be created: Quarter Clerk inspection → Electrical → Water → Accounts → Estate Officer approval.
-              </div>
-              <div className="mt-5 flex justify-end gap-2 border-t border-edge pt-4">
-                <Link to="/vacations" className="btn-ghost">Cancel</Link>
-                <button className="btn-signal px-6" disabled={save.busy}>Start clearance</button>
+                <div className="sm:col-span-2">
+                  <label className="lbl" htmlFor="reason">Please give your reason of vacation as mentioned above{f.trigger === 'eviction' ? <Required /> : <span className="font-normal text-slate-400"> (optional)</span>}</label>
+                  <textarea id="reason" rows="2" className="input" required={f.trigger === 'eviction'} maxLength={1000} value={f.reason} onChange={set('reason')} />
+                </div>
               </div>
             </Card>
+
+            <Card title="Certificate and clearances">
+              <div className="space-y-4">
+                <label className="flex items-start gap-2 text-sm text-ink">
+                  <input type="checkbox" required className="mt-1 rounded border-edge text-rail focus:ring-rail" checked={f.no_unauthorized_construction} onChange={set('no_unauthorized_construction')} />
+                  <span><i>I certify that I have not made any un-authorized construction in/around or adjoining the quarter.</i><Required /></span>
+                </label>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="sm:col-span-2 -mb-2 text-xs text-slate-500">I have got removed/checked Electric Meter &amp; Electrical fittings &amp; fixtures by the Electric staff of SSE/P.S./N. Railway:</div>
+                  <div><label className="lbl" htmlFor="electric_checked_by">Section / SSE<span className="font-normal text-slate-400"> (optional)</span></label><input id="electric_checked_by" className="input" maxLength={255} value={f.electric_checked_by} onChange={set('electric_checked_by')} /></div>
+                  <div><label className="lbl" htmlFor="electric_checked_on">On<span className="font-normal text-slate-400"> (date)</span></label><input id="electric_checked_on" type="date" className="input" required={!!f.electric_checked_by} max={todayIso()} value={f.electric_checked_on} onChange={set('electric_checked_on')} /></div>
+                </div>
+                <fieldset className="space-y-3">
+                  <legend className="lbl">Transfer out of Delhi Area<Required /></legend>
+                  <div className="flex flex-wrap gap-4 text-sm text-ink">
+                    <label className="flex items-center gap-2"><input type="radio" name="transfer_status" value="never" checked={f.transfer_status === 'never'} onChange={set('transfer_status')} /> I was never transferred out of Delhi Area</label>
+                    <label className="flex items-center gap-2"><input type="radio" name="transfer_status" value="transferred" checked={f.transfer_status === 'transferred'} onChange={set('transfer_status')} /> I was transferred out of Delhi Area</label>
+                  </div>
+                  {f.transfer_status === 'transferred' && (
+                    <div className="grid gap-4 sm:grid-cols-3">
+                      <div><label className="lbl" htmlFor="transferred_on">Transferred on<Required /></label><input id="transferred_on" type="date" className="input" required value={f.transferred_on} onChange={set('transferred_on')} /></div>
+                      <div><label className="lbl" htmlFor="relieved_on">Relieved from my office on<Required /></label><input id="relieved_on" type="date" className="input" required value={f.relieved_on} onChange={set('relieved_on')} /></div>
+                      <div>
+                        <label className="lbl" htmlFor="relieved_shift">FN / AN<Required /></label>
+                        <select id="relieved_shift" className="input" required value={f.relieved_shift} onChange={set('relieved_shift')}>
+                          <option value="" disabled>Select…</option><option value="FN">FN (forenoon)</option><option value="AN">AN (afternoon)</option>
+                        </select>
+                      </div>
+                    </div>
+                  )}
+                </fieldset>
+              </div>
+            </Card>
+
+            <Card title="Your details" subtitle="Name, designation, pay, dates, HRMS ID, mobile and email are taken from your profile">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Fixed label="1. Name (in block letters)">{String(employee.name ?? '').toUpperCase()}</Fixed>
+                <Fixed label="S/o, W/o">{employee.father_name}</Fixed>
+                <Fixed label="Designation">{employee.designation}</Fixed>
+                <div><label className="lbl" htmlFor="office_address">2. Office address<Required /></label><input id="office_address" className="input" required maxLength={500} value={f.office_address} onChange={set('office_address')} /></div>
+                <Fixed label="3. Present rate of pay & grade">{employee.grade_pay ? `Grade pay ${employee.grade_pay}${employee.pay_level ? ` (${employee.pay_level})` : ''}` : ''}</Fixed>
+                <div><label className="lbl" htmlFor="bill_unit_no">Bill unit no.<Required /></label><input id="bill_unit_no" className="input" required maxLength={50} value={f.bill_unit_no} onChange={set('bill_unit_no')} /></div>
+                <Fixed label="4. Date of birth">{employee.date_of_birth ? fmtDate(employee.date_of_birth) : ''}</Fixed>
+                <Fixed label="Date of appointment">{employee.date_of_appointment ? fmtDate(employee.date_of_appointment) : ''}</Fixed>
+                {employee.retirement_date
+                  ? <Fixed label="Date of retirement">{fmtDate(employee.retirement_date)}</Fixed>
+                  : <div><label className="lbl" htmlFor="retirement_date">Date of retirement<span className="font-normal text-slate-400"> (not in your profile)</span></label><input id="retirement_date" type="date" className="input" value={f.retirement_date} onChange={set('retirement_date')} /></div>}
+                <div />
+                <div><label className="lbl" htmlFor="bill_preparing_authority">5. Bill preparing authority<Required /></label><input id="bill_preparing_authority" className="input" required maxLength={255} value={f.bill_preparing_authority} onChange={set('bill_preparing_authority')} /></div>
+                <div><label className="lbl" htmlFor="pf_account_no">P.F. account no.<Required /></label><input id="pf_account_no" className="input mono" required maxLength={25} value={f.pf_account_no} onChange={set('pf_account_no')} /></div>
+                <div>
+                  <label className="lbl" htmlFor="aadhaar_no">6. Aadhaar no.<Required /></label>
+                  <input id="aadhaar_no" className="input mono" required inputMode="numeric" maxLength={14} placeholder="12 digits" value={f.aadhaar_no}
+                    onChange={(e) => setF((s) => ({ ...s, aadhaar_no: e.target.value.replace(/[^\d ]/g, '') }))} />
+                </div>
+                <Fixed label="10. HRMS ID">{employee.hrms_id}</Fixed>
+                <Fixed label="7. Mobile no.">{employee.mobile}</Fixed>
+                <Fixed label="Email id">{employee.email}</Fixed>
+                <div className="sm:col-span-2"><label className="lbl" htmlFor="igl_noc">8. NOC from Indraprastha Gas Limited (IGL)<span className="font-normal text-slate-400"> (NOC no., if your quarter had a gas connection)</span></label><input id="igl_noc" className="input" maxLength={100} value={f.igl_noc} onChange={set('igl_noc')} /></div>
+                <div className="sm:col-span-2"><label className="lbl" htmlFor="postal_address">9. Postal address<Required /></label><textarea id="postal_address" rows="2" className="input" required maxLength={500} value={f.postal_address} onChange={set('postal_address')} /></div>
+              </div>
+            </Card>
+
+            <div className="rounded-lg bg-canvas px-4 py-3 text-xs text-rail">
+              <p className="font-semibold">NOTE</p>
+              <p>Please ensure that no un-authorized construction exists in this unit. Also ensure that no malba (debris) is kept/stored in or around the quarter. If such a thing is found, the SSE/Estate or a representative will re-inspect after ten days of the first inspection and the delay cost will be deducted from the vacatee.</p>
+              <p className="mt-2">After you submit, the clearance runs: Quarter inspection (with the Inventory Form) → Electrical → Water → Accounts → Estate Officer approval.</p>
+            </div>
+
+            <div className="flex justify-end gap-2 border-t border-edge pt-4">
+              <Link to="/vacations" className="btn-ghost">Cancel</Link>
+              <button className="btn-signal px-6" disabled={save.busy}>{save.busy ? 'Submitting…' : 'Submit vacation form'}</button>
+            </div>
           </form>
         );
       }}

@@ -140,7 +140,7 @@ router.delete('/users/:id', requireRole('super_admin'), async (req, res) => {
 
   const roles = (await query('SELECT r.slug FROM roles r JOIN role_user ru ON ru.role_id = r.id WHERE ru.user_id = ?', [user.id])).map((r) => r.slug);
   if (roles.some((r) => !['employee', 'officer'].includes(r))) {
-    throw new HttpError(422, 'Only employee and officer accounts can be deleted. Deactivate a staff account instead (Edit user, untick Active).');
+    throw new HttpError(422, 'Only employee and gazetted employee accounts can be deleted. Deactivate a staff account instead (Edit user, untick Active).');
   }
 
   const profile = await first('SELECT * FROM employee_profiles WHERE user_id = ?', [user.id]);

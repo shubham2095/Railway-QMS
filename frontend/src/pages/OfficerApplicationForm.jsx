@@ -30,7 +30,7 @@ const quarterTypeOf = (f) => (f.accommodation_type === 'type_iv' ? 'IV' : f.acco
 
 /** Application for Allotment of Residential Accommodation, Delhi Area (OFFICERS ONLY). */
 export default function OfficerApplicationForm() {
-  useHeader('Officer Application', 'Application for Allotment of Residential Accommodation, Delhi Area (Officers only)');
+  useHeader('Gazetted Employee Application', 'Application for Allotment of Residential Accommodation, Delhi Area (Gazetted Employees only)');
   const q = useApi('/officer-applications/options');
   const navigate = useNavigate();
   const save = useAction();
@@ -72,7 +72,7 @@ export default function OfficerApplicationForm() {
                 <div><label className="lbl" htmlFor="last_pay_drawn">3. Last pay drawn (₹)<Required /></label><input id="last_pay_drawn" type="number" min="1" step="1" className="input" required value={f.last_pay_drawn} onChange={set('last_pay_drawn')} /></div>
                 <div><label className="lbl" htmlFor="pf_account_no">4. P.F. account no.<Required /></label><input id="pf_account_no" className="input mono" required maxLength={25} value={f.pf_account_no} onChange={set('pf_account_no')} /></div>
                 <Fixed label="Ph no.">{officer.mobile}</Fixed>
-                <div><label className="lbl" htmlFor="attached_with">5. Officer attached with<Required /></label><input id="attached_with" className="input" required maxLength={255} value={f.attached_with} onChange={set('attached_with')} /></div>
+                <div><label className="lbl" htmlFor="attached_with">5. Officer / authority attached with<Required /></label><input id="attached_with" className="input" required maxLength={255} value={f.attached_with} onChange={set('attached_with')} /></div>
                 <div><label className="lbl" htmlFor="tele_no">Tele no.<Required /></label><input id="tele_no" className="input" required maxLength={20} inputMode="tel" value={f.tele_no} onChange={set('tele_no')} /></div>
               </div>
             </Card>
@@ -157,7 +157,7 @@ export default function OfficerApplicationForm() {
                 )}
                 <label className="flex items-start gap-2 text-sm text-ink">
                   <input type="checkbox" required className="mt-1 rounded border-edge text-rail focus:ring-rail" checked={f.agrees_to_rules} onChange={set('agrees_to_rules')} />
-                  <span>I have gone through the rules for allotment of residential accommodation for the officers of Delhi Area thoroughly and I agree to abide by the same.<Required /></span>
+                  <span>I have gone through the rules for allotment of residential accommodation for the gazetted employees of Delhi Area thoroughly and I agree to abide by the same.<Required /></span>
                 </label>
                 <p className="text-xs text-slate-500">Dated: {fmtDate(todayIso())}</p>
               </div>
@@ -165,7 +165,7 @@ export default function OfficerApplicationForm() {
 
             <div className="rounded-lg bg-canvas px-4 py-3 text-xs text-rail">
               <p className="font-semibold">NOTE</p>
-              <p>If an officer fails to accept the allotment of a quarter within 5 days or fails to take possession of that residence within 10 days from the date of receipt of the letter of allotment, the allotment letter issued to him stands automatically cancelled. In addition, his name will be brought down in the waiting list to the bottom.</p>
+              <p>If a gazetted employee fails to accept the allotment of a quarter within 5 days or fails to take possession of that residence within 10 days from the date of receipt of the letter of allotment, the allotment letter issued to him stands automatically cancelled. In addition, his name will be brought down in the waiting list to the bottom.</p>
               <p className="mt-2">In the event of regular allotment made to the occupants of ORR, Officers Rest House, Transit Camp, S.E. Road, Mg. Suite, Non-vacation of this transit accommodation will be unauthorized and market rent will be charged (Rly. Board&apos;s letter no. 77G (cc)51/TAS dt. 2.12.77).</p>
             </div>
 

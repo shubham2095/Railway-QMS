@@ -1841,7 +1841,7 @@ describe('officers: their own form, their own line in the approval queue', () =>
       assert.equal((await as.employee.form('/api/officer-applications', officerFd(officerForm()))).status, 403, 'employees do not use the officer form');
       const wrong = await c.form('/api/applications', Object.assign(new FormData(), {}));
       assert.equal(wrong.status, 422);
-      assert.match(wrong.json.message, /officer form/i);
+      assert.match(wrong.json.message, /gazetted employee form/i);
 
       // every field of the form is checked
       const bad = async (over, field, why) => {

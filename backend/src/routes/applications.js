@@ -112,7 +112,7 @@ router.get('/', async (req, res) => {
 router.post('/', requireApplicant, upload.array('documents', 10), async (req, res) => {
   const files = req.files ?? [];
   try {
-    if (req.user.hasRole('officer')) throw new HttpError(422, 'Officers apply with the officer form.');
+    if (req.user.hasRole('officer')) throw new HttpError(422, 'Gazetted employees apply with the gazetted employee form.');
     const profile = req.user.profile;
     if (!isProfileComplete(profile)) {
       const msg = `Please complete your profile first (missing: ${missingProfileFields(profile).join(', ')}).`;

@@ -40,7 +40,7 @@ const registerSchema = z
     email: emailField(),
     mobile: phoneField(),
     hrms_id: hrmsIdField(),
-    account_type: z.preprocess((v) => (v === undefined || v === '' ? 'employee' : v), z.enum(['employee', 'officer'], { error: 'Choose Employee or Officer.' })),
+    account_type: z.preprocess((v) => (v === undefined || v === '' ? 'employee' : v), z.enum(['employee', 'officer'], { error: 'Choose Employee or Gazetted Employee.' })),
     // bcrypt only uses the first 72 bytes, so refuse longer passwords instead of silently truncating
     password: reqStr('password', 72).pipe(z.string().min(8, 'The password must be at least 8 characters.')),
     password_confirmation: reqStr('password confirmation', 72),
@@ -129,7 +129,7 @@ router.post('/register', registerLimiter, async (req, res) => {
 
   // No session is issued: the employee signs in afterwards, then completes the profile.
   currentContext().user = { id: userId };
-  await audit('auth.register', subject('user', userId), data.account_type === 'officer' ? 'Officer self-registered' : 'Employee self-registered');
+  await audit('auth.register', subject('user', userId), data.account_type === 'officer' ? 'Gazetted employee self-registered' : 'Employee self-registered');
 
   res.status(201).json({ message: 'Account created successfully. Please sign in.' });
 });

@@ -20,7 +20,7 @@ async function upsert(table, where, data) {
 
 const ROLES = {
   employee: 'Employee',
-  officer: 'Officer',
+  officer: 'Gazetted Employee',
   quarter_clerk: 'Quarter Clerk',
   estate_officer: 'Estate Officer',
   electrical_dept: 'Electrical Department',

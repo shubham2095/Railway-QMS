@@ -20,7 +20,7 @@ const schema = z
     designation: reqStr('designation', 255),
     last_pay_drawn: z.preprocess((v) => (v === '' || v === null ? undefined : v), z.coerce.number({ error: 'The last pay drawn field is required.' }).min(1, 'The last pay drawn must be at least 1.').max(10_000_000)),
     pf_account_no: reqStr('P.F. account no.', 25).pipe(z.string().regex(/^[A-Za-z0-9/-]+$/, 'The P.F. account no. may have only letters, digits, / and -.')),
-    attached_with: reqStr('officer attached with', 255),
+    attached_with: reqStr('officer / authority attached with', 255),
     tele_no: reqStr('tele no.', 20).pipe(z.string().regex(/^[0-9 +()-]{5,20}$/, 'Enter a valid tele no. (digits, spaces, + - ( )).')),
     date_of_reporting: reqDate('date of reporting in Delhi Area'),
     posting_letter_no: reqStr('posting order letter no.', 100),
@@ -86,7 +86,7 @@ async function handle(req, res) {
     if (!req.files?.[d.field]?.[0]) throw new HttpError(422, `Attach the ${d.label.toLowerCase()}.`, { [d.field]: [`The ${d.label.toLowerCase()} is required.`] });
   }
   const profile = req.user.profile;
-  if (!profile) throw new HttpError(422, 'Your officer account has no profile yet. Please contact the Estate Office.');
+  if (!profile) throw new HttpError(422, 'Your gazetted employee account has no profile yet. Please contact the Estate Office.');
   const type = officerQuarterType(data.accommodation_type, data.entitled_type);
 
   // Localities come from the quarter master, like the staff form: colonies that have quarters of this type.

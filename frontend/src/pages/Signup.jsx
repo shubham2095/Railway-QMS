@@ -20,14 +20,14 @@ const T = {
   submit: { en: 'Create account', hi: 'खाता बनाएँ' },
   have: { en: 'Already have an account?', hi: 'पहले से खाता है?' },
   login: { en: 'Sign in', hi: 'लॉगिन करें' },
-  nextOfficer: { en: 'After creating your account, sign in and fill the officer application form for a quarter.', hi: 'खाता बनाने के बाद लॉगिन करें और क्वार्टर हेतु अधिकारी आवेदन फ़ॉर्म भरें।' },
+  nextOfficer: { en: 'After creating your account, sign in and fill the gazetted employee application form for a quarter.', hi: 'खाता बनाने के बाद लॉगिन करें और क्वार्टर हेतु राजपत्रित कर्मचारी आवेदन फ़ॉर्म भरें।' },
   next: { en: 'After creating your account, sign in and complete your employee profile before applying for a quarter.', hi: 'खाता बनाने के बाद लॉगिन करें और क्वार्टर हेतु आवेदन से पहले अपनी कर्मचारी प्रोफ़ाइल पूरी करें।' },
   created: { en: 'Account created successfully. Please sign in to continue.', hi: 'खाता सफलतापूर्वक बन गया। आगे बढ़ने के लिए लॉगिन करें।' },
   off: { en: 'Self-registration is currently switched off.', hi: 'स्वयं पंजीकरण फ़िलहाल बंद है।' },
   offHint: { en: 'Please contact the Estate Office to get an account.', hi: 'खाते के लिए कृपया संपदा कार्यालय से संपर्क करें।' },
   iAm: { en: 'I am an', hi: 'मैं हूँ' },
   employee: { en: 'Employee', hi: 'कर्मचारी' },
-  officer: { en: 'Officer', hi: 'अधिकारी' },
+  officer: { en: 'Gazetted Employee', hi: 'राजपत्रित कर्मचारी' },
   mismatch: { en: 'The two passwords do not match.', hi: 'दोनों पासवर्ड मेल नहीं खाते।' },
 };
 

@@ -76,10 +76,10 @@ function Queue({ data, reload, setType, setList, list }) {
           })}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <span className="w-24 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Officers</span>
+          <span className="w-24 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Gazetted</span>
           <button onClick={() => setList('officers')}
             className={`rounded-lg px-3 py-2 text-sm font-medium transition ${officers ? 'bg-rail text-white' : 'bg-paper text-rail ring-1 ring-edge hover:bg-canvas'}`}>
-            Officers
+            Gazetted employees
             <span className={`ml-2 rounded-full px-2 py-0.5 text-[11px] font-semibold ${officers ? 'bg-white/20' : 'bg-canvas ring-1 ring-edge'}`}>{officersPending}</span>
           </button>
         </div>
@@ -205,7 +205,7 @@ function OfficerLine({ reload }) {
         const allOn = open.length > 0 && selected.size === open.length;
         const approve = async () => {
           if (selected.size === 0) return;
-          if (!window.confirm(`Approve ${selected.size} officer${selected.size === 1 ? '' : 's'}? Each one is allotted a vacant quarter of the type they registered for right away, in their 1st locality choice if it has one, otherwise the 2nd, then the 3rd.`)) return;
+          if (!window.confirm(`Approve ${selected.size} gazetted employee${selected.size === 1 ? '' : 's'}? Each one is allotted a vacant quarter of the type they registered for right away, in their 1st locality choice if it has one, otherwise the 2nd, then the 3rd.`)) return;
           const ids = entries.filter((e) => selected.has(e.application.id)).map((e) => e.application.id);
           const res = await act.run(() => api.post('/approval-queue/approve', { application_ids: ids, remarks }));
           if (res) { flash.success(res.message); setResult(res); setSelected(new Set()); setRemarks(''); q.reload(); reload(); refresh(); }
@@ -218,7 +218,7 @@ function OfficerLine({ reload }) {
                 <ul className="divide-y divide-edge text-sm">
                   {result.allotments.map((a) => (
                     <li key={a.allotment_id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                      <span className="font-medium text-ink">{a.employee_name ?? 'Officer'}</span>
+                      <span className="font-medium text-ink">{a.employee_name ?? 'Gazetted employee'}</span>
                       <span className="text-slate-600">Quarter <Link to={`/quarters/${a.quarter_id}`} className="mono text-rail hover:underline">{a.quarter_number}</Link>{a.colony_name ? ` · ${a.colony_name}` : ''}
                         <span className="ml-2 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">{['1st', '2nd', '3rd', '4th', '5th'][a.choice_no - 1] ?? `${a.choice_no}th`} choice</span></span>
                       <Link to={`/allotments/${a.allotment_id}`} className="mono text-xs text-rail hover:underline">{a.allotment_order_no}</Link>
@@ -228,19 +228,19 @@ function OfficerLine({ reload }) {
                 {result.skipped > 0 && <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">{result.skipped} could not be allotted (no vacant quarter in any of their chosen localities) and stay in the line.</p>}
               </Card>
             )}
-            <Card flush title="Officers — in the order they applied" subtitle="Officers apply with their own form. Approving allots a vacant quarter of the type they registered for, in their locality order. Open an application to reject it.">
-              {entries.length === 0 ? <div className="p-5 text-sm text-slate-400">No officer is waiting for approval.</div> : (
+            <Card flush title="Gazetted employees — in the order they applied" subtitle="Gazetted employees apply with their own form. Approving allots a vacant quarter of the type they registered for, in their locality order. Open an application to reject it.">
+              {entries.length === 0 ? <div className="p-5 text-sm text-slate-400">No gazetted employee is waiting for approval.</div> : (
                 <>
                   <div className="flex items-center justify-between border-b border-edge px-5 py-3 text-sm">
-                    <span className="text-slate-500">{entries.length} officer{entries.length === 1 ? '' : 's'} waiting</span>
+                    <span className="text-slate-500">{entries.length} gazetted employee{entries.length === 1 ? '' : 's'} waiting</span>
                     <span className="font-medium text-ink">{selected.size} selected</span>
                   </div>
                   <div className="overflow-x-auto">
                     <table className="w-full text-sm">
                       <thead>
                         <tr className="border-b border-edge text-left text-[11px] uppercase tracking-wide text-slate-400">
-                          <th className="th w-10"><input type="checkbox" aria-label="Select all officers" checked={allOn} onChange={() => setSelected(allOn ? new Set() : new Set(open.map((e) => e.application.id)))} /></th>
-                          <th className="th">#</th><th className="th">Officer</th><th className="th">Accommodation</th><th className="th">Locality preference</th><th className="th">Reported in Delhi</th><th className="th">Waiting since</th><th className="th">Priority number</th>
+                          <th className="th w-10"><input type="checkbox" aria-label="Select all gazetted employees" checked={allOn} onChange={() => setSelected(allOn ? new Set() : new Set(open.map((e) => e.application.id)))} /></th>
+                          <th className="th">#</th><th className="th">Gazetted employee</th><th className="th">Accommodation</th><th className="th">Locality preference</th><th className="th">Reported in Delhi</th><th className="th">Waiting since</th><th className="th">Priority number</th>
                         </tr>
                       </thead>
                       <tbody>

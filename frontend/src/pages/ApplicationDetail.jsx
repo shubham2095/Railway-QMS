@@ -52,7 +52,7 @@ export default function ApplicationDetail() {
                 <ApplicationProgress a={a} allotment={allotment} />
               </Card>
               {officer && (
-                <Card title="Officer application" subtitle="Application for Allotment of Residential Accommodation, Delhi Area (Officers only)">
+                <Card title="Gazetted employee application" subtitle="Application for Allotment of Residential Accommodation, Delhi Area (Gazetted Employees only)">
                   <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
                     <Dl label="1. Name">{String(officer.name ?? '').toUpperCase()}</Dl>
                     <Dl label="HRMS ID" mono>{officer.hrms_id}</Dl>
@@ -60,7 +60,7 @@ export default function ApplicationDetail() {
                     <Dl label="3. Last pay drawn">{inr(officer.last_pay_drawn)}</Dl>
                     <Dl label="4. P.F. account no." mono>{officer.pf_account_no}</Dl>
                     <Dl label="Phone">{officer.mobile}</Dl>
-                    <Dl label="5. Officer attached with">{officer.attached_with}</Dl>
+                    <Dl label="5. Officer / authority attached with">{officer.attached_with}</Dl>
                     <Dl label="Tele no.">{officer.tele_no}</Dl>
                     <Dl label="6. Date of reporting in Delhi Area">{fmtDate(officer.date_of_reporting)}</Dl>
                     <Dl label="7. Posting orders letter">{officer.posting_letter_no} · {fmtDate(officer.posting_letter_date)}</Dl>

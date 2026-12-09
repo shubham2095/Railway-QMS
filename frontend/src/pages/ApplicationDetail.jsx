@@ -187,7 +187,7 @@ export default function ApplicationDetail() {
                       <p className="mt-0.5">{a.forward_remarks}</p>
                     </div>
                   )}
-                  <p className="mb-3 text-xs text-slate-500">Approving allots a vacant quarter of the applicant&apos;s type at once (their colony choices first).</p>
+                  <p className="mb-3 text-xs text-slate-500">Approving allots a vacant quarter of the applicant&apos;s type at once: in their 1st choice colony if it has one, otherwise the 2nd, then the 3rd.</p>
                   <div className="space-y-3">
                     <textarea rows="3" placeholder="Remarks (optional)" className="input mt-0" value={remarks} onChange={(e) => setRemarks(e.target.value)} />
                     <div className="flex gap-2">

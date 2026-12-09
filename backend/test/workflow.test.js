@@ -761,7 +761,7 @@ describe('allotment -> occupancy -> vacation -> clearance (the full chain)', () 
     assert.equal(done.json.skipped, 0);
     assert.match(done.json.message, /approved and allotted a quarter/);
     const got = done.json.allotments[0];
-    assert.deepEqual([got.employee_name, got.quarter_number, got.colony_name, got.in_choice], ['Ravi Kumar', 'Q-101', 'Railway Colony A', true], "Colony A is Ravi's 1st choice");
+    assert.deepEqual([got.employee_name, got.quarter_number, got.colony_name, got.choice_no], ['Ravi Kumar', 'Q-101', 'Railway Colony A', 1], "Colony A is Ravi's 1st choice");
     quarterId = got.quarter_id;
     allotmentId = got.allotment_id;
     const rApp = (await as.employee.get(`/api/applications/${ravi.id}`)).json.application;
@@ -1673,6 +1673,65 @@ describe('strict validation of mobile, email and HRMS ID everywhere', () => {
     for (const e of ['strict1@rqms.test', 'strict2@rqms.test']) {
       const row = (await pool.query('SELECT id FROM users WHERE email = ?', [e]))[0][0];
       if (row) await as.super.del(`/api/admin/users/${row.id}`);
+    }
+  });
+});
+
+describe('allotment in colony-priority order: 1st choice, else 2nd, else 3rd (best place in the line chooses first)', () => {
+  test('Shubham, Vinay and Jay all want CP, Lajpat Nagar, AIIMS; CP has two quarters', async () => {
+    await pool.query(
+      `INSERT INTO quarters (station, colony_name, quarter_number, quarter_type, status, railway_zone, division, created_at, updated_at) VALUES
+        ('NDLS', 'CP', 'CP-1', 'I', 'vacant', 'Northern Railway', 'Delhi', NOW(), NOW()),
+        ('NDLS', 'CP', 'CP-2', 'I', 'vacant', 'Northern Railway', 'Delhi', NOW(), NOW()),
+        ('NDLS', 'Lajpat Nagar', 'LN-1', 'I', 'vacant', 'Northern Railway', 'Delhi', NOW(), NOW()),
+        ('NDLS', 'AIIMS', 'AI-1', 'I', 'vacant', 'Northern Railway', 'Delhi', NOW(), NOW())`,
+    );
+    const roles = (await as.super.get('/api/admin/roles')).json.roles;
+    const empRole = roles.find((r) => r.slug === 'employee').id;
+    const made = [];
+    const apply = async (name, n, choices) => {
+      const email = `${name.toLowerCase()}@colony.test`;
+      const u = await as.super.post('/api/admin/users', { name, email, mobile: `98765001${n}0`, password: 'secret123', is_active: true, roles: [empRole] });
+      assert.equal(u.status, 201, u.text);
+      made.push(u.json.id);
+      const c = client(); await c.login(email, 'secret123');
+      assert.equal((await c.put('/api/profile', fullProfile({ name, mobile: `98765001${n}0`, hrms_id: `CL${String(n).padStart(4, '0')}`, employee_id: '' }))).status, 200);
+      const fd = new FormData(); fd.append('preferred_quarter_type', 'I'); choices.forEach((ch, i) => fd.append(`colony_${i + 1}`, ch));
+      const app = await c.form('/api/applications', fd);
+      assert.equal(app.status, 201, app.text);
+      assert.equal((await as.clerk.post(`/api/applications/${app.json.id}/verify`)).status, 200);
+      return app.json.id;
+    };
+    try {
+      const shubham = await apply('Shubham', 1, ['CP', 'Lajpat Nagar', 'AIIMS']);
+      const vinay = await apply('Vinay', 2, ['CP', 'Lajpat Nagar', 'AIIMS']);
+      const jay = await apply('Jay', 3, ['CP', 'Lajpat Nagar', 'AIIMS']);
+
+      const res = await as.admin.post('/api/approval-queue/approve', { application_ids: [shubham, vinay, jay] });
+      assert.equal(res.status, 200, res.text);
+      const got = Object.fromEntries(res.json.allotments.map((a) => [a.employee_name, [a.colony_name, a.choice_no]]));
+      assert.deepEqual(got, { Shubham: ['CP', 1], Vinay: ['CP', 1], Jay: ['Lajpat Nagar', 2] }, 'CP has two quarters: Jay gets his 2nd choice');
+      assert.equal(res.json.skipped, 0);
+
+      // only the applicant's own choices count: when none of them has a vacant quarter, he stays in the line
+      const kiran = await apply('Kiran', 4, ['CP']);
+      const none = await as.admin.post('/api/approval-queue/approve', { application_ids: [kiran] });
+      assert.equal(none.status, 422);
+      assert.match(none.json.message, /None of the chosen colonies/);
+      assert.equal((await as.admin.get(`/api/applications/${kiran}`)).json.application.status, 'forwarded');
+      // approved together with someone who can be allotted: one is allotted, the other stays
+      const meera = await apply('Meera', 5, ['AIIMS']);
+      const mixed = await as.admin.post('/api/approval-queue/approve', { application_ids: [kiran, meera] });
+      assert.equal(mixed.status, 200, mixed.text);
+      assert.equal(mixed.json.approved, 1);
+      assert.equal(mixed.json.skipped, 1);
+      assert.equal(mixed.json.allotments[0].employee_name, 'Meera');
+      assert.equal(mixed.json.allotments[0].colony_name, 'AIIMS');
+      assert.match(mixed.json.message, /stay in the line/);
+      assert.equal((await as.admin.get(`/api/applications/${kiran}`)).json.application.status, 'forwarded');
+    } finally {
+      for (const id of made) await as.super.del(`/api/admin/users/${id}`);
+      await pool.query("DELETE FROM quarters WHERE quarter_type = 'I' AND colony_name IN ('CP', 'Lajpat Nagar', 'AIIMS')");
     }
   });
 });

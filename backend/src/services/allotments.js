@@ -71,22 +71,19 @@ async function allotTo(application, quarter, approver) {
 }
 
 /**
- * Approval = allotment. Picks a vacant quarter of the applicant's type: the first of their colony choices that has one,
- * otherwise any other colony. Returns { allotment, quarter, in_choice } or null when no quarter of the type is vacant.
- * Runs inside the caller's transaction (the quarter row is locked).
+ * Approval = allotment. The applicant gets a vacant quarter of their type in the first of their colony choices that has one:
+ * the 1st choice if it has a vacant quarter, otherwise the 2nd, then the 3rd ... Only their own choices are used: when none of
+ * them has a vacant quarter the applicant is not allotted (null) and stays in the line.
+ * Returns { allotment, quarter, choice_no } or null. Runs inside the caller's transaction (the quarter row is locked).
  */
 export async function autoAllot(application, approver) {
   const type = application.preferred_quarter_type;
   const choices = (await query('SELECT colony_name FROM application_colony_preferences WHERE quarter_application_id = ? ORDER BY priority', [application.id])).map((r) => r.colony_name);
-  let quarter = null;
-  let inChoice = false;
-  for (const colony of choices) {
-    quarter = await first("SELECT * FROM quarters WHERE quarter_type = ? AND status = 'vacant' AND colony_name = ? ORDER BY id LIMIT 1 FOR UPDATE", [type, colony]);
-    if (quarter) { inChoice = true; break; }
+  for (const [i, colony] of choices.entries()) {
+    const quarter = await first("SELECT * FROM quarters WHERE quarter_type = ? AND status = 'vacant' AND colony_name = ? ORDER BY id LIMIT 1 FOR UPDATE", [type, colony]);
+    if (quarter) return { allotment: await allotTo(application, quarter, approver), quarter, choice_no: i + 1 };
   }
-  quarter ??= await first("SELECT * FROM quarters WHERE quarter_type = ? AND status = 'vacant' ORDER BY id LIMIT 1 FOR UPDATE", [type]);
-  if (!quarter) return null;
-  return { allotment: await allotTo(application, quarter, approver), quarter, in_choice: inChoice };
+  return null;
 }
 
 /** Module 7 - record possession: start occupancy, mark the quarter occupied. */

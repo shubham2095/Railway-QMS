@@ -49,7 +49,7 @@ function Queue({ data, reload, setType, setList, list }) {
 
   const approve = async () => {
     if (selected.size === 0) return;
-    if (!window.confirm(`Approve ${selected.size} applicant${selected.size === 1 ? '' : 's'} of ${quarterTypeLabel(type)}? Each one is allotted a vacant quarter right away (their colony choices first), and everyone behind moves up.`)) return;
+    if (!window.confirm(`Approve ${selected.size} applicant${selected.size === 1 ? '' : 's'} of ${quarterTypeLabel(type)}? Each one is allotted a vacant quarter right away: in their 1st choice colony if it has one, otherwise the 2nd, then the 3rd. Applicants with none of their choices vacant stay in the line.`)) return;
     const ids = [...selected].sort((a, b) => ranks.get(a) - ranks.get(b));
     const res = await act.run(() => api.post('/approval-queue/approve', { application_ids: ids, remarks }));
     if (res) { flash.success(res.message); setResult(res); setSelected(new Set()); setRemarks(''); setCount(''); reload(); refresh(); }
@@ -110,13 +110,13 @@ function Queue({ data, reload, setType, setList, list }) {
                 <span className="font-medium text-ink">{a.employee_name ?? 'Applicant'}</span>
                 <span className="text-slate-600">
                   Quarter <Link to={`/quarters/${a.quarter_id}`} className="mono text-rail hover:underline">{a.quarter_number}</Link>
-                  {a.colony_name ? ` · ${a.colony_name}` : ''}{!a.in_choice && <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">not one of their choices</span>}
+                  {a.colony_name ? ` · ${a.colony_name}` : ''}<span className="ml-2 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">{['1st', '2nd', '3rd', '4th', '5th'][a.choice_no - 1] ?? `${a.choice_no}th`} choice</span>
                 </span>
                 <Link to={`/allotments/${a.allotment_id}`} className="mono text-xs text-rail hover:underline">{a.allotment_order_no}</Link>
               </li>
             ))}
           </ul>
-          {result.skipped > 0 && <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">{result.skipped} could not be allotted (no vacant quarter) and stay in the line.</p>}
+          {result.skipped > 0 && <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">{result.skipped} could not be allotted (no vacant quarter in any of their chosen colonies) and stay in the line.</p>}
         </Card>
       )}
 
@@ -124,6 +124,12 @@ function Queue({ data, reload, setType, setList, list }) {
         subtitle="Rank 1 is the highest priority. Select how many from the top to approve — each is allotted a quarter at once; the rest move up.">
         {total === 0 ? <div className="p-5 text-sm text-slate-400">{filtered ? 'Nobody in this line matches the filters.' : 'Nobody is waiting for approval for this quarter type.'}</div> : (
           <>
+            {filtered && (
+              <div className="border-b border-amber-200 bg-amber-50 px-5 py-2 text-xs text-amber-800">
+                Showing only <b>{[filters.service_type === 'essential' ? 'Essential' : filters.service_type === 'non_essential' ? 'Non-essential' : null, filters.category ? CATEGORIES[filters.category] : null].filter(Boolean).join(' · ')}</b>
+                {' '}— {total} of {inLine} in the line. &ldquo;Select from the top&rdquo;, &ldquo;Top 10% / 20%&rdquo;, the select-all box and <b>Approve &amp; allot</b> apply to these {total} only; the others stay in the line.
+              </div>
+            )}
             <div className="flex flex-wrap items-center gap-2 border-b border-edge px-5 py-3 text-sm">
               <span className="text-slate-500">Select from the top:</span>
               <input type="number" min="1" max={open.length} placeholder="N" className="input mt-0 w-20" value={count}

@@ -166,9 +166,9 @@ export async function rejectByAdmin(application, officer, remarks = null) {
 
 /**
  * The admin approves applications of the line in one go (e.g. the top 10% / 20%) and approval = allotment: each approved
- * applicant is given a vacant quarter at once (their colony choices first). Those for whom no quarter of the type is vacant
- * stay in the line. Nothing is applied when an id is not waiting for approval, or when no quarter at all can be allotted.
- * Returns { allotted: [{ application, allotment, quarter, in_choice }], skipped: [application] }.
+ * applicant is given a vacant quarter at once, in the first of their colony choices that has one (1st choice, else 2nd, ...). Those for whom none of their choices has a vacant quarter
+ * stay in the line. Nothing is applied when an id is not waiting for approval, or when nobody can be allotted a quarter.
+ * Returns { allotted: [{ application, allotment, quarter, choice_no }], skipped: [application] }.
  */
 export function approveBatch(ids, officer, remarks = null) {
   return transaction(async () => {
@@ -193,13 +193,13 @@ export function approveBatch(ids, officer, remarks = null) {
       if (!result) { skipped.push(application); continue; }
       await update('quarter_applications', application.id, { decided_by: officer.id, decided_at: nowStr(), remarks });
       await audit('application.decide', subject('application', application.id), 'Approved and a quarter allotted', {
-        remarks, quarter: result.quarter.quarter_number, colony: result.quarter.colony_name, in_choice: result.in_choice,
+        remarks, quarter: result.quarter.quarter_number, colony: result.quarter.colony_name, choice_no: result.choice_no,
       });
       allotted.push({ application: await find('quarter_applications', application.id), employee_name: (await userOfProfile(application.employee_profile_id))?.name ?? null, ...result });
     }
     if (!allotted.length) {
       const types = [...new Set(applications.map((a) => `Type-${a.preferred_quarter_type}`))].join(', ');
-      throw new DomainError(`There is no vacant ${types} quarter to allot, so nobody was approved. They stay in the line.`, 'application_ids');
+      throw new DomainError(`None of the chosen colonies has a vacant ${types} quarter, so nobody was approved. They stay in the line.`, 'application_ids');
     }
     return { allotted, skipped };
   });

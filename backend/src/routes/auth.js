@@ -10,6 +10,7 @@ import { STEP_FOR_ROLE } from '../domain.js';
 import { authenticate, clearSession, issueSession, loadAuthUser, resolveSession } from '../middleware/auth.js';
 import { audit, subject } from '../services/audit.js';
 import { isProfileComplete, missingProfileFields } from '../services/profile.js';
+import { officerProfileMissing } from '../services/officerProfile.js';
 import { HttpError, emailField, hrmsIdField, phoneField, reqStr, validate } from '../utils/http.js';
 import { sendMail } from '../services/mailer.js';
 
@@ -69,6 +70,7 @@ export async function mePayload(user) {
     }
   }
 
+  const officerMissing = user.roles.includes('officer') ? await officerProfileMissing(user.profile) : null;
   return {
     user: {
       id: user.id,
@@ -79,8 +81,8 @@ export async function mePayload(user) {
       roles: user.roles,
       permissions: user.permissions,
       profile: user.profile,
-      profile_complete: isProfileComplete(user.profile),
-      missing_profile_fields: missingProfileFields(user.profile),
+      profile_complete: officerMissing ? officerMissing.length === 0 : isProfileComplete(user.profile),
+      missing_profile_fields: officerMissing ?? missingProfileFields(user.profile),
     },
     badges,
   };

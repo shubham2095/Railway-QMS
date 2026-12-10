@@ -38,7 +38,7 @@ export function AuthProvider({ children }) {
     const roles = state.user?.roles ?? [];
     const perms = state.user?.permissions ?? [];
     // Employees (and only employees) must finish their profile before using the rest of the app.
-    const needsProfile = Boolean(state.user) && roles.length > 0 && roles.every((r) => r === 'employee') && !state.user.profile_complete;
+    const needsProfile = Boolean(state.user) && roles.length > 0 && roles.every((r) => r === 'employee' || r === 'officer') && !state.user.profile_complete;
     return {
       ...state,
       needsProfile,

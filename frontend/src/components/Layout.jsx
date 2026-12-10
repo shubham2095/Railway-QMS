@@ -100,7 +100,7 @@ export default function Layout() {
               <NavItem to="/vacations" icon="exit" badge={badges.clearances_for_me ?? 0} onClick={close}>Vacations</NavItem>
               <NavItem to="/certificates" icon="seal" onClick={close}>Certificates</NavItem>
               <NavItem to="/notifications" icon="bell" onClick={close}>Notifications</NavItem>
-              {hasRole('officer') ? <NavItem to="/change-password" icon="user" onClick={close}>My Account</NavItem> : <NavItem to="/profile" icon="user" onClick={close}>{canApply ? 'My Profile' : 'My Account'}</NavItem>}
+              {hasRole('officer') ? <><NavItem to="/profile" icon="user" onClick={close}>My Profile</NavItem><NavItem to="/change-password" icon="user" onClick={close}>My Account</NavItem></> : <NavItem to="/profile" icon="user" onClick={close}>{canApply ? 'My Profile' : 'My Account'}</NavItem>}
             </Section>
 
             {hasRole('quarter_clerk', 'estate_officer', 'admin', 'super_admin') && (

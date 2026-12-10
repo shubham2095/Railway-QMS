@@ -12,6 +12,7 @@ import { requireApplicant, requirePermission } from '../middleware/auth.js';
 import * as applications from '../services/applications.js';
 import { DomainError, HttpError, abortUnless, bool, idParam, optStr, reqEnum, reqStr, validate } from '../utils/http.js';
 import { parseJson } from '../utils/helpers.js';
+import { OFFICER_DOCS, officerDocuments } from '../services/officerProfile.js';
 import { isProfileComplete, missingProfileFields } from '../services/profile.js';
 import { preferencesFor } from '../services/colonyPreferences.js';
 import { paginate } from '../utils/paginate.js';
@@ -193,6 +194,7 @@ router.get('/:id', async (req, res) => {
       WHERE documentable_type = 'application' AND documentable_id = ? ORDER BY id`,
     [app.id],
   );
+  if (app.applicant_kind === 'officer') documents.push(...Object.values(await officerDocuments(app.employee_profile_id)).filter(Boolean).map((d) => ({ ...d, title: OFFICER_DOCS.find((x) => x.category === d.category)?.label ?? d.category })));
   const allotment = await first(
     `SELECT al.id, al.allotment_order_no, al.status, q.quarter_number
        FROM allotments al JOIN quarters q ON q.id = al.quarter_id WHERE al.quarter_application_id = ?`,

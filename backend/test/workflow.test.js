@@ -1824,30 +1824,40 @@ describe('officers: their own form, their own line in the approval queue', () =>
     for (const n of ['posting_order', 'charge_assumption', 'handover_takeover', 'payslip']) if (!skip.includes(n)) fd.append(n, new Blob(['%PDF-1.1 doc'], { type: 'application/pdf' }), `${n}.pdf`);
     return fd;
   };
-  const officerForm = (over = {}) => ({
+  // the profile: service / posting details + the four documents
+  const profileForm = (over = {}) => ({
     designation: 'Sr. DEN/Co-ord', pay_level: 'Level-14', pay_index: 1, pf_account_no: 'PF778899', attached_with: 'ADRM/Delhi', tele_no: '011-23345678',
     date_of_reporting: '2026-10-01', posting_letter_no: 'E(O)/2026/145', posting_letter_date: '2026-09-20',
-    residence: 'private', accommodation_details: 'Transit flat at S E Road, Delhi', reported_within_year: false, accommodation_type: 'type_iv',
-    colony_1: 'Railway Colony B', has_house: false, agrees_to_rules: true, ...over,
+    residence: 'private', accommodation_details: 'Transit flat at S E Road, Delhi', reported_within_year: false,
+    has_house: false, agrees_to_rules: true, ...over,
   });
+  // the quarter application: the accommodation wanted and the localities
+  const officerForm = (over = {}) => ({ accommodation_type: 'type_iv', colony_1: 'Railway Colony B', ...over });
 
-  test('sign up as an officer, apply with the officer form, the clerk checks it, the admin approves it and a quarter is allotted', async () => {
+  test('sign up as a gazetted employee, complete the profile, apply, the clerk checks it, the admin approves it and a quarter is allotted', async () => {
     const c = client();
     const reg = await c.post('/api/auth/register', { name: 'Anil Officer', email: 'anil.officer@rqms.test', mobile: '9876500777', hrms_id: 'OFC001', account_type: 'officer', password: 'longenough1', password_confirmation: 'longenough1' });
     assert.equal(reg.status, 201, reg.text);
     assert.equal((await c.post('/api/auth/register', { name: 'X', email: 'x.officer@rqms.test', mobile: '9876500778', hrms_id: 'OFC002', account_type: 'chairman', password: 'longenough1', password_confirmation: 'longenough1' })).status, 422, 'only employee or officer');
     const me = (await c.login('anil.officer@rqms.test', 'longenough1')).user;
     assert.deepEqual(me.roles, ['officer']);
+    assert.equal(me.profile_complete, false, 'the profile has to be completed first');
     try {
       // the two forms are not interchangeable
-      assert.equal((await as.employee.form('/api/officer-applications', officerFd(officerForm()))).status, 403, 'employees do not use the officer form');
+      assert.equal((await as.employee.form('/api/officer-profile', officerFd(profileForm()))).status, 403, 'employees do not use the gazetted employee profile');
+      assert.equal((await as.employee.post('/api/officer-applications', officerForm())).status, 403, 'employees do not use the gazetted employee form');
       const wrong = await c.form('/api/applications', Object.assign(new FormData(), {}));
       assert.equal(wrong.status, 422);
       assert.match(wrong.json.message, /gazetted employee form/i);
 
-      // every field of the form is checked
+      // no application before the profile is complete
+      const early = await c.post('/api/officer-applications', officerForm());
+      assert.equal(early.status, 422);
+      assert.match(early.json.message, /complete your profile first/i);
+
+      // every field of the profile is checked
       const bad = async (over, field, why) => {
-        const r = await c.form('/api/officer-applications', officerFd(officerForm(over)));
+        const r = await c.form('/api/officer-profile', officerFd(profileForm(over)));
         assert.equal(r.status, 422, why);
         assert.ok(r.json.errors[field], `${field}: ${why}`);
       };
@@ -1860,22 +1870,40 @@ describe('officers: their own form, their own line in the approval queue', () =>
       await bad({ date_of_reporting: '2999-01-01' }, 'date_of_reporting', 'not in the future');
       await bad({ posting_letter_date: '' }, 'posting_letter_date', 'posting order date');
       await bad({ reported_within_year: true }, 'previous_registration_no', 'a previous registration is asked for');
-      await bad({ accommodation_type: 'transit' }, 'entitled_type', 'transit needs the quarter type of the entitlement');
-      await bad({ accommodation_type: 'type_v_above', entitled_type: 'III' }, 'entitled_type', 'Type V and above: V, VI or VII');
-      await bad({ accommodation_type: 'penthouse' }, 'accommodation_type', 'from the list');
       await bad({ has_house: true }, 'house_locality', 'a house declared needs its details');
       await bad({ agrees_to_rules: false }, 'agrees_to_rules', 'the declaration must be accepted');
-      await bad({ colony_1: 'Nowhere' }, 'colony_1', 'localities come from the quarter master');
-      await bad({ colony_1: '' }, 'colony_1', 'the 1st locality is required');
-
       for (const n of ['posting_order', 'charge_assumption', 'handover_takeover', 'payslip']) {
-        const r = await c.form('/api/officer-applications', officerFd(officerForm(), [n]));
+        const r = await c.form('/api/officer-profile', officerFd(profileForm(), [n]));
         assert.equal(r.status, 422, `${n} is required`);
         assert.ok(r.json.errors[n]);
       }
-      const ok = await c.form('/api/officer-applications', officerFd(officerForm()));
+      assert.equal((await c.get('/api/auth/me')).json.user.profile_complete, false, 'nothing was saved by the failed attempts');
+
+      const saved = await c.form('/api/officer-profile', officerFd(profileForm()));
+      assert.equal(saved.status, 200, saved.text);
+      assert.equal((await c.get('/api/auth/me')).json.user.profile_complete, true);
+      // a later edit does not need the documents again
+      assert.equal((await c.form('/api/officer-profile', officerFd(profileForm({ designation: 'Sr. DEN/Coord' }), ['posting_order', 'charge_assumption', 'handover_takeover', 'payslip']))).status, 200);
+      const prof = (await c.get('/api/officer-profile')).json;
+      assert.equal(prof.profile.designation, 'Sr. DEN/Coord');
+      assert.equal(prof.profile.last_pay_drawn, 144200);
+      assert.deepEqual(prof.missing, []);
+
+      // every field of the application is checked
+      const badApp = async (over, field, why) => {
+        const r = await c.post('/api/officer-applications', officerForm(over));
+        assert.equal(r.status, 422, why);
+        assert.ok(r.json.errors[field], `${field}: ${why}`);
+      };
+      await badApp({ accommodation_type: 'transit' }, 'entitled_type', 'transit needs the quarter type of the entitlement');
+      await badApp({ accommodation_type: 'type_v_above', entitled_type: 'III' }, 'entitled_type', 'Type V and above: V, VI or VII');
+      await badApp({ accommodation_type: 'penthouse' }, 'accommodation_type', 'from the list');
+      await badApp({ colony_1: 'Nowhere' }, 'colony_1', 'localities come from the quarter master');
+      await badApp({ colony_1: '' }, 'colony_1', 'the 1st locality is required');
+
+      const ok = await c.post('/api/officer-applications', officerForm());
       assert.equal(ok.status, 201, ok.text);
-      assert.equal((await c.form('/api/officer-applications', officerFd(officerForm()))).status, 422, 'one application at a time');
+      assert.equal((await c.post('/api/officer-applications', officerForm())).status, 422, 'one application at a time');
 
       // the clerk checks it like any application; it carries no points
       const listed = (await as.clerk.get('/api/applications?status=submitted')).json.data.find((a) => a.id === ok.json.id);
@@ -1884,7 +1912,8 @@ describe('officers: their own form, their own line in the approval queue', () =>
       const detail = (await c.get(`/api/applications/${ok.json.id}`)).json;
       assert.equal(detail.application.status, 'forwarded');
       assert.equal(detail.application.priority_score, 0);
-      assert.equal(detail.officer.designation, 'Sr. DEN/Co-ord');
+      assert.equal(detail.officer.designation, 'Sr. DEN/Coord');
+      assert.equal(detail.documents.length, 4, 'the profile documents are with the application');
       assert.equal(detail.officer.quarter_type, 'IV');
       assert.match(ok.json.reference_no, /^\d{8}-FR-IV-\d{4}$/, 'DDMMYYYY-FR-quarter type-number (gazetted: no category / service type)');
       assert.equal(detail.officer.name, 'Anil Officer');

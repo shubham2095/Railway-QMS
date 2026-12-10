@@ -94,6 +94,7 @@ CREATE TABLE employee_profiles (
   date_of_appointment  DATE NULL,                              -- first appointment in the railways
   retirement_date      DATE NULL,
   category_certificate_id BIGINT UNSIGNED NULL,                        -- documents.id of the SC/ST / Handicap-Divyangjan certificate (required unless GENERAL)
+  officer_data           LONGTEXT NULL,                               -- gazetted employee: service / posting details of the profile (JSON)
   payslip_id              BIGINT UNSIGNED NULL,                        -- documents.id of the latest payslip (always required)
   service_certificate_id  BIGINT UNSIGNED NULL,                        -- documents.id of the service certificate (always required)
   has_active_allotment TINYINT(1) NOT NULL DEFAULT 0,

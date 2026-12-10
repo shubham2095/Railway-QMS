@@ -220,6 +220,7 @@ const MIGRATIONS = [
       return changed;
     },
   },
+  addColumn('employee_profiles', 'officer_data', 'LONGTEXT NULL'),
   addColumn('employee_profiles', 'payslip_id', 'BIGINT UNSIGNED NULL AFTER service_certificate_id'),
   addColumn('employee_profiles', 'date_of_appointment', 'DATE NULL AFTER date_of_joining'),
   {

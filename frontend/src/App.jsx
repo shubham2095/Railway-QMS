@@ -20,8 +20,7 @@ import Notifications from './pages/Notifications.jsx';
 import Signup from './pages/Signup.jsx';
 import ForgotPassword from './pages/ForgotPassword.jsx';
 import ChangePassword from './pages/ChangePassword.jsx';
-import ProfileEdit from './pages/ProfileEdit.jsx';
-import ProfileShow from './pages/ProfileShow.jsx';
+import { ProfileEditRoute, ProfileShowRoute } from './pages/OfficerProfile.jsx';
 import QuarterDetail from './pages/QuarterDetail.jsx';
 import QuarterForm from './pages/QuarterForm.jsx';
 import Quarters from './pages/Quarters.jsx';
@@ -87,9 +86,9 @@ export default function App() {
         <Route path="/" element={<Navigate to="/dashboard" replace />} />
         <Route path="/dashboard" element={<Dashboard />} />
 
-        <Route path="/profile" element={<ProfileShow />} />
+        <Route path="/profile" element={<ProfileShowRoute />} />
         <Route path="/change-password" element={<ChangePassword />} />
-        <Route path="/profile/edit" element={<ProfileEdit />} />
+        <Route path="/profile/edit" element={<ProfileEditRoute />} />
 
         <Route path="/applications" element={<Applications />} />
         <Route path="/applications/new" element={<Guard applicant><ApplicationForm /></Guard>} />

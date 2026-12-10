@@ -1,7 +1,7 @@
 import { find, first, insert, query, transaction, update } from '../db.js';
 import { quarterTypeLabel } from '../domain.js';
 import { DomainError } from '../utils/http.js';
-import { compactDate, randomUpper } from '../utils/helpers.js';
+import { ddmmyyyy, randomUpper } from '../utils/helpers.js';
 import { nowStr } from '../utils/dates.js';
 import { audit, subject } from './audit.js';
 import { notify } from './notifications.js';
@@ -24,6 +24,21 @@ export async function assertNotOwnApplication(application, actor, verb = 'decide
   }
 }
 
+/**
+ * The priority number: DDMMYYYY-FR|BT-quarter type-[SCST|DIV]-[ES|NES]-unique number
+ *   FR = living in a private (own / rented) house, BT = living in a government quarter; SC/ST and Divyangjan add a mark, General adds nothing;
+ *   ES / NES = essential / non-essential service (gazetted employees have no service type, so it is left out for them).
+ */
+async function newPriorityNumber({ residence, quarterType, category, serviceType }) {
+  const parts = [ddmmyyyy(), residence === 'private' ? 'FR' : residence ? 'BT' : null, String(quarterType).replace(/-/g, ''),
+    category === 'SC_ST' ? 'SCST' : category === 'VIKLANG' ? 'DIV' : null,
+    serviceType === 'essential' ? 'ES' : serviceType === 'non_essential' ? 'NES' : null].filter(Boolean);
+  for (;;) {
+    const number = `${parts.join('-')}-${String(Math.floor(Math.random() * 9000) + 1000)}`;
+    if (!(await first('SELECT id FROM quarter_applications WHERE reference_no = ?', [number]))) return number;
+  }
+}
+
 /** Module 3 - an employee submits an application. */
 export async function submitApplication(profile, user, data) {
   // One application at a time: an employee joins the line once, not once per quarter type / colony.
@@ -42,7 +57,10 @@ export async function submitApplication(profile, user, data) {
     );
   }
   const id = await insert('quarter_applications', {
-    reference_no: `APP-${compactDate()}-${randomUpper(5)}`,
+    reference_no: await newPriorityNumber({
+      residence: data.residence ?? profile.address_type, quarterType: data.preferred_quarter_type,
+      category: data.residence ? null : profile.category, serviceType: data.residence ? null : profile.service_type,
+    }),
     employee_profile_id: profile.id,
     preferred_quarter_type: data.preferred_quarter_type,
     preferred_colony: data.colonies?.[0] ?? null, // first choice, kept on the application for quick display

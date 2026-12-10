@@ -10,7 +10,7 @@ import { useAction, useApi } from '../lib/hooks.js';
 
 const EMPTY = {
   designation: '', pay_level: '', pay_index: '', pf_account_no: '', attached_with: '', tele_no: '', date_of_reporting: '', posting_letter_no: '', posting_letter_date: '',
-  accommodation_details: '', reported_within_year: false, previous_registration_no: '', accommodation_type: '', entitled_type: '',
+  residence: '', accommodation_details: '', reported_within_year: false, previous_registration_no: '', accommodation_type: '', entitled_type: '',
   has_house: false, house_locality: '', house_plot_size: '', house_floor_area: '', house_monthly_rent: '', agrees_to_rules: false,
 };
 
@@ -96,6 +96,14 @@ export default function OfficerApplicationForm() {
                 <div />
                 <div><label className="lbl" htmlFor="posting_letter_no">7. Letter no. under which posting orders issued<Required /></label><input id="posting_letter_no" className="input" required maxLength={100} value={f.posting_letter_no} onChange={set('posting_letter_no')} /></div>
                 <div><label className="lbl" htmlFor="posting_letter_date">Date of the letter<Required /></label><input id="posting_letter_date" type="date" className="input" required max={todayIso()} value={f.posting_letter_date} onChange={set('posting_letter_date')} /></div>
+                <div className="sm:col-span-2">
+                  <label className="lbl" htmlFor="residence">Where do you live now?<Required /></label>
+                  <select id="residence" className="input" required value={f.residence} onChange={set('residence')}>
+                    <option value="">Select</option>
+                    <option value="private">Private house (own / rented)</option>
+                    <option value="govt_quarter">Government quarter</option>
+                  </select>
+                </div>
                 <div className="sm:col-span-2"><label className="lbl" htmlFor="accommodation_details">8. Details of railway accommodation in occupation, or outside Delhi<Required /></label><textarea id="accommodation_details" rows="2" className="input" required maxLength={500} value={f.accommodation_details} onChange={set('accommodation_details')} /></div>
                 <fieldset className="sm:col-span-2 space-y-2">
                   <legend className="lbl">9. Have you been reported in DLI Area within one year?<Required /></legend>

@@ -27,6 +27,7 @@ const schema = z
     date_of_reporting: reqDate('date of reporting in Delhi Area'),
     posting_letter_no: reqStr('posting order letter no.', 100),
     posting_letter_date: reqDate('posting order letter date'),
+    residence: reqEnum('current residence', ['private', 'govt_quarter']),
     accommodation_details: reqStr('details of railway accommodation', 500),
     reported_within_year: bool,
     previous_registration_no: optStr('previous registration no. / house no.', 100),
@@ -122,7 +123,7 @@ async function handle(req, res) {
   };
   const application = await transaction(async () => {
     await update('employee_profiles', profile.id, { designation: data.designation, pf_number: data.pf_account_no });
-    const created = await applications.submitApplication(profile, req.user, { preferred_quarter_type: type, colonies });
+    const created = await applications.submitApplication(profile, req.user, { preferred_quarter_type: type, colonies, residence: data.residence });
     await update('quarter_applications', created.id, { applicant_kind: 'officer', officer_data: JSON.stringify(officerData) });
     for (const d of DOCS) {
       const file = req.files[d.field][0];

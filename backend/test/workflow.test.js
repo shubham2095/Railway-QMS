@@ -195,7 +195,9 @@ describe('one open application per employee', () => {
     const r = await as.employee.form('/api/applications', fd);
     assert.equal(r.status, 422);
     assert.match(r.json.message, /already have an application in progress/);
-    assert.equal((await as.employee.get('/api/applications')).json.data.length, 1);
+    const mine = (await as.employee.get('/api/applications')).json.data;
+    assert.equal(mine.length, 1);
+    assert.match(mine[0].reference_no, /^\d{8}-(FR|BT)-[IV]+(-SCST|-DIV)?-(ES|NES)-\d{4}$/, 'DDMMYYYY-FR|BT-quarter type-[category]-ES|NES-number');
   });
 });
 
@@ -1825,7 +1827,7 @@ describe('officers: their own form, their own line in the approval queue', () =>
   const officerForm = (over = {}) => ({
     designation: 'Sr. DEN/Co-ord', pay_level: 'Level-14', pay_index: 1, pf_account_no: 'PF778899', attached_with: 'ADRM/Delhi', tele_no: '011-23345678',
     date_of_reporting: '2026-10-01', posting_letter_no: 'E(O)/2026/145', posting_letter_date: '2026-09-20',
-    accommodation_details: 'Transit flat at S E Road, Delhi', reported_within_year: false, accommodation_type: 'type_iv',
+    residence: 'private', accommodation_details: 'Transit flat at S E Road, Delhi', reported_within_year: false, accommodation_type: 'type_iv',
     colony_1: 'Railway Colony B', has_house: false, agrees_to_rules: true, ...over,
   });
 
@@ -1850,6 +1852,7 @@ describe('officers: their own form, their own line in the approval queue', () =>
         assert.ok(r.json.errors[field], `${field}: ${why}`);
       };
       for (const f of ['designation', 'pf_account_no', 'attached_with', 'tele_no', 'posting_letter_no', 'accommodation_details']) await bad({ [f]: '' }, f, `${f} is required`);
+      await bad({ residence: '' }, 'residence', 'where the officer lives now');
       await bad({ pay_level: '' }, 'pay_level', 'pay level is required');
       await bad({ pay_index: '' }, 'pay_index', 'the cell of the pay matrix is required');
       await bad({ pay_level: 'Level-17', pay_index: 2 }, 'pay_index', 'the cell must exist in that level');
@@ -1883,6 +1886,7 @@ describe('officers: their own form, their own line in the approval queue', () =>
       assert.equal(detail.application.priority_score, 0);
       assert.equal(detail.officer.designation, 'Sr. DEN/Co-ord');
       assert.equal(detail.officer.quarter_type, 'IV');
+      assert.match(ok.json.reference_no, /^\d{8}-FR-IV-\d{4}$/, 'DDMMYYYY-FR-quarter type-number (gazetted: no category / service type)');
       assert.equal(detail.officer.name, 'Anil Officer');
       assert.equal(detail.officer.last_pay_drawn, 144200, 'Level 14, cell 1 of the 7th CPC pay matrix');
       assert.equal(detail.officer.hrms_id, 'OFC001');

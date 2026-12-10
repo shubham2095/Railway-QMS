@@ -18,6 +18,10 @@ export function randomUpper(n) {
 export const compactDate = (d = new Date()) =>
   `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
 
+/** DDMMYYYY */
+export const ddmmyyyy = (d = new Date()) =>
+  `${String(d.getDate()).padStart(2, '0')}${String(d.getMonth() + 1).padStart(2, '0')}${d.getFullYear()}`;
+
 export const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
 
 export function parseJson(v) {

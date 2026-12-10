@@ -9,7 +9,7 @@ import { fmtDate, todayIso } from '../lib/format.js';
 import { useAction, useApi } from '../lib/hooks.js';
 
 const EMPTY = {
-  designation: '', last_pay_drawn: '', pf_account_no: '', attached_with: '', tele_no: '', date_of_reporting: '', posting_letter_no: '', posting_letter_date: '',
+  designation: '', pay_level: '', pay_index: '', pf_account_no: '', attached_with: '', tele_no: '', date_of_reporting: '', posting_letter_no: '', posting_letter_date: '',
   accommodation_details: '', reported_within_year: false, previous_registration_no: '', accommodation_type: '', entitled_type: '',
   has_house: false, house_locality: '', house_plot_size: '', house_floor_area: '', house_monthly_rent: '', agrees_to_rules: false,
 };
@@ -57,7 +57,7 @@ export default function OfficerApplicationForm() {
 
   return (
     <Async q={q}>
-      {({ officer, accommodation_types: types }) => {
+      {({ officer, pay_matrix: matrix, accommodation_types: types }) => {
         const chosen = types.find((t) => t.value === f.accommodation_type);
         const qType = quarterTypeOf(f);
         return (
@@ -69,7 +69,20 @@ export default function OfficerApplicationForm() {
                 <Fixed label="1. Name (in block letters)">{String(officer.name ?? '').toUpperCase()}</Fixed>
                 <Fixed label="HRMS ID">{officer.hrms_id}</Fixed>
                 <div><label className="lbl" htmlFor="designation">2. Designation<Required /></label><input id="designation" className="input" required maxLength={255} value={f.designation} onChange={set('designation')} /></div>
-                <div><label className="lbl" htmlFor="last_pay_drawn">3. Last pay drawn (₹)<Required /></label><input id="last_pay_drawn" type="number" min="1" step="1" className="input" required value={f.last_pay_drawn} onChange={set('last_pay_drawn')} /></div>
+                <div>
+                  <label className="lbl" htmlFor="pay_level">3. Last pay drawn: Pay level (7th CPC pay matrix)<Required /></label>
+                  <select id="pay_level" className="input" required value={f.pay_level} onChange={(e) => setF((s) => ({ ...s, pay_level: e.target.value, pay_index: '' }))}>
+                    <option value="">Select pay level</option>
+                    {Object.keys(matrix).map((l) => <option key={l} value={l}>{l.replace('Level-', 'Level ')}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="lbl" htmlFor="pay_index">Basic pay in that level (cell)<Required /></label>
+                  <select id="pay_index" className="input" required disabled={!f.pay_level} value={f.pay_index} onChange={set('pay_index')}>
+                    <option value="">{f.pay_level ? 'Select basic pay' : 'Select the pay level first'}</option>
+                    {(matrix[f.pay_level] ?? []).map((v, i) => <option key={i} value={i + 1}>{`Cell ${i + 1} — ₹${v.toLocaleString('en-IN')}`}</option>)}
+                  </select>
+                </div>
                 <div><label className="lbl" htmlFor="pf_account_no">4. P.F. account no.<Required /></label><input id="pf_account_no" className="input mono" required maxLength={25} value={f.pf_account_no} onChange={set('pf_account_no')} /></div>
                 <Fixed label="Ph no.">{officer.mobile}</Fixed>
                 <div><label className="lbl" htmlFor="attached_with">5. Officer / authority attached with<Required /></label><input id="attached_with" className="input" required maxLength={255} value={f.attached_with} onChange={set('attached_with')} /></div>

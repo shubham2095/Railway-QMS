@@ -7,6 +7,7 @@ import { find, insert, query, transaction, update } from '../db.js';
 import { OFFICER_ACCOMMODATION, OFFICER_ENTITLED_TYPES, QUARTER_TYPES, isOfferedColony, officerQuarterType } from '../domain.js';
 import { requireRole } from '../middleware/auth.js';
 import { ALLOWED, upload } from './applications.js';
+import { PAY_MATRIX } from '../services/payMatrix.js';
 import * as applications from '../services/applications.js';
 import { todayStr } from '../utils/dates.js';
 import { HttpError, bool, optNum, optStr, reqDate, reqEnum, reqStr, validate } from '../utils/http.js';
@@ -18,7 +19,8 @@ router.use(requireRole('officer'));
 const schema = z
   .object({
     designation: reqStr('designation', 255),
-    last_pay_drawn: z.preprocess((v) => (v === '' || v === null ? undefined : v), z.coerce.number({ error: 'The last pay drawn field is required.' }).min(1, 'The last pay drawn must be at least 1.').max(10_000_000)),
+    pay_level: reqEnum('pay level', Object.keys(PAY_MATRIX)),
+    pay_index: z.preprocess((v) => (v === '' || v === null ? undefined : v), z.coerce.number({ error: 'The pay in the level field is required.' }).int().min(1, 'The pay in the level field is required.')),
     pf_account_no: reqStr('P.F. account no.', 25).pipe(z.string().regex(/^[A-Za-z0-9/-]+$/, 'The P.F. account no. may have only letters, digits, / and -.')),
     attached_with: reqStr('officer / authority attached with', 255),
     tele_no: reqStr('tele no.', 20).pipe(z.string().regex(/^[0-9 +()-]{5,20}$/, 'Enter a valid tele no. (digits, spaces, + - ( )).')),
@@ -42,6 +44,7 @@ const schema = z
   .superRefine((d, ctx) => {
     const add = (path, message) => ctx.addIssue({ code: 'custom', path: [path], message });
     const need = (field, label) => { if (d[field] === undefined || d[field] === '') add(field, `The ${label} field is required.`); };
+    if (PAY_MATRIX[d.pay_level] && d.pay_index > PAY_MATRIX[d.pay_level].length) add('pay_index', `${d.pay_level} has only ${PAY_MATRIX[d.pay_level].length} cells in the pay matrix.`);
     if (!d.agrees_to_rules) add('agrees_to_rules', 'You have to confirm that you have gone through the rules and agree to abide by them.');
     if (d.date_of_reporting > todayStr()) add('date_of_reporting', 'The date of reporting cannot be in the future.');
     if (d.posting_letter_date > todayStr()) add('posting_letter_date', 'The posting order date cannot be in the future.');
@@ -57,6 +60,7 @@ const schema = z
 router.get('/options', (req, res) => {
   res.json({
     officer: { name: req.user.name, mobile: req.user.mobile, email: req.user.email, hrms_id: req.user.hrms_id },
+    pay_matrix: PAY_MATRIX,
     accommodation_types: Object.entries(OFFICER_ACCOMMODATION).map(([value, label]) => ({ value, label, entitled_types: OFFICER_ENTITLED_TYPES[value] ?? null })),
   });
 });
@@ -112,6 +116,7 @@ async function handle(req, res) {
 
   const officerData = {
     ...Object.fromEntries(Object.entries(data).filter(([k]) => !k.startsWith('colony_'))),
+    last_pay_drawn: PAY_MATRIX[data.pay_level][data.pay_index - 1], // the basic pay of that cell of the 7th CPC pay matrix
     quarter_type: type,
     name: req.user.name, mobile: req.user.mobile, email: req.user.email, hrms_id: req.user.hrms_id,
   };

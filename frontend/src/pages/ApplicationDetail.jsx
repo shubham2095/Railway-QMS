@@ -57,7 +57,7 @@ export default function ApplicationDetail() {
                     <Dl label="1. Name">{String(officer.name ?? '').toUpperCase()}</Dl>
                     <Dl label="HRMS ID" mono>{officer.hrms_id}</Dl>
                     <Dl label="2. Designation">{officer.designation}</Dl>
-                    <Dl label="3. Last pay drawn">{inr(officer.last_pay_drawn)}</Dl>
+                    <Dl label="3. Last pay drawn">{inr(officer.last_pay_drawn)}{officer.pay_level ? ` · ${officer.pay_level.replace('Level-', 'Level ')}, cell ${officer.pay_index}` : ''}</Dl>
                     <Dl label="4. P.F. account no." mono>{officer.pf_account_no}</Dl>
                     <Dl label="Phone">{officer.mobile}</Dl>
                     <Dl label="5. Officer / authority attached with">{officer.attached_with}</Dl>

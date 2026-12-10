@@ -1823,7 +1823,7 @@ describe('officers: their own form, their own line in the approval queue', () =>
     return fd;
   };
   const officerForm = (over = {}) => ({
-    designation: 'Sr. DEN/Co-ord', last_pay_drawn: 185000, pf_account_no: 'PF778899', attached_with: 'ADRM/Delhi', tele_no: '011-23345678',
+    designation: 'Sr. DEN/Co-ord', pay_level: 'Level-14', pay_index: 1, pf_account_no: 'PF778899', attached_with: 'ADRM/Delhi', tele_no: '011-23345678',
     date_of_reporting: '2026-10-01', posting_letter_no: 'E(O)/2026/145', posting_letter_date: '2026-09-20',
     accommodation_details: 'Transit flat at S E Road, Delhi', reported_within_year: false, accommodation_type: 'type_iv',
     colony_1: 'Railway Colony B', has_house: false, agrees_to_rules: true, ...over,
@@ -1850,7 +1850,9 @@ describe('officers: their own form, their own line in the approval queue', () =>
         assert.ok(r.json.errors[field], `${field}: ${why}`);
       };
       for (const f of ['designation', 'pf_account_no', 'attached_with', 'tele_no', 'posting_letter_no', 'accommodation_details']) await bad({ [f]: '' }, f, `${f} is required`);
-      await bad({ last_pay_drawn: '' }, 'last_pay_drawn', 'last pay drawn is required');
+      await bad({ pay_level: '' }, 'pay_level', 'pay level is required');
+      await bad({ pay_index: '' }, 'pay_index', 'the cell of the pay matrix is required');
+      await bad({ pay_level: 'Level-17', pay_index: 2 }, 'pay_index', 'the cell must exist in that level');
       await bad({ tele_no: 'abc' }, 'tele_no', 'a real tele no.');
       await bad({ date_of_reporting: '2999-01-01' }, 'date_of_reporting', 'not in the future');
       await bad({ posting_letter_date: '' }, 'posting_letter_date', 'posting order date');
@@ -1882,6 +1884,7 @@ describe('officers: their own form, their own line in the approval queue', () =>
       assert.equal(detail.officer.designation, 'Sr. DEN/Co-ord');
       assert.equal(detail.officer.quarter_type, 'IV');
       assert.equal(detail.officer.name, 'Anil Officer');
+      assert.equal(detail.officer.last_pay_drawn, 144200, 'Level 14, cell 1 of the 7th CPC pay matrix');
       assert.equal(detail.officer.hrms_id, 'OFC001');
 
       // the officers' line is separate from the staff line of the same type

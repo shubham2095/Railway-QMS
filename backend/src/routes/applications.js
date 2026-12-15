@@ -15,7 +15,7 @@ import { parseJson } from '../utils/helpers.js';
 import { OFFICER_DOCS, officerDocuments } from '../services/officerProfile.js';
 import { isProfileComplete, missingProfileFields } from '../services/profile.js';
 import { preferencesFor } from '../services/colonyPreferences.js';
-import { buildApplicationPdf, rs } from '../services/applicationPdf.js';
+import { appendAttachments, buildApplicationPdf, rs } from '../services/applicationPdf.js';
 import { toDate } from '../utils/dates.js';
 import { paginate } from '../utils/paginate.js';
 
@@ -226,12 +226,20 @@ router.get('/:id/pdf', async (req, res) => {
     ['Quarter type applied for', quarterTypeLabel(app.preferred_quarter_type)], ['Applied on', day(app.applied_at)],
   ] });
 
-  const documents = (await query("SELECT title, original_name FROM documents WHERE documentable_type = 'application' AND documentable_id = ? ORDER BY id", [app.id])).map((d) => d.original_name || d.title);
-  if (app.applicant_kind === 'officer') documents.push(...Object.values(await officerDocuments(app.employee_profile_id)).filter(Boolean).map((d) => `${OFFICER_DOCS.find((x) => x.category === d.category)?.label ?? d.category}: ${d.original_name}`));
-  else for (const id of [p.service_certificate_id, p.payslip_id, p.category_certificate_id]) {
-    const d = id ? await find('documents', id) : null;
-    if (d) documents.push(`${d.title}: ${d.original_name}`);
+  // everything the applicant attached: listed on the form and appended to the PDF
+  const attached = await query("SELECT * FROM documents WHERE documentable_type = 'application' AND documentable_id = ? ORDER BY id", [app.id]);
+  if (app.applicant_kind === 'officer') {
+    for (const d of Object.values(await officerDocuments(app.employee_profile_id)).filter(Boolean)) {
+      const full = await find('documents', d.id);
+      if (full) attached.push({ ...full, title: OFFICER_DOCS.find((x) => x.category === d.category)?.label ?? full.title });
+    }
+  } else {
+    for (const id of [p.service_certificate_id, p.payslip_id, p.category_certificate_id]) {
+      const d = id ? await find('documents', id) : null;
+      if (d) attached.push(d);
+    }
   }
+  const documents = attached.map((d) => (d.title && d.title !== d.original_name ? `${d.title}: ${d.original_name}` : d.original_name));
 
   const progress = [[day(app.applied_at), 'Application submitted by the applicant.']];
   if (app.forwarded_at) progress.push([day(app.forwarded_at), `Checked by the clerk${(await nameOf(app.forwarded_by)) ? ` (${await nameOf(app.forwarded_by)})` : ''} and forwarded to the admin.${app.forward_remarks ? ` Remarks: ${app.forward_remarks}` : ''}`]);
@@ -251,9 +259,10 @@ router.get('/:id/pdf', async (req, res) => {
     documents,
     progress,
   });
+  const withDocs = await appendAttachments(pdf, attached.map((d) => ({ label: d.title && d.title !== d.original_name ? d.title : 'Document', name: d.original_name, file: path.resolve(config.storageDir, d.path) })), path.join(config.storageDir, 'application_documents'));
   res.type('application/pdf');
   res.setHeader('Content-Disposition', `inline; filename="${app.reference_no}.pdf"`);
-  res.send(pdf);
+  res.send(Buffer.from(withDocs));
 });
 
 // GET /api/applications/:id

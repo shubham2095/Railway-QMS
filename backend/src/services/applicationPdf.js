@@ -1,3 +1,6 @@
+import fsp from 'node:fs/promises';
+import path from 'node:path';
+import { PDFDocument as PdfLib, StandardFonts, rgb } from 'pdf-lib';
 import PDFDocument from 'pdfkit';
 
 const INK = '#16202f';
@@ -108,4 +111,58 @@ export function buildApplicationPdf(data) {
     }
     doc.end();
   });
+}
+
+/**
+ * Appends what the applicant attached to the form PDF: PDF files page by page, pictures (JPG / PNG) one per page.
+ * A file that is missing on the server or cannot be read gets a page that says so, so the clerk sees nothing is skipped silently.
+ * attachments: [{ label, name, file }]; base: the only folder files may be read from.
+ */
+export async function appendAttachments(formPdf, attachments, base) {
+  if (!attachments.length) return formPdf;
+  const out = await PdfLib.load(formPdf);
+  const font = await out.embedFont(StandardFonts.Helvetica);
+  const bold = await out.embedFont(StandardFonts.HelveticaBold);
+  const A4 = [595.28, 841.89];
+  const clean = (t) => String(t ?? '').replace(/[^\x20-\x7E]/g, '?'); // the standard font has no accents / Hindi
+
+  const caption = (page, text) => {
+    const { height } = page.getSize();
+    page.drawText(clean(text).slice(0, 120), { x: 28, y: height - 16, size: 8, font: bold, color: rgb(0.12, 0.23, 0.37) });
+  };
+  const note = (label, name, message) => {
+    const page = out.addPage(A4);
+    caption(page, `Attachment: ${label} (${name})`);
+    page.drawText(clean(message), { x: 56, y: A4[1] / 2, size: 11, font, color: rgb(0.7, 0.1, 0.1) });
+  };
+
+  for (const a of attachments) {
+    try {
+      const resolved = path.resolve(a.file);
+      if (!resolved.startsWith(path.resolve(base) + path.sep)) throw new Error('outside');
+      let bytes;
+      try { bytes = await fsp.readFile(resolved); } catch { note(a.label, a.name, 'This file is no longer on the server, so it could not be attached.'); continue; }
+      const ext = path.extname(resolved).toLowerCase();
+      if (ext === '.pdf') {
+        const src = await PdfLib.load(bytes, { ignoreEncryption: true });
+        const pages = await out.copyPages(src, src.getPageIndices());
+        pages.forEach((pg, i) => { out.addPage(pg); if (i === 0) caption(pg, `Attachment: ${a.label} (${a.name})`); });
+      } else if (['.jpg', '.jpeg', '.png'].includes(ext)) {
+        const img = ext === '.png' ? await out.embedPng(bytes) : await out.embedJpg(bytes);
+        const page = out.addPage(A4);
+        caption(page, `Attachment: ${a.label} (${a.name})`);
+        const maxW = A4[0] - 56;
+        const maxH = A4[1] - 80;
+        const scale = Math.min(maxW / img.width, maxH / img.height, 1);
+        const w = img.width * scale;
+        const h = img.height * scale;
+        page.drawImage(img, { x: (A4[0] - w) / 2, y: A4[1] - 40 - h, width: w, height: h });
+      } else {
+        note(a.label, a.name, 'This type of file cannot be shown in the PDF.');
+      }
+    } catch {
+      note(a.label, a.name, 'This file could not be read, so it could not be attached.');
+    }
+  }
+  return out.save();
 }

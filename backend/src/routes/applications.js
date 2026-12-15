@@ -7,7 +7,7 @@ import multer from 'multer';
 import { z } from 'zod';
 import { config } from '../config/index.js';
 import { find, first, insert, query, transaction } from '../db.js';
-import { ADDRESS_TYPES, CATEGORIES, OFFICER_ACCOMMODATION, SERVICE_TYPES, QUARTER_TYPES, APPLICATION_STATUSES, entitledQuarterTypes, isOfferedColony, maxQuarterTypeForGradePay, quarterTypeLabel } from '../domain.js';
+import { ADDRESS_TYPES, CATEGORIES, OFFICER_ACCOMMODATION, SERVICE_TYPES, QUARTER_TYPES, APPLICATION_STATUSES, entitledQuarterTypes, isOfferedColony, quarterMoveMessage, maxQuarterTypeForGradePay, quarterTypeLabel } from '../domain.js';
 import { requireApplicant, requirePermission } from '../middleware/auth.js';
 import * as applications from '../services/applications.js';
 import { DomainError, HttpError, abortUnless, bool, idParam, optStr, reqEnum, reqStr, validate } from '../utils/http.js';
@@ -129,6 +129,9 @@ router.post('/', requireApplicant, upload.array('documents', 10), async (req, re
       const msg = 'You already hold an active quarter allotment, so you cannot apply for another quarter.';
       throw new HttpError(422, msg, { application: [msg] });
     }
+    // living in a government quarter: only the type just below or above it, never the same type
+    const moveBlock = ['govt_quarter', 'govt_quarter_outside_delhi'].includes(profile.address_type) ? quarterMoveMessage(profile.quarter_type, data.preferred_quarter_type) : null;
+    if (moveBlock) throw new HttpError(422, moveBlock, { preferred_quarter_type: [moveBlock] });
     const entitled = entitledQuarterTypes(profile.grade_pay);
     if (!entitled.includes(data.preferred_quarter_type)) {
       const msg = `With grade pay ${profile.grade_pay} you are entitled to ${quarterTypeLabel(maxQuarterTypeForGradePay(profile.grade_pay))} or lower quarters; ${quarterTypeLabel(data.preferred_quarter_type)} is not allowed.`;

@@ -4,6 +4,7 @@ import path from 'node:path';
 import { Router } from 'express';
 import { z } from 'zod';
 import { first, insert, query, transaction, update } from '../db.js';
+import { QUARTER_TYPES } from '../domain.js';
 import { config } from '../config/index.js';
 import { requireRole } from '../middleware/auth.js';
 import { audit, subject } from '../services/audit.js';
@@ -30,6 +31,7 @@ const schema = z
     posting_letter_no: reqStr('posting order letter no.', 100),
     posting_letter_date: reqDate('posting order letter date'),
     residence: reqEnum('current residence', ['private', 'govt_quarter']),
+    current_quarter_type: z.preprocess((v) => (v === '' ? undefined : v), z.enum(QUARTER_TYPES, { error: 'Choose the type of your present quarter.' }).optional()),
     private_ownership: z.preprocess((v) => (v === '' ? undefined : v), z.enum(['own', 'rented'], { error: 'Choose whether the house is your own or rented.' }).optional()),
     accommodation_details: reqStr('details of railway accommodation', 500),
     reported_within_year: bool,
@@ -48,6 +50,7 @@ const schema = z
     if (!d.agrees_to_rules) add('agrees_to_rules', 'You have to confirm that you have gone through the rules and agree to abide by them.');
     if (d.date_of_reporting > todayStr()) add('date_of_reporting', 'The date of reporting cannot be in the future.');
     if (d.posting_letter_date > todayStr()) add('posting_letter_date', 'The posting order date cannot be in the future.');
+    if (d.residence === 'govt_quarter') need('current_quarter_type', 'type of present quarter');
     if (d.residence === 'private') need('private_ownership', 'own / rented');
     if (d.reported_within_year) need('previous_registration_no', 'previous registration no. / house no.');
     if (d.has_house) { need('house_locality', 'locality (area)'); need('house_plot_size', 'size of the plot'); need('house_floor_area', 'total floor area'); need('house_monthly_rent', 'monthly rental value'); }
@@ -95,7 +98,7 @@ router.post('/', uploadDocs, async (req, res) => {
         });
       }
       await update('employee_profiles', profile.id, {
-        designation: data.designation, pf_number: data.pf_account_no, officer_data: JSON.stringify({ ...data, private_ownership: data.residence === 'private' ? data.private_ownership : null, last_pay_drawn: PAY_MATRIX[data.pay_level][data.pay_index - 1] }),
+        designation: data.designation, pf_number: data.pf_account_no, officer_data: JSON.stringify({ ...data, private_ownership: data.residence === 'private' ? data.private_ownership : null, current_quarter_type: data.residence === 'govt_quarter' ? data.current_quarter_type : null, last_pay_drawn: PAY_MATRIX[data.pay_level][data.pay_index - 1] }),
       });
     });
     await Promise.all(stale.map((p) => fsp.rm(path.resolve(config.storageDir, p), { force: true }).catch(() => {})));

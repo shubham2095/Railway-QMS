@@ -24,6 +24,24 @@ export const entitledQuarterTypes = (gradePay) => {
   return max === 'IV' ? [...types, 'IV-S'] : types; // above grade pay 4200: Type-IV or Type-IV Special
 };
 
+/**
+ * Moving between quarter types: someone living in a government quarter of one type may apply only for the type just below
+ * or just above it (a Type-II resident: Type-I or Type-III), never for the type they already live in. Not living in a
+ * government quarter = no restriction here (the grade-pay entitlement still applies). Keep in sync with frontend/src/lib/constants.js.
+ */
+export const allowedFromCurrentType = (current) => {
+  const i = QUARTER_TYPES.indexOf(current);
+  return i < 0 ? null : [QUARTER_TYPES[i - 1], QUARTER_TYPES[i + 1]].filter(Boolean);
+};
+export const quarterMoveMessage = (current, wanted) => {
+  const allowed = allowedFromCurrentType(current);
+  if (!allowed || allowed.includes(wanted)) return null;
+  const names = allowed.map(quarterTypeLabel).join(' or ');
+  return wanted === current
+    ? `You already live in a ${quarterTypeLabel(current)} quarter, so you cannot apply for the same type. You can apply only for ${names}.`
+    : `You live in a ${quarterTypeLabel(current)} quarter, so you can apply only for ${names}; ${quarterTypeLabel(wanted)} is not allowed.`;
+};
+
 export const QUARTER_STATUSES = [
   'vacant', 'occupied', 'reserved', 'under_maintenance', 'allotted', 'vacation_pending', 'retired_occupancy',
 ];

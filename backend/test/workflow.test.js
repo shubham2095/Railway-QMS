@@ -2020,3 +2020,17 @@ describe('private accommodation eligibility', () => {
     assert.equal(privateOwnershipBlock('govt_quarter_outside_delhi', 'own'), null);
   });
 });
+
+describe('quarter type eligibility by the present quarter', () => {
+  test('a resident can apply only for the type just below or above, never the same one', async () => {
+    const { allowedFromCurrentType, quarterMoveMessage } = await import('../src/domain.js');
+    assert.deepEqual(allowedFromCurrentType('II'), ['I', 'III']);
+    assert.deepEqual(allowedFromCurrentType('I'), ['II']);
+    assert.equal(allowedFromCurrentType(null), null, 'not in a government quarter: no restriction');
+    assert.match(quarterMoveMessage('II', 'II'), /same type/i);
+    assert.match(quarterMoveMessage('II', 'IV'), /only for Type-I or Type-III/);
+    assert.equal(quarterMoveMessage('II', 'I'), null);
+    assert.equal(quarterMoveMessage('II', 'III'), null);
+    assert.equal(quarterMoveMessage(undefined, 'III'), null);
+  });
+});

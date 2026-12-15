@@ -1,3 +1,4 @@
+import { QUARTER_TYPES, quarterTypeLabel } from '../lib/constants.js';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useHeader } from '../components/Layout.jsx';
@@ -11,7 +12,7 @@ import ProfileShow from './ProfileShow.jsx';
 
 const EMPTY = {
   designation: '', pay_level: '', pay_index: '', pf_account_no: '', attached_with: '', tele_no: '', date_of_reporting: '', posting_letter_no: '', posting_letter_date: '',
-  residence: '', private_ownership: '', accommodation_details: '', reported_within_year: false, previous_registration_no: '',
+  residence: '', current_quarter_type: '', private_ownership: '', accommodation_details: '', reported_within_year: false, previous_registration_no: '',
   has_house: false, house_locality: '', house_plot_size: '', house_floor_area: '', house_monthly_rent: '', agrees_to_rules: false,
 };
 
@@ -99,6 +100,16 @@ function OfficerProfileEdit() {
                     <option value="govt_quarter">Government quarter</option>
                   </select>
                 </div>
+                {f.residence === 'govt_quarter' && (
+                  <div className="sm:col-span-2">
+                    <label className="lbl" htmlFor="current_quarter_type">Type of the quarter you live in now<Required /></label>
+                    <select id="current_quarter_type" className="input sm:max-w-xs" required value={f.current_quarter_type} onChange={set('current_quarter_type')}>
+                      <option value="">Select</option>
+                      {QUARTER_TYPES.map((t) => <option key={t} value={t}>{quarterTypeLabel(t)}</option>)}
+                    </select>
+                    <p className="mt-1 text-[11px] text-slate-400">You can apply only for the type just below or just above it, not the same type.</p>
+                  </div>
+                )}
                 {f.residence === 'private' && (
                   <div className="sm:col-span-2">
                     <label className="lbl" htmlFor="private_ownership">Is this house your own or rented?<Required /></label>

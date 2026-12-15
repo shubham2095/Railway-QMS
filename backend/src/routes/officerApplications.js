@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { find, query, transaction, update } from '../db.js';
-import { OFFICER_ACCOMMODATION, OFFICER_ENTITLED_TYPES, QUARTER_TYPES, isOfferedColony, officerQuarterType } from '../domain.js';
+import { quarterMoveMessage, OFFICER_ACCOMMODATION, OFFICER_ENTITLED_TYPES, QUARTER_TYPES, isOfferedColony, officerQuarterType } from '../domain.js';
 import { requireRole } from '../middleware/auth.js';
 import { officerProfileMissing, parseOfficerData } from '../services/officerProfile.js';
 import { privateOwnershipBlock } from '../services/profile.js';
@@ -50,6 +50,8 @@ router.post('/', async (req, res) => {
   const ownBlock = privateOwnershipBlock(od?.residence, od?.private_ownership);
   if (ownBlock) throw new HttpError(422, ownBlock, { application: [ownBlock] });
   const type = officerQuarterType(data.accommodation_type, data.entitled_type);
+  const moveBlock = od?.residence === 'govt_quarter' ? quarterMoveMessage(od.current_quarter_type, type) : null; // old profiles without the type are not blocked
+  if (moveBlock) throw new HttpError(422, moveBlock, { application: [moveBlock] });
 
   // Localities come from the quarter master, like the staff form: colonies that have quarters of this type.
   const known = new Map(

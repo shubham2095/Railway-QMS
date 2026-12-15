@@ -2,6 +2,11 @@
 // 'IV-S' is Type-IV Special
 export const QUARTER_TYPES = ['I', 'II', 'III', 'IV', 'IV-S', 'V', 'VI', 'VII'];
 export const quarterTypeLabel = (t) => `Type-${t === 'IV-S' ? 'IV Special' : t}`;
+// Living in a government quarter: only the type just below or above it (never the same). Keep in sync with backend/src/domain.js.
+export const allowedFromCurrentType = (current) => {
+  const i = QUARTER_TYPES.indexOf(current);
+  return i < 0 ? null : [QUARTER_TYPES[i - 1], QUARTER_TYPES[i + 1]].filter(Boolean);
+};
 // Entitlement by grade pay (Railway Board Master Circular 49, para 2.1): the entitled type or any lower one. Keep in sync with backend/src/domain.js.
 export const entitledQuarterTypes = (gradePay) => {
   const gp = Number(gradePay);

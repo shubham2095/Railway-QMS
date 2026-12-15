@@ -1,11 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { useHeader } from '../components/Layout.jsx';
 import ColonyPreferences, { colonyProblem } from '../components/ColonyPreferences.jsx';
 import { Card, ErrorBanner, Required } from '../components/ui.jsx';
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
-import { CATEGORIES, entitledQuarterTypes, SERVICE_TYPES, quarterTypeLabel } from '../lib/constants.js';
+import { CATEGORIES, allowedFromCurrentType, entitledQuarterTypes, SERVICE_TYPES, quarterTypeLabel } from '../lib/constants.js';
 import { useAction } from '../lib/hooks.js';
 import OfficerApplicationForm from './OfficerApplicationForm.jsx';
 
@@ -23,6 +23,14 @@ function StaffApplicationForm() {
   const [listSize, setListSize] = useState(null); // how many colonies the quarter master offers for the chosen type / station
   const [localError, setLocalError] = useState('');
   const set = (k) => (e) => setF((s) => ({ ...s, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
+
+  // entitled by grade pay, and (living in a government quarter) only the type just below / above the present one
+  const livesInQuarter = ['govt_quarter', 'govt_quarter_outside_delhi'].includes(profile?.address_type);
+  const moveAllowed = livesInQuarter ? allowedFromCurrentType(profile.quarter_type) : null;
+  const typeOptions = profile ? entitledQuarterTypes(profile.grade_pay).filter((t) => !moveAllowed || moveAllowed.includes(t)) : [];
+  useEffect(() => {
+    if (typeOptions.length && !typeOptions.includes(f.preferred_quarter_type)) setF((s) => ({ ...s, preferred_quarter_type: typeOptions[0] }));
+  }, [typeOptions.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!user.profile_complete) return <Navigate to="/profile/edit" replace state={{ flash: 'Please complete your profile before applying.' }} />;
 
@@ -61,8 +69,9 @@ function StaffApplicationForm() {
           <div>
             <label className="lbl">Preferred Quarter Type<Required /></label>
             <select className="input" required value={f.preferred_quarter_type} onChange={set('preferred_quarter_type')}>
-              {entitledQuarterTypes(profile.grade_pay).map((t) => <option key={t} value={t}>{quarterTypeLabel(t)}</option>)}
+              {typeOptions.map((t) => <option key={t} value={t}>{quarterTypeLabel(t)}</option>)}
             </select>
+            {moveAllowed && <p className="mt-1 text-[11px] text-amber-700">You live in a {quarterTypeLabel(profile.quarter_type)} quarter: you can apply only for {moveAllowed.map(quarterTypeLabel).join(' or ')}{typeOptions.length ? '' : ' — and none of these is within your grade pay entitlement, so you cannot apply right now'}.</p>}
             <p className="mt-1 text-[11px] text-slate-400">Grade pay {profile.grade_pay}: you can apply for {entitledQuarterTypes(profile.grade_pay).includes('IV-S') ? 'Type-IV or Type-IV Special' : quarterTypeLabel(entitledQuarterTypes(profile.grade_pay).at(-1))} or lower (Railway Board Master Circular 49).</p>
           </div>
           <ColonyPreferences value={colonies} onChange={setColonies} onLoaded={setListSize} quarterType={f.preferred_quarter_type} station="" />

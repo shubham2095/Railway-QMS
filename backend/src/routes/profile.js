@@ -7,6 +7,7 @@ import multer from 'multer';
 import { config } from '../config/index.js';
 import { z } from 'zod';
 import { find, first, insert, query, scalar, transaction, update } from '../db.js';
+import { gradePayLevelMessage } from '../services/payMatrix.js';
 import { ADDRESS_TYPES, CATEGORIES, QUARTER_TYPES, STATIONS, quarterTypeLabel } from '../domain.js';
 import { DEPARTMENTS, DESIGNATIONS, GRADE_PAYS, PAY_LEVELS, serviceTypeOf } from '../services/designations.js';
 import { requireApplicant } from '../middleware/auth.js';
@@ -52,6 +53,8 @@ const profileSchema = z
   })
   .superRefine((d, ctx) => {
     const need = (field, label) => { if (!d[field]) ctx.addIssue({ code: 'custom', path: [field], message: `The ${label} field is required.` }); };
+    const lvl = gradePayLevelMessage(d.grade_pay, d.pay_level);
+    if (lvl) ctx.addIssue({ code: 'custom', path: ['pay_level'], message: lvl });
     if (d.address_type === 'govt_quarter' || d.address_type === 'govt_quarter_outside_delhi') {
       need('quarter_type', 'quarter type'); need('quarter_colony', 'colony'); need('quarter_number', 'quarter number');
       if (d.quarter_type && !QUARTER_TYPES.includes(d.quarter_type)) ctx.addIssue({ code: 'custom', path: ['quarter_type'], message: 'Choose a valid quarter type.' });

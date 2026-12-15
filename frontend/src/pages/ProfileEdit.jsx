@@ -4,7 +4,7 @@ import { useHeader } from '../components/Layout.jsx';
 import { Async, Card, ErrorBanner, Required } from '../components/ui.jsx';
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
-import { CATEGORIES, QUARTER_TYPES, SERVICE_TYPES, quarterTypeLabel } from '../lib/constants.js';
+import { CATEGORIES, GRADE_PAY_LEVELS, QUARTER_TYPES, SERVICE_TYPES, quarterTypeLabel } from '../lib/constants.js';
 import { todayIso } from '../lib/format.js';
 import { HRMS_MESSAGE, MOBILE_MESSAGE, isValidHrms, normalizeMobile } from '../lib/validators.js';
 import { useAction, useApi } from '../lib/hooks.js';
@@ -109,6 +109,12 @@ export default function ProfileEdit() {
   const opts = useApi('/profile/options');
   const lists = opts.data ?? { departments: [], designations: [], grade_pays: [], pay_levels: [], stations: [] };
   const [f, setF] = useState(EMPTY);
+  // the pay level must be one that goes with the grade pay (pay matrix)
+  useEffect(() => {
+    const ok = GRADE_PAY_LEVELS[Number(f.grade_pay)];
+    if (ok && f.pay_level && !ok.includes(f.pay_level)) setF((s) => ({ ...s, pay_level: ok.length === 1 ? ok[0] : '' }));
+    else if (ok && ok.length === 1 && !f.pay_level) setF((s) => ({ ...s, pay_level: ok[0] }));
+  }, [f.grade_pay]); // eslint-disable-line react-hooks/exhaustive-deps
   const [localErr, setLocalErr] = useState(null); // strict mobile / HRMS ID checks done in the browser
   const [certFile, setCertFile] = useState(null); // SC/ST / Handicap-Divyangjan certificate chosen in this form
   const [svcFile, setSvcFile] = useState(null); // service certificate chosen in this form
@@ -288,7 +294,7 @@ export default function ProfileEdit() {
                 </div>
               )}
               <Pick label="Grade Pay (₹)" name="grade_pay" f={f} set={set} options={lists.grade_pays} placeholder="Select grade pay…" />
-              <Pick label="Pay Level" name="pay_level" f={f} set={set} options={lists.pay_levels} placeholder="Select pay level…" />
+              <Pick label="Pay Level" name="pay_level" f={f} set={set} options={f.grade_pay && GRADE_PAY_LEVELS[Number(f.grade_pay)] ? GRADE_PAY_LEVELS[Number(f.grade_pay)] : lists.pay_levels} placeholder="Select pay level…" />
               <Text label="Date of Appointment" name="date_of_appointment" f={f} set={set} type="date" min={f.date_of_birth || undefined} max={f.date_of_joining || todayIso()} />
               <Text label="Date of Joining in Current Pay" name="date_of_joining" f={f} set={set} type="date" min={f.date_of_appointment || f.date_of_birth || undefined} max={todayIso()} />
               <Text label="Retirement Date" name="retirement_date" f={f} set={set} type="date" min={f.date_of_joining || undefined} optional />

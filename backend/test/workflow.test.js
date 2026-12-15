@@ -560,7 +560,7 @@ describe('profile: HRMS ID, residence type, drop-down lists, service type from d
     assert.equal(opt.designations.find((d) => d.name === 'Station Master').essential, true);
     assert.equal(opt.designations.find((d) => d.name === 'Jr. Clerk').essential, false);
     assert.deepEqual(opt.grade_pays, [1800, 1900, 2000, 2400, 2800, 4200, 4600, 4800, 5400, 6600, 7600, 8700, 8900, 10000]);
-    assert.equal(opt.pay_levels.length, 18);
+    assert.equal(opt.pay_levels.length, 19);
     assert.ok(opt.stations.includes('New Delhi (NDLS)'));
 
     // HRMS ID: exactly 6 letters / digits, stored in capitals, unique
@@ -1476,7 +1476,7 @@ describe('clerk: checks the application (not the profile) and approves it into t
     const res = await sita.put('/api/profile', fullProfile({
       name: 'Sita Verma', mobile: '9811111111', employee_id: 'EMP7777', hrms_id: 'PF7777',
       date_of_birth: p.date_of_birth, date_of_joining: p.date_of_joining, retirement_date: p.retirement_date,
-      grade_pay: p.grade_pay, designation: p.designation, department: p.department, father_name: p.father_name, current_address: 'New address, Sector 5, Delhi',
+      grade_pay: p.grade_pay, pay_level: p.pay_level, designation: p.designation, department: p.department, father_name: p.father_name, current_address: 'New address, Sector 5, Delhi',
     }));
     assert.equal(res.status, 200, res.text);
     assert.equal(res.json.message, 'Profile saved.');
@@ -1887,7 +1887,7 @@ describe('officers: their own form, their own line in the approval queue', () =>
   };
   // the profile: service / posting details + the four documents
   const profileForm = (over = {}) => ({
-    designation: 'Sr. DEN/Co-ord', grade_pay: 7600, pay_level: 'Level-14', pay_index: 1, pf_account_no: 'PF778899', attached_with: 'ADRM/Delhi', tele_no: '011-23345678',
+    designation: 'Sr. DEN/Co-ord', grade_pay: 10000, pay_level: 'Level-14', pay_index: 1, pf_account_no: 'PF778899', attached_with: 'ADRM/Delhi', tele_no: '011-23345678',
     date_of_reporting: '2026-10-01', posting_letter_no: 'E(O)/2026/145', posting_letter_date: '2026-09-20',
     residence: 'private', private_ownership: 'rented', accommodation_details: 'Transit flat at S E Road, Delhi', reported_within_year: false,
     has_house: false, agrees_to_rules: true, ...over,
@@ -2046,5 +2046,19 @@ describe('gazetted entitlement by grade pay', () => {
     assert.ok(!officerEntitledTypes(5400).includes('IV-S'));
     assert.ok(officerEntitledTypes(6600).includes('IV-S') && !officerEntitledTypes(6600).includes('V'));
     assert.ok(officerEntitledTypes(8900).includes('V') && !officerEntitledTypes(8900).includes('VI'));
+  });
+});
+
+describe('grade pay and pay level go together (pay matrix)', () => {
+  test('a pay level must be one of the levels of the grade pay', async () => {
+    const { gradePayLevelMessage, GRADE_PAY_LEVELS } = await import('../src/services/payMatrix.js');
+    assert.equal(gradePayLevelMessage(4200, 'Level-6'), null);
+    assert.match(gradePayLevelMessage(4200, 'Level-7'), /Level 6/);
+    assert.equal(gradePayLevelMessage(5400, 'Level-9'), null);
+    assert.equal(gradePayLevelMessage(5400, 'Level-10'), null, 'grade pay 5400 appears at level 9 and level 10');
+    assert.equal(gradePayLevelMessage(8900, 'Level-13A'), null);
+    assert.equal(gradePayLevelMessage(10000, 'Level-14'), null);
+    assert.equal(gradePayLevelMessage(null, 'Level-15'), null, 'levels 15-18 have no grade pay');
+    assert.equal(Object.keys(GRADE_PAY_LEVELS).length, 14);
   });
 });

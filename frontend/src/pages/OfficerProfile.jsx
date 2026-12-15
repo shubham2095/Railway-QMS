@@ -1,4 +1,4 @@
-import { QUARTER_TYPES, quarterTypeLabel } from '../lib/constants.js';
+import { GRADE_PAY_LEVELS, QUARTER_TYPES, quarterTypeLabel } from '../lib/constants.js';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useHeader } from '../components/Layout.jsx';
@@ -67,7 +67,7 @@ function OfficerProfileEdit() {
                 <div><label className="lbl" htmlFor="designation">2. Designation<Required /></label><input id="designation" className="input" required maxLength={255} value={f.designation} onChange={set('designation')} /></div>
                 <div>
                   <label className="lbl" htmlFor="grade_pay">Grade pay (₹)<Required /></label>
-                  <select id="grade_pay" className="input" required value={f.grade_pay} onChange={set('grade_pay')}>
+                  <select id="grade_pay" className="input" required value={f.grade_pay} onChange={(e) => { const g = e.target.value; setF((s) => { const ok = GRADE_PAY_LEVELS[Number(g)]; return { ...s, grade_pay: g, pay_level: ok && !ok.includes(s.pay_level) ? '' : s.pay_level, pay_index: ok && !ok.includes(s.pay_level) ? '' : s.pay_index }; }); }}>
                     <option value="">Select grade pay</option>
                     {gradePays.map((g) => <option key={g} value={g}>{`₹${g.toLocaleString('en-IN')}`}</option>)}
                   </select>
@@ -77,7 +77,7 @@ function OfficerProfileEdit() {
                   <label className="lbl" htmlFor="pay_level">3. Last pay drawn: Pay level (7th CPC pay matrix)<Required /></label>
                   <select id="pay_level" className="input" required value={f.pay_level} onChange={(e) => setF((s) => ({ ...s, pay_level: e.target.value, pay_index: '' }))}>
                     <option value="">Select pay level</option>
-                    {Object.keys(matrix).map((l) => <option key={l} value={l}>{l.replace('Level-', 'Level ')}</option>)}
+                    {Object.keys(matrix).filter((l) => !GRADE_PAY_LEVELS[Number(f.grade_pay)] || GRADE_PAY_LEVELS[Number(f.grade_pay)].includes(l)).map((l) => <option key={l} value={l}>{l.replace('Level-', 'Level ')}</option>)}
                   </select>
                 </div>
                 <div>

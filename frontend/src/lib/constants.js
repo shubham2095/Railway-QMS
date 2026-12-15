@@ -7,6 +7,8 @@ export const allowedFromCurrentType = (current) => {
   const i = QUARTER_TYPES.indexOf(current);
   return i < 0 ? null : [QUARTER_TYPES[i - 1], QUARTER_TYPES[i + 1]].filter(Boolean);
 };
+// Pay matrix: the pay levels that go with a grade pay. Keep in sync with backend/src/services/payMatrix.js.
+export const GRADE_PAY_LEVELS = { 1800: ['Level-1'], 1900: ['Level-2'], 2000: ['Level-3'], 2400: ['Level-4'], 2800: ['Level-5'], 4200: ['Level-6'], 4600: ['Level-7'], 4800: ['Level-8'], 5400: ['Level-9', 'Level-10'], 6600: ['Level-11'], 7600: ['Level-12'], 8700: ['Level-13'], 8900: ['Level-13A'], 10000: ['Level-14'] };
 // Gazetted officers: below 6600 Type-IV, 6600 Type-IV Special, above 6600 Type-V (or a lower type). Keep in sync with backend/src/domain.js.
 export const maxOfficerQuarterType = (gp) => (Number(gp) > 6600 ? 'V' : Number(gp) === 6600 ? 'IV-S' : 'IV');
 export const officerEntitledTypes = (gp) => QUARTER_TYPES.slice(0, QUARTER_TYPES.indexOf(maxOfficerQuarterType(gp)) + 1);

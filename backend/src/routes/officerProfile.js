@@ -9,7 +9,7 @@ import { config } from '../config/index.js';
 import { requireRole } from '../middleware/auth.js';
 import { audit, subject } from '../services/audit.js';
 import { GRADE_PAYS } from '../services/designations.js';
-import { PAY_MATRIX } from '../services/payMatrix.js';
+import { PAY_MATRIX, gradePayLevelMessage } from '../services/payMatrix.js';
 import { OFFICER_DOCS, officerDocuments, officerProfileMissing, parseOfficerData } from '../services/officerProfile.js';
 import { todayStr } from '../utils/dates.js';
 import { HttpError, bool, optNum, optStr, reqDate, reqEnum, reqStr, validate } from '../utils/http.js';
@@ -48,6 +48,8 @@ const schema = z
   .superRefine((d, ctx) => {
     const add = (p, message) => ctx.addIssue({ code: 'custom', path: [p], message });
     const need = (field, label) => { if (d[field] === undefined || d[field] === '') add(field, `The ${label} field is required.`); };
+    const lvl = gradePayLevelMessage(d.grade_pay, d.pay_level);
+    if (lvl) add('pay_level', lvl);
     if (PAY_MATRIX[d.pay_level] && d.pay_index > PAY_MATRIX[d.pay_level].length) add('pay_index', `${d.pay_level} has only ${PAY_MATRIX[d.pay_level].length} cells in the pay matrix.`);
     if (!d.agrees_to_rules) add('agrees_to_rules', 'You have to confirm that you have gone through the rules and agree to abide by them.');
     if (d.date_of_reporting > todayStr()) add('date_of_reporting', 'The date of reporting cannot be in the future.');

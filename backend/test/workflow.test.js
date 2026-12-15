@@ -1490,6 +1490,12 @@ describe('clerk: checks the application (not the profile) and approves it into t
     assert.equal(entry.stage, 'clerk');
     assert.ok(entry.rejected_by && entry.decided_at);
     assert.equal((await sita.get('/api/dashboard')).json.rejection_history, null, 'employees do not see it');
+    // ... and has a page of its own: all rejections, filterable
+    const all = (await as.clerk.get('/api/rejections?stage=clerk')).json;
+    assert.ok(all.data.some((h) => h.id === a1 && h.stage === 'clerk' && h.remarks === 'Service certificate is missing.'));
+    assert.equal((await as.clerk.get('/api/rejections?stage=admin')).json.data.some((h) => h.id === a1), false);
+    assert.ok((await as.clerk.get('/api/rejections?q=certificate is missing')).json.data.some((h) => h.id === a1));
+    assert.equal((await sita.get('/api/rejections')).status, 403, 'employees cannot open it');
     const note = (await as.admin.get('/api/notifications?channel=email')).json.data.find((n) => n.event === 'application_rejected');
     assert.ok(note && /Service certificate is missing/.test(note.message));
 

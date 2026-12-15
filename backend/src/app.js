@@ -13,6 +13,7 @@ import { HttpError } from './utils/http.js';
 import adminRouter from './routes/admin.js';
 import allotmentsRouter from './routes/allotments.js';
 import applicationsRouter from './routes/applications.js';
+import rejectionsRouter from './routes/rejections.js';
 import authRouter from './routes/auth.js';
 import certificatesRouter from './routes/certificates.js';
 import coloniesRouter from './routes/colonies.js';
@@ -84,6 +85,7 @@ export function createApp() {
   api.use('/profile', profileRouter);
   api.use('/employees', employeesRouter);
   api.use('/applications', applicationsRouter);
+  api.use('/rejections', rejectionsRouter);
   api.use('/colonies', coloniesRouter);
   api.use('/documents', documentsRouter);
   api.use('/approval-queue', approvalQueueRouter);

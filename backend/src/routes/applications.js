@@ -7,7 +7,7 @@ import multer from 'multer';
 import { z } from 'zod';
 import { config } from '../config/index.js';
 import { find, first, insert, query, transaction } from '../db.js';
-import { QUARTER_TYPES, APPLICATION_STATUSES, entitledQuarterTypes, isOfferedColony, maxQuarterTypeForGradePay, quarterTypeLabel } from '../domain.js';
+import { ADDRESS_TYPES, CATEGORIES, OFFICER_ACCOMMODATION, SERVICE_TYPES, QUARTER_TYPES, APPLICATION_STATUSES, entitledQuarterTypes, isOfferedColony, maxQuarterTypeForGradePay, quarterTypeLabel } from '../domain.js';
 import { requireApplicant, requirePermission } from '../middleware/auth.js';
 import * as applications from '../services/applications.js';
 import { DomainError, HttpError, abortUnless, bool, idParam, optStr, reqEnum, reqStr, validate } from '../utils/http.js';
@@ -15,6 +15,8 @@ import { parseJson } from '../utils/helpers.js';
 import { OFFICER_DOCS, officerDocuments } from '../services/officerProfile.js';
 import { isProfileComplete, missingProfileFields } from '../services/profile.js';
 import { preferencesFor } from '../services/colonyPreferences.js';
+import { buildApplicationPdf, rs } from '../services/applicationPdf.js';
+import { toDate } from '../utils/dates.js';
 import { paginate } from '../utils/paginate.js';
 
 const router = Router();
@@ -175,6 +177,83 @@ router.post('/', requireApplicant, upload.array('documents', 10), async (req, re
     await Promise.all(files.map((f) => fsp.unlink(f.path).catch(() => {})));
     throw err;
   }
+});
+
+// GET /api/applications/:id/pdf - the whole application form as a PDF (opens in the browser)
+router.get('/:id/pdf', async (req, res) => {
+  const app = await loadApplication(req.params.id);
+  abortUnless(isStaff(req.user) || app.employee_profile_id === req.user.profile?.id);
+
+  const day = (v) => { const d = v ? toDate(v) : null; return d && !Number.isNaN(d.getTime()) ? d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : ''; };
+  const owner = await first('SELECT u.name, u.email, u.mobile, u.hrms_id FROM employee_profiles p JOIN users u ON u.id = p.user_id WHERE p.id = ?', [app.employee_profile_id]);
+  const p = (await find('employee_profiles', app.employee_profile_id)) ?? {};
+  const sections = [];
+  const yesNo = (v) => (v ? 'Yes' : 'No');
+  if (app.applicant_kind === 'officer') {
+    const o = JSON.parse(app.officer_data ?? '{}');
+    sections.push({ title: 'Applicant (Gazetted Employee)', rows: [
+      ['1. Name', String(o.name ?? owner?.name ?? '').toUpperCase()], ['HRMS ID', o.hrms_id ?? owner?.hrms_id],
+      ['2. Designation', o.designation], ['3. Last pay drawn', `${rs(o.last_pay_drawn)}${o.pay_level ? ` (${String(o.pay_level).replace('Level-', 'Level ')}, cell ${o.pay_index})` : ''}`],
+      ['4. P.F. account no.', o.pf_account_no], ['Phone', o.mobile ?? owner?.mobile],
+      ['Email', o.email ?? owner?.email], ['5. Officer / authority attached with', o.attached_with],
+      ['Tele no.', o.tele_no], ['6. Date of reporting in Delhi Area', day(o.date_of_reporting)],
+      ['7. Posting orders letter', `${o.posting_letter_no ?? ''} dated ${day(o.posting_letter_date)}`],
+      ['Lives now in', o.residence === 'private' ? 'Private house' : o.residence === 'govt_quarter' ? 'Government quarter' : ''],
+      ['8. Railway accommodation in occupation / outside Delhi', o.accommodation_details, true],
+      ['9. Reported in DLI Area within one year', o.reported_within_year ? `Yes - previous registration / house no. ${o.previous_registration_no}` : 'No', true],
+    ] });
+    sections.push({ title: 'Accommodation wanted', rows: [
+      ['10. Type of accommodation', `${OFFICER_ACCOMMODATION[o.accommodation_type] ?? o.accommodation_type ?? ''}`], ['Quarter type', quarterTypeLabel(o.quarter_type ?? app.preferred_quarter_type)],
+    ] });
+    sections.push({ title: 'Declaration', rows: [
+      ['House in own / family\'s name', o.has_house ? `Yes - ${o.house_locality}; plot ${o.house_plot_size}; floor area ${o.house_floor_area} sqm; monthly rental value ${rs(o.house_monthly_rent)}` : 'No house', true],
+      ['Rules accepted', yesNo(o.agrees_to_rules), true],
+    ] });
+  } else {
+    sections.push({ title: 'Applicant', rows: [
+      ['Name', owner?.name], ['HRMS ID', p.hrms_id ?? owner?.hrms_id], ['Employee ID', p.employee_id], ["Father's name", p.father_name],
+      ['Date of birth', day(p.date_of_birth)], ['Phone', owner?.mobile], ['Email', owner?.email],
+      ['Current residence', ADDRESS_TYPES[p.address_type]],
+      ['Current address', p.current_address, true],
+    ] });
+    sections.push({ title: 'Service details', rows: [
+      ['Designation', p.designation], ['Department', p.department], ['Station', p.station], ['Category', CATEGORIES[p.category]],
+      ['Service type', SERVICE_TYPES[p.service_type]], ['Grade pay', p.grade_pay != null ? rs(p.grade_pay) : ''], ['Pay level', p.pay_level],
+      ['Date of appointment', day(p.date_of_appointment)], ['Date of joining in current pay', day(p.date_of_joining)], ['Retirement date', day(p.retirement_date)],
+    ] });
+  }
+  sections.push({ title: 'Application', rows: [
+    ['Quarter type applied for', quarterTypeLabel(app.preferred_quarter_type)], ['Applied on', day(app.applied_at)],
+  ] });
+
+  const documents = (await query("SELECT title, original_name FROM documents WHERE documentable_type = 'application' AND documentable_id = ? ORDER BY id", [app.id])).map((d) => d.original_name || d.title);
+  if (app.applicant_kind === 'officer') documents.push(...Object.values(await officerDocuments(app.employee_profile_id)).filter(Boolean).map((d) => `${OFFICER_DOCS.find((x) => x.category === d.category)?.label ?? d.category}: ${d.original_name}`));
+  else for (const id of [p.service_certificate_id, p.payslip_id, p.category_certificate_id]) {
+    const d = id ? await find('documents', id) : null;
+    if (d) documents.push(`${d.title}: ${d.original_name}`);
+  }
+
+  const progress = [[day(app.applied_at), 'Application submitted by the applicant.']];
+  if (app.forwarded_at) progress.push([day(app.forwarded_at), `Checked by the clerk${(await nameOf(app.forwarded_by)) ? ` (${await nameOf(app.forwarded_by)})` : ''} and forwarded to the admin.${app.forward_remarks ? ` Remarks: ${app.forward_remarks}` : ''}`]);
+  const allotment = await first('SELECT al.allotment_order_no, q.quarter_number, q.colony_name FROM allotments al JOIN quarters q ON q.id = al.quarter_id WHERE al.quarter_application_id = ? ORDER BY al.id DESC LIMIT 1', [app.id]);
+  if (app.status === 'rejected') progress.push([day(app.decided_at), `Rejected by the ${app.forwarded_at ? 'admin' : 'clerk'}${(await nameOf(app.decided_by)) ? ` (${await nameOf(app.decided_by)})` : ''}.${app.remarks ? ` Reason: ${app.remarks}` : ''}`]);
+  else if (['allotted', 'approved'].includes(app.status)) progress.push([day(app.decided_at), `Approved by the admin${(await nameOf(app.decided_by)) ? ` (${await nameOf(app.decided_by)})` : ''}.${allotment ? ` Quarter ${allotment.quarter_number}${allotment.colony_name ? `, ${allotment.colony_name}` : ''} allotted, order ${allotment.allotment_order_no}.` : ''}`]);
+
+  const statusText = { submitted: 'Waiting for approval (clerk check)', verified: 'Waiting for approval', forwarded: 'Approved by clerk - waiting for admin approval', approved: 'Approved by admin', allotted: 'Approved by admin - quarter allotted', rejected: app.forwarded_at ? 'Rejected by admin' : 'Rejected by clerk', withdrawn: 'Withdrawn' }[app.status] ?? app.status;
+  const pdf = await buildApplicationPdf({
+    title: app.applicant_kind === 'officer' ? 'Application for Allotment of Residential Accommodation, Delhi Area (Gazetted Employees only)' : 'Application for Allotment of Railway Quarter',
+    reference_no: app.reference_no,
+    status: statusText,
+    applied_on: day(app.applied_at),
+    generated_on: day(new Date()),
+    sections,
+    preferences: ((await preferencesFor([app.id])).get(app.id) ?? []).map((x) => x.colony_name),
+    documents,
+    progress,
+  });
+  res.type('application/pdf');
+  res.setHeader('Content-Disposition', `inline; filename="${app.reference_no}.pdf"`);
+  res.send(pdf);
 });
 
 // GET /api/applications/:id

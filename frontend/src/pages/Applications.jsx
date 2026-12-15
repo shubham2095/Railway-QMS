@@ -43,7 +43,7 @@ export default function Applications() {
                     <tr className="border-b border-edge text-left text-[11px] uppercase tracking-wide text-slate-400">
                       <th className="th">Reference</th>
                       {d.is_staff && <th className="th">Employee</th>}
-                      <th className="th">Type</th><th className="th">Station</th><th className="th">Applied</th><th className="th">Priority</th><th className="th">Status</th>
+                      <th className="th">Type</th><th className="th">Station</th><th className="th">Applied</th><th className="th">Status</th><th className="th">Form</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -60,10 +60,11 @@ export default function Applications() {
                         <td className="td text-slate-600">{quarterTypeLabel(a.preferred_quarter_type)}</td>
                         <td className="td text-slate-600">{a.station ?? '—'}</td>
                         <td className="td text-slate-600">{fmtDate(a.applied_at)}</td>
-                        <td className="td">
-                          {a.rank ? (<><span className="text-ink">#{a.rank}</span><span className="text-slate-400"> · {a.priority_score} pts</span></>) : <span className="text-slate-300">—</span>}
-                        </td>
                         <td className="td"><Pill status={a.status} /></td>
+                        <td className="td">
+                          <a href={`/api/applications/${a.id}/pdf`} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}
+                            className="btn-ghost btn-xs" title="Open the whole application form as a PDF">PDF</a>
+                        </td>
                       </tr>
                     ))}
                   </tbody>

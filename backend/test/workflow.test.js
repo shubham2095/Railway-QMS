@@ -1512,6 +1512,15 @@ describe('clerk: checks the application (not the profile) and approves it into t
     assert.equal(entry.stage, 'clerk');
     assert.ok(entry.rejected_by && entry.decided_at);
     assert.equal((await sita.get('/api/dashboard')).json.rejection_history, null, 'employees do not see it');
+    // the whole application form as a PDF (clerk and the applicant; nobody else)
+    const pdf = await as.clerk.get(`/api/applications/${a1}/pdf`);
+    assert.equal(pdf.status, 200, pdf.text.slice(0, 200));
+    assert.match(pdf.headers.get('content-type'), /application\/pdf/);
+    assert.match(pdf.headers.get('content-disposition'), /^inline/);
+    assert.ok(pdf.text.startsWith('%PDF'), 'a real PDF');
+    assert.equal((await sita.get(`/api/applications/${a1}/pdf`)).status, 200, 'the applicant can open their own');
+    assert.equal((await as.employee2.get(`/api/applications/${a1}/pdf`)).status, 403, 'not somebody else\'s');
+
     // ... and has a page of its own: all rejections, filterable
     const all = (await as.clerk.get('/api/rejections?stage=clerk')).json;
     assert.ok(all.data.some((h) => h.id === a1 && h.stage === 'clerk' && h.remarks === 'Service certificate is missing.'));
@@ -1967,6 +1976,9 @@ describe('officers: their own form, their own line in the approval queue', () =>
       assert.equal(detail.officer.quarter_type, 'IV');
       assert.match(ok.json.reference_no, /^\d{8}-FR-IV-\d{4}$/, 'DDMMYYYY-FR-quarter type-number (gazetted: no category / service type)');
       assert.equal(detail.officer.name, 'Anil Officer');
+      const officerPdf = await as.clerk.get(`/api/applications/${ok.json.id}/pdf`);
+      assert.equal(officerPdf.status, 200, officerPdf.text.slice(0, 200));
+      assert.ok(officerPdf.text.startsWith('%PDF'), 'the gazetted employee form as a PDF too');
       assert.equal(detail.officer.last_pay_drawn, 144200, 'Level 14, cell 1 of the 7th CPC pay matrix');
       assert.equal(detail.officer.hrms_id, 'OFC001');
 

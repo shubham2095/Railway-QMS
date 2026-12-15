@@ -75,7 +75,10 @@ export default function ApplicationDetail() {
                     <p className="mono text-lg font-semibold text-ink">{a.reference_no}</p>
                     <p className="mt-1 text-sm text-slate-500">{quarterTypeLabel(a.preferred_quarter_type)} · {a.station ?? '—'} · applied {fmtDate(a.applied_at)}</p>
                   </div>
-                  <Pill status={a.status} />
+                  <div className="flex items-center gap-2">
+                    <a href={`/api/applications/${a.id}/pdf`} target="_blank" rel="noreferrer" className="btn-ghost btn-xs" title="Open the whole application form as a PDF">PDF</a>
+                    <Pill status={a.status} />
+                  </div>
                 </div>
                 <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-3 border-t border-edge pt-4 text-sm sm:grid-cols-3">
                   <Dl label="Applicant">{a.employee_name}</Dl>

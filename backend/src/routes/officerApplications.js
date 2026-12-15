@@ -47,9 +47,9 @@ router.post('/', async (req, res) => {
   }
   const type = officerQuarterType(data.accommodation_type, data.entitled_type);
 
-  // Localities come from the quarter master, like the staff form: every colony of the quarter master except the ones not offered.
+  // Localities come from the quarter master, like the staff form: colonies that have quarters of this type.
   const known = new Map(
-    (await query("SELECT DISTINCT colony_name FROM quarters WHERE colony_name IS NOT NULL AND colony_name <> ''"))
+    (await query("SELECT DISTINCT colony_name FROM quarters WHERE quarter_type = ? AND colony_name IS NOT NULL AND colony_name <> ''", [type]))
       .filter((r) => isOfferedColony(r.colony_name))
       .map((r) => [r.colony_name.trim().toLowerCase(), r.colony_name]),
   );
@@ -59,7 +59,7 @@ router.post('/', async (req, res) => {
     if (!data.colony_1) throw new HttpError(422, 'The first locality preference is required.', { colony_1: ['The first locality preference is required.'] });
     picks.forEach((name, i) => {
       if (name && !known.has(name.trim().toLowerCase())) {
-        const msg = `"${name}" is not a locality of the quarter master. Choose from the list.`;
+        const msg = `"${name}" is not a locality with Type ${type} quarters. Choose from the list.`;
         throw new HttpError(422, msg, { [`colony_${i + 1}`]: [msg] });
       }
     });

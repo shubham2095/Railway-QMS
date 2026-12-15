@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useApi } from '../lib/hooks.js';
+import { quarterTypeLabel } from '../lib/constants.js';
 
 export const MAX_CHOICES = 5;
 const ORDINAL = ['1st', '2nd', '3rd', '4th', '5th'];
@@ -74,13 +75,13 @@ export default function ColonyPreferences({ value, onChange, quarterType, statio
         Choose up to {MAX_CHOICES} colonies / locations from the list. Your <b>1st choice</b> is the one you want most; it is considered first when a quarter falls vacant.
       </p>
       <p className="mt-2 text-[11px] font-medium uppercase tracking-wide text-slate-400">
-        All colonies / locations
+        Colonies with {quarterTypeLabel(quarterType)} quarters{station.trim() ? ` · ${station.trim()}` : ''}
       </p>
       {q.data && q.data.station_matched === false && (
-        <p className="mt-1 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">No colony matches the station &quot;{station.trim()}&quot;, so all colonies are shown.</p>
+        <p className="mt-1 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">No colony matches the station &quot;{station.trim()}&quot;, so all colonies with {quarterTypeLabel(quarterType)} quarters are shown.</p>
       )}
       {noList ? (
-        <p className="mt-2 rounded-lg bg-canvas px-3 py-2.5 text-sm text-slate-500">No colonies are listed yet, so there is nothing to choose. You can apply without a colony choice.</p>
+        <p className="mt-2 rounded-lg bg-canvas px-3 py-2.5 text-sm text-slate-500">No colonies are listed for {quarterTypeLabel(quarterType)} quarters yet, so there is nothing to choose. You can apply without a colony choice.</p>
       ) : (
         <ol className="mt-2 space-y-2">
           {value.map((v, i) => (

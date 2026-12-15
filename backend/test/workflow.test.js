@@ -1299,13 +1299,11 @@ describe('employee self-signup', () => {
     assert.match(dup.json.errors.colony_2[0], /different colony/);
     assert.equal((await apply({ colony_1: 'x'.repeat(256) })).status, 422);
 
-    // only colonies of the quarter master can be chosen, whatever their quarter types (matched case-insensitively, stored as listed)
+    // only colonies that have quarters of this type can be chosen (matched case-insensitively, stored as listed)
     const unknown = await apply({ colony_1: 'Nowhere Colony' });
     assert.equal(unknown.status, 422);
     assert.match(unknown.json.errors.colony_1[0], /Choose from the list/);
-    const otherType = await apply({ colony_1: 'Saket', colony_2: 'Railway Colony C' });
-    assert.equal(otherType.status, 201, 'Colony C has no Type III quarters but is a colony of the master: offered for every type');
-    await pool.query("UPDATE quarter_applications SET status = 'withdrawn' WHERE id = ?", [otherType.json.id]);
+    assert.equal((await apply({ colony_1: 'Saket', colony_2: 'Railway Colony C' })).status, 422, 'Colony C has no Type III quarters');
     const lower = await apply({ colony_1: 'saket', colony_2: 'HAUZ KHAS' });
     assert.equal(lower.status, 201, lower.text);
     assert.deepEqual((await c.get(`/api/applications/${lower.json.id}`)).json.application.colony_preferences.map((p) => p.colony_name), ['Saket', 'Hauz Khas']);
@@ -1317,7 +1315,7 @@ describe('employee self-signup', () => {
     assert.match(refused.json.errors.preferred_quarter_type[0], /entitled to Type-III or lower/);
     await pool.query("UPDATE employee_profiles SET grade_pay = 4600, pay_level = 'Level-7' WHERE hrms_id = 'PF7777'");
     await withdrawOpen();
-    const lowerType = new FormData(); lowerType.append('preferred_quarter_type', 'I'); lowerType.append('colony_1', 'Saket');
+    const lowerType = new FormData(); lowerType.append('preferred_quarter_type', 'I');
     assert.equal((await c.form('/api/applications', lowerType)).status, 201, 'a lower type than the entitlement is fine');
 
     // another employee cannot read these preferences
@@ -1750,10 +1748,11 @@ describe('colonies: not offered as a choice, and "Ngr" spelt "Nagar"', () => {
       const forApplication = await names('&choices=1');
       for (const h of hidden) assert.ok(!forApplication.includes(h), `${h} is not offered as a choice`);
       assert.ok(forApplication.includes('Lodhi Colony'));
-      // every other colony of the master is offered for any quarter type, vacancy or not
-      const forTypeIII = (await as.employee.get('/api/colonies?type=III&choices=1')).json.data.map((c) => c.colony_name);
-      assert.ok(forTypeIII.includes('Lodhi Colony'), 'a colony with only Type I quarters is still offered for Type III');
-      for (const h of hidden) assert.ok(!forTypeIII.includes(h));
+      // a colony whose quarters are all occupied (no vacancy) is still offered; a colony with no quarters of the type is not
+      await pool.query("INSERT INTO quarters (station, colony_name, quarter_number, quarter_type, status, railway_zone, division, created_at, updated_at) VALUES ('NDLS', 'Full Colony', 'HID-FULL', 'I', 'occupied', 'Northern Railway', 'Delhi', NOW(), NOW()), ('NDLS', 'Type Three Only', 'HID-T3', 'III', 'vacant', 'Northern Railway', 'Delhi', NOW(), NOW())");
+      const typeI = (await as.employee.get('/api/colonies?type=I&choices=1')).json.data.map((c) => c.colony_name);
+      assert.ok(typeI.includes('Full Colony'), 'no vacancy, but it has Type I quarters');
+      assert.ok(!typeI.includes('Type Three Only'), 'no Type I quarters there');
       const forResidence = await names('');
       for (const h of hidden) assert.ok(forResidence.includes(h), `${h} stays in the residence list`);
 
@@ -1796,7 +1795,7 @@ describe('Type-IV Special', () => {
     assert.equal(made.status, 201, made.text);
     assert.equal((await as.clerk.get('/api/quarters?type=IV-S')).json.data.length, 1);
     assert.ok((await as.clerk.get('/api/quarters')).json.types.includes('IV-S'));
-    assert.ok((await as.employee.get('/api/colonies?type=IV-S&choices=1')).json.data.some((c) => c.colony_name === 'Special Colony'));
+    assert.deepEqual((await as.employee.get('/api/colonies?type=IV-S&choices=1')).json.data.map((c) => c.colony_name), ['Special Colony']);
 
     // employees: grade pay above 4200 may apply for it (the demo employee has 4200: refused, with the entitlement message)
     const refused = new FormData(); refused.append('preferred_quarter_type', 'IV-S'); refused.append('colony_1', 'Special Colony');

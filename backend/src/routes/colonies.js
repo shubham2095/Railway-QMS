@@ -11,9 +11,7 @@ const router = Router();
 router.get('/', async (req, res) => {
   const where = ["colony_name IS NOT NULL", "colony_name <> ''"];
   const params = [];
-  // the application form (?choices=1) offers every colony of the quarter master, whatever the quarter type
-  const forChoices = ['1', 'true'].includes(String(req.query.choices));
-  if (req.query.type && !forChoices) { where.push('quarter_type = ?'); params.push(String(req.query.type)); }
+  if (req.query.type) { where.push('quarter_type = ?'); params.push(String(req.query.type)); }
   const run = (extra = [], extraParams = []) =>
     query(
       `SELECT colony_name, COUNT(*) AS quarters, SUM(status = 'vacant') AS vacant
@@ -27,7 +25,7 @@ router.get('/', async (req, res) => {
   let stationMatched = true;
   if (station && rows.length === 0) { rows = await run(); stationMatched = false; } // nothing for that text: offer every colony of the type
   // the application form (?choices=1) does not offer every colony; the profile's residence list does
-  if (forChoices) rows = rows.filter((r) => isOfferedColony(r.colony_name));
+  if (['1', 'true'].includes(String(req.query.choices))) rows = rows.filter((r) => isOfferedColony(r.colony_name));
   res.json({
     data: rows.map((r) => ({ colony_name: r.colony_name, quarters: Number(r.quarters), vacant: Number(r.vacant) })),
     station_matched: stationMatched,

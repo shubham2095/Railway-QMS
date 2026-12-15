@@ -130,9 +130,9 @@ router.post('/', requireApplicant, upload.array('documents', 10), async (req, re
       const msg = `With grade pay ${profile.grade_pay} you are entitled to ${quarterTypeLabel(maxQuarterTypeForGradePay(profile.grade_pay))} or lower quarters; ${quarterTypeLabel(data.preferred_quarter_type)} is not allowed.`;
       throw new HttpError(422, msg, { preferred_quarter_type: [msg] });
     }
-    // Colonies come from the quarter master only: any colony listed there (except the ones not offered), whatever its quarter types.
+    // Colonies come from the quarter master only: the choices must be colonies that have quarters of this type.
     const known = new Map(
-      (await query("SELECT DISTINCT colony_name FROM quarters WHERE colony_name IS NOT NULL AND colony_name <> ''"))
+      (await query("SELECT DISTINCT colony_name FROM quarters WHERE quarter_type = ? AND colony_name IS NOT NULL AND colony_name <> ''", [data.preferred_quarter_type]))
         .filter((r) => isOfferedColony(r.colony_name))
         .map((r) => [r.colony_name.trim().toLowerCase(), r.colony_name]),
     );
@@ -141,7 +141,7 @@ router.post('/', requireApplicant, upload.array('documents', 10), async (req, re
       if (!data.colony_1) throw new HttpError(422, 'The first choice colony field is required.', { colony_1: ['The first choice colony field is required.'] });
       picks.forEach((name, i) => {
         if (name && !known.has(name.trim().toLowerCase())) {
-          const msg = `"${name}" is not a colony of the quarter master. Choose from the list.`;
+          const msg = `"${name}" is not a colony with ${data.preferred_quarter_type} quarters. Choose from the list.`;
           throw new HttpError(422, msg, { [`colony_${i + 1}`]: [msg] });
         }
       });

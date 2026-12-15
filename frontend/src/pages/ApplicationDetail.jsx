@@ -10,11 +10,6 @@ import { useFlash } from '../lib/flash.jsx';
 import { fmtDate, fmtDateTime, inr, kb, titleCase } from '../lib/format.js';
 import { useAction, useApi } from '../lib/hooks.js';
 
-const BREAK_LABELS = {
-  essential_service: 'Essential service', medical_ground: 'Medical ground', category: 'Category',
-  seniority: 'Seniority', application_age: 'Application age',
-};
-
 export default function ApplicationDetail() {
   const { id } = useParams();
   const q = useApi(`/applications/${id}`);
@@ -43,7 +38,6 @@ export default function ApplicationDetail() {
               onClick={run(() => api.post(`/applications/${id}/reject`, { remarks: rejectRemarks }), 'Application rejected.')}>Reject application</button>
           </div>
         );
-        const brk = a.priority_breakdown;
         return (
           <div className="grid gap-6 lg:grid-cols-3">
             <div className="space-y-6 lg:col-span-2">
@@ -115,26 +109,6 @@ export default function ApplicationDetail() {
                   </div>
                 )}
               </Card>
-
-              {brk && !officer && (
-                <Card title="Priority score" subtitle="Module 4 — priority matrix">
-                  <div className="mb-3 flex items-baseline gap-2">
-                    <span className="font-display text-3xl font-bold text-ink">{a.priority_score}</span>
-                    <span className="text-sm text-slate-400">total points</span>
-                    {a.rank && <span className="ml-auto rounded-full bg-canvas px-3 py-1 text-xs font-semibold text-rail ring-1 ring-edge">Position in line #{a.rank}</span>}
-                  </div>
-                  <table className="w-full text-sm">
-                    <tbody>
-                      {Object.entries(brk).map(([k, v]) => (
-                        <tr key={k} className="border-t border-edge first:border-0">
-                          <td className="py-2 text-rail">{BREAK_LABELS[k] ?? titleCase(k)}</td>
-                          <td className="py-2 text-right font-medium text-ink">{v}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </Card>
-              )}
 
               {service && (
                 <Card title="Service certificate" subtitle="Signed by reporting Incharge — uploaded with the profile">

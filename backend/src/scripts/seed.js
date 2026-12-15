@@ -127,7 +127,7 @@ export async function seedDemo(roleIds) {
       verified_at: nowStr(),
       father_name: 'Ram Prasad',
       date_of_birth: yearsAgo(32),
-      address_type: 'private',
+      address_type: 'private', private_ownership: 'rented',
       current_address: 'Railway Colony, New Delhi - 110001',
       // real rows of the designation master: S&T assistant (safety = essential) for the employee, Jr. Clerk (non-safety) for the rest
       designation: roleSlug === 'employee' ? 'Assistant - SIgnal and Telecom' : 'Jr. Clerk',
@@ -154,7 +154,7 @@ export async function seedDemo(roleIds) {
     verified_at: nowStr(),
     father_name: 'Suresh Iyer',
     date_of_birth: yearsAgo(42),
-    address_type: 'private',
+    address_type: 'private', private_ownership: 'rented',
     current_address: 'Railway Colony A, New Delhi - 110001',
     designation: 'Jr. Clerk',
     department: 'PERSONNEL',

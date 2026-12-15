@@ -13,7 +13,7 @@ import * as applications from '../services/applications.js';
 import { DomainError, HttpError, abortUnless, bool, idParam, optStr, reqEnum, reqStr, validate } from '../utils/http.js';
 import { parseJson } from '../utils/helpers.js';
 import { OFFICER_DOCS, officerDocuments } from '../services/officerProfile.js';
-import { isProfileComplete, missingProfileFields } from '../services/profile.js';
+import { isProfileComplete, missingProfileFields, privateOwnershipBlock } from '../services/profile.js';
 import { preferencesFor } from '../services/colonyPreferences.js';
 import { appendAttachments, buildApplicationPdf, rs } from '../services/applicationPdf.js';
 import { toDate } from '../utils/dates.js';
@@ -122,6 +122,8 @@ router.post('/', requireApplicant, upload.array('documents', 10), async (req, re
       throw new HttpError(422, msg, { profile: [msg] });
     }
     const data = validate(createSchema, req.body);
+    const ownBlock = privateOwnershipBlock(profile.address_type, profile.private_ownership);
+    if (ownBlock) throw new HttpError(422, ownBlock, { application: [ownBlock] });
     // Entitlement by grade pay (Master Circular 49): the entitled type or a lower one only.
     if (config.rqms.eligibility.blockIfExistingAllotment && profile.has_active_allotment) {
       const msg = 'You already hold an active quarter allotment, so you cannot apply for another quarter.';

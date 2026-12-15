@@ -162,6 +162,7 @@ const MIGRATIONS = [
     },
   },
   addColumn('employee_profiles', 'address_type', 'VARCHAR(30) NULL AFTER date_of_birth'),
+  addColumn('employee_profiles', 'private_ownership', 'VARCHAR(10) NULL AFTER current_address'),
   addColumn('employee_profiles', 'quarter_type', 'VARCHAR(10) NULL AFTER address_type'),
   addColumn('employee_profiles', 'quarter_colony', 'VARCHAR(255) NULL AFTER quarter_type'),
   addColumn('employee_profiles', 'quarter_number', 'VARCHAR(50) NULL AFTER quarter_colony'),

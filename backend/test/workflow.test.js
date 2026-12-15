@@ -75,7 +75,7 @@ const isoYears = (n) => { const d = new Date(); d.setFullYear(d.getFullYear() + 
 const fullProfile = (over = {}) => ({
   name: 'Test Employee', mobile: '9876543210',
   employee_id: 'EMP5555', hrms_id: 'PF5555', father_name: 'Mohan Lal', date_of_birth: isoYears(-30),
-  address_type: 'private', current_address: '12 Railway Colony, New Delhi 110001', designation: 'Jr. Clerk', department: 'PERSONNEL',
+  address_type: 'private', private_ownership: 'rented', current_address: '12 Railway Colony, New Delhi 110001', designation: 'Jr. Clerk', department: 'PERSONNEL',
   station: 'New Delhi (NDLS)', category: 'GENERAL',
   grade_pay: 4200, pay_level: 'Level-6', date_of_appointment: isoYears(-6), date_of_joining: isoYears(-5), retirement_date: isoYears(25), ...over,
 });
@@ -597,8 +597,10 @@ describe('profile: HRMS ID, residence type, drop-down lists, service type from d
 
     // residence: Private needs a typed address
     assert.ok((await put({ hrms_id: 'AB12CD', address_type: 'bogus' })).json.errors.address_type);
-    assert.ok((await put({ hrms_id: 'AB12CD', address_type: 'private', current_address: '' })).json.errors.current_address, 'private needs an address');
-    assert.equal((await put({ hrms_id: 'AB12CD', address_type: 'private', current_address: 'Flat 4, Meerut' })).status, 200);
+    assert.ok((await put({ hrms_id: 'AB12CD', address_type: 'private', private_ownership: 'rented', current_address: '' })).json.errors.current_address, 'private needs an address');
+    assert.ok((await put({ hrms_id: 'AB12CD', address_type: 'private', private_ownership: '', current_address: 'Flat 4, Meerut' })).json.errors.private_ownership, 'a private house must say own or rented');
+    assert.ok((await put({ hrms_id: 'AB12CD', address_type: 'private', private_ownership: 'bogus', current_address: 'Flat 4, Meerut' })).json.errors.private_ownership);
+    assert.equal((await put({ hrms_id: 'AB12CD', address_type: 'private', private_ownership: 'rented', current_address: 'Flat 4, Meerut' })).status, 200);
     let pr = (await c.get('/api/profile')).json.profile;
     assert.equal(pr.address_type, 'private'); assert.equal(pr.current_address, 'Flat 4, Meerut'); assert.equal(pr.quarter_number, null);
 
@@ -1887,7 +1889,7 @@ describe('officers: their own form, their own line in the approval queue', () =>
   const profileForm = (over = {}) => ({
     designation: 'Sr. DEN/Co-ord', pay_level: 'Level-14', pay_index: 1, pf_account_no: 'PF778899', attached_with: 'ADRM/Delhi', tele_no: '011-23345678',
     date_of_reporting: '2026-10-01', posting_letter_no: 'E(O)/2026/145', posting_letter_date: '2026-09-20',
-    residence: 'private', accommodation_details: 'Transit flat at S E Road, Delhi', reported_within_year: false,
+    residence: 'private', private_ownership: 'rented', accommodation_details: 'Transit flat at S E Road, Delhi', reported_within_year: false,
     has_house: false, agrees_to_rules: true, ...over,
   });
   // the quarter application: the accommodation wanted and the localities
@@ -2005,5 +2007,16 @@ describe('officers: their own form, their own line in the approval queue', () =>
       await pool.query("UPDATE quarters SET status = 'vacant' WHERE quarter_number = 'Q-201'");
       assert.equal((await as.super.del(`/api/admin/users/${u.id}`)).status, 200, 'the test officer is removed again');
     }
+  });
+});
+
+describe('private accommodation eligibility', () => {
+  test('living in an own house blocks applying; rented private and government quarters are fine', async () => {
+    const { privateOwnershipBlock } = await import('../src/services/profile.js');
+    assert.match(privateOwnershipBlock('private', 'own'), /cannot apply/i);
+    assert.equal(privateOwnershipBlock('private', 'rented'), null);
+    assert.match(privateOwnershipBlock('private', null), /update your profile/i, 'an old profile must say own / rented first');
+    assert.equal(privateOwnershipBlock('govt_quarter', null), null);
+    assert.equal(privateOwnershipBlock('govt_quarter_outside_delhi', 'own'), null);
   });
 });

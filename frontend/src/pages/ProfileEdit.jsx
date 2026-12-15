@@ -13,7 +13,7 @@ import { useAction, useApi } from '../lib/hooks.js';
 // Every field is required except employee ID and retirement date - keep in sync with REQUIRED_PROFILE_FIELDS in backend/src/services/profile.js.
 const EMPTY = {
   name: '', email: '', mobile: '', father_name: '', date_of_birth: '',
-  address_type: '', current_address: '', quarter_type: '', quarter_colony: '', quarter_number: '',
+  address_type: '', current_address: '', private_ownership: '', quarter_type: '', quarter_colony: '', quarter_number: '',
   employee_id: '', hrms_id: '', designation: '', department: '', station: '',
   category: '', grade_pay: '', pay_level: '', date_of_appointment: '', date_of_joining: '', retirement_date: '',
 };
@@ -216,6 +216,14 @@ export default function ProfileEdit() {
               {(f.address_type === 'govt_quarter' || f.address_type === 'govt_quarter_outside_delhi') && <QuarterResidence f={f} set={set} setF={setF} outside={f.address_type === 'govt_quarter_outside_delhi'} />}
               {f.address_type === 'private' && (
                 <div className="sm:col-span-2">
+                  <label className="lbl" htmlFor="private_ownership">Is this house your own or rented?<Required /></label>
+                  <select id="private_ownership" name="private_ownership" required className="input sm:max-w-xs" value={f.private_ownership} onChange={set('private_ownership')}>
+                    <option value="">Select</option>
+                    <option value="rented">Rented</option>
+                    <option value="own">Own house</option>
+                  </select>
+                  {f.private_ownership === 'own' && <p className="mt-2 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800">Employees living in their own house cannot apply for a government quarter. You can still save your profile.</p>}
+                  <div className="mt-4"></div>
                   <label className="lbl" htmlFor="current_address">Current Address<Required /></label>
                   <textarea id="current_address" name="current_address" required rows="3" maxLength={500} className="input"
                     placeholder="House / quarter no., street, city, state, PIN code" value={f.current_address} onChange={set('current_address')} />

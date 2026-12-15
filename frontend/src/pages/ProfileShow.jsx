@@ -76,6 +76,7 @@ export default function ProfileShow() {
           ['Phone number', user.mobile || '—'],
           ['Email ID', user.email],
           ['Current Residence', ADDRESS_LABELS[profile.address_type] ?? '—'],
+          ...(profile.address_type === 'private' ? [['House', profile.private_ownership === 'own' ? 'Own house' : profile.private_ownership === 'rented' ? 'Rented' : '—']] : []),
           ['Current Address', profile.current_address || '—', 'col-span-2 sm:col-span-3 whitespace-pre-line'],
           ['Designation', profile.designation || '—'],
           ['Department', profile.department || '—'],

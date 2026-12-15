@@ -4,6 +4,7 @@ import { find, query, transaction, update } from '../db.js';
 import { OFFICER_ACCOMMODATION, OFFICER_ENTITLED_TYPES, QUARTER_TYPES, isOfferedColony, officerQuarterType } from '../domain.js';
 import { requireRole } from '../middleware/auth.js';
 import { officerProfileMissing, parseOfficerData } from '../services/officerProfile.js';
+import { privateOwnershipBlock } from '../services/profile.js';
 import * as applications from '../services/applications.js';
 import { HttpError, optStr, reqEnum, validate } from '../utils/http.js';
 
@@ -45,6 +46,9 @@ router.post('/', async (req, res) => {
     const msg = `Please complete your profile first (missing: ${missing.join(', ')}).`;
     throw new HttpError(422, msg, { profile: [msg] });
   }
+  const od = parseOfficerData(profile);
+  const ownBlock = privateOwnershipBlock(od?.residence, od?.private_ownership);
+  if (ownBlock) throw new HttpError(422, ownBlock, { application: [ownBlock] });
   const type = officerQuarterType(data.accommodation_type, data.entitled_type);
 
   // Localities come from the quarter master, like the staff form: colonies that have quarters of this type.

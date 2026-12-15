@@ -11,7 +11,7 @@ import ProfileShow from './ProfileShow.jsx';
 
 const EMPTY = {
   designation: '', pay_level: '', pay_index: '', pf_account_no: '', attached_with: '', tele_no: '', date_of_reporting: '', posting_letter_no: '', posting_letter_date: '',
-  residence: '', accommodation_details: '', reported_within_year: false, previous_registration_no: '',
+  residence: '', private_ownership: '', accommodation_details: '', reported_within_year: false, previous_registration_no: '',
   has_house: false, house_locality: '', house_plot_size: '', house_floor_area: '', house_monthly_rent: '', agrees_to_rules: false,
 };
 
@@ -99,6 +99,17 @@ function OfficerProfileEdit() {
                     <option value="govt_quarter">Government quarter</option>
                   </select>
                 </div>
+                {f.residence === 'private' && (
+                  <div className="sm:col-span-2">
+                    <label className="lbl" htmlFor="private_ownership">Is this house your own or rented?<Required /></label>
+                    <select id="private_ownership" className="input sm:max-w-xs" required value={f.private_ownership} onChange={set('private_ownership')}>
+                      <option value="">Select</option>
+                      <option value="rented">Rented</option>
+                      <option value="own">Own house</option>
+                    </select>
+                    {f.private_ownership === 'own' && <p className="mt-2 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800">Officers living in their own house cannot apply for a government quarter. You can still save your profile.</p>}
+                  </div>
+                )}
                 <div className="sm:col-span-2"><label className="lbl" htmlFor="accommodation_details">8. Details of railway accommodation in occupation, or outside Delhi<Required /></label><textarea id="accommodation_details" rows="2" className="input" required maxLength={500} value={f.accommodation_details} onChange={set('accommodation_details')} /></div>
                 <fieldset className="sm:col-span-2 space-y-2">
                   <legend className="lbl">9. Have you been reported in DLI Area within one year?<Required /></legend>
@@ -193,7 +204,7 @@ function OfficerProfileShow() {
                   <Dl label="Tele no.">{p.tele_no}</Dl>
                   <Dl label="Date of reporting in Delhi Area">{fmtDate(p.date_of_reporting)}</Dl>
                   <Dl label="Posting orders letter">{p.posting_letter_no} · {fmtDate(p.posting_letter_date)}</Dl>
-                  <Dl label="Lives now in">{p.residence === 'private' ? 'Private house' : 'Government quarter'}</Dl>
+                  <Dl label="Lives now in">{p.residence === 'private' ? `Private house (${p.private_ownership === 'own' ? 'own' : p.private_ownership === 'rented' ? 'rented' : 'own / rented not stated'})` : 'Government quarter'}</Dl>
                   <Dl label="Railway accommodation in occupation / outside Delhi" className="sm:col-span-2">{p.accommodation_details}</Dl>
                   <Dl label="Reported in DLI Area within one year">{p.reported_within_year ? `Yes — previous registration / house no. ${p.previous_registration_no}` : 'No'}</Dl>
                   <Dl label="House in own / family's name">{p.has_house ? `Yes — ${p.house_locality}; plot ${p.house_plot_size}; floor area ${p.house_floor_area} sqm; monthly rental value ${inr(p.house_monthly_rent)}` : 'No house'}</Dl>

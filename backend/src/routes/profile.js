@@ -32,6 +32,7 @@ const profileSchema = z
     date_of_birth: reqDate('date of birth'),
     address_type: reqEnum('current residence', Object.keys(ADDRESS_TYPES)),
     current_address: optStr('current address', 500),
+    private_ownership: z.preprocess((v) => (v === '' ? undefined : v), z.enum(['own', 'rented'], { error: 'Choose whether the house is your own or rented.' }).optional()),
     quarter_type: optStr('quarter type', 10),
     quarter_colony: optStr('colony', 255),
     quarter_number: optStr('quarter number', 50),
@@ -61,6 +62,7 @@ const profileSchema = z
       }
     } else {
       need('current_address', 'address');
+      need('private_ownership', 'own / rented');
     }
   })
   .refine((d) => d.date_of_birth < todayStr(), { message: 'The date of birth must be in the past.', path: ['date_of_birth'] })
@@ -215,6 +217,7 @@ router.put('/', requireApplicant, async (req, res) => {
     address_type: data.address_type,
     ...quarter,
     current_address: currentAddress,
+    private_ownership: data.address_type === 'private' ? data.private_ownership : null,
     designation: data.designation,
     department: data.department,
     station: data.station,

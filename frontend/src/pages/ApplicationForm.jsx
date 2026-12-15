@@ -45,6 +45,13 @@ function StaffApplicationForm() {
   return (
     <form onSubmit={onSubmit} className="mx-auto max-w-3xl space-y-6">
       <ErrorBanner error={submit.error ?? (localError ? { message: localError } : null)} />
+      {profile.address_type === 'private' && profile.private_ownership !== 'rented' && (
+        <div className="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          {profile.private_ownership === 'own'
+            ? 'You live in a house you own, so you cannot apply for a government quarter. Only employees living in rented private accommodation (or a government quarter) can apply.'
+            : 'Please update your profile and say whether your private house is own or rented before applying.'}
+        </div>
+      )}
       <Card title="Application details">
         <div className="mb-4 rounded-lg bg-canvas px-4 py-3 text-xs text-rail">
           Applying as <span className="font-semibold">{user.name}</span> (<span className="mono">{profile.employee_id}</span>) ·{' '}

@@ -76,6 +76,7 @@ CREATE TABLE employee_profiles (
   hrms_id              VARCHAR(6)   NULL,                              -- HRMS ID: 6 letters / digits
   father_name          VARCHAR(120) NULL,
   date_of_birth        DATE NULL,
+  private_ownership    VARCHAR(10)  NULL,                              -- own / rented (when address_type = private)
   address_type         VARCHAR(30)  NULL,                              -- private / govt_quarter / govt_quarter_outside_delhi
   quarter_type         VARCHAR(10)  NULL,                              -- govt_quarter: the quarter lived in now
   quarter_colony       VARCHAR(255) NULL,

@@ -46,6 +46,18 @@ export const completeProfileSql = (alias = 'p') =>
     .concat(`(${alias}.category = 'GENERAL' OR ${alias}.category_certificate_id IS NOT NULL)`, `${alias}.service_certificate_id IS NOT NULL`, `${alias}.payslip_id IS NOT NULL`)
     .join(' AND ');
 
+/**
+ * Living in a private house: an owner cannot apply for a government quarter, a tenant (rented) can.
+ * Returns the reason when the person may not apply, else null.
+ */
+export const OWN_HOUSE_MESSAGE = 'You live in a house you own, so you cannot apply for a government quarter. Only employees living in rented private accommodation (or a government quarter) can apply.';
+export const privateOwnershipBlock = (residence, ownership) => {
+  if (residence !== 'private') return null;
+  if (ownership === 'own') return OWN_HOUSE_MESSAGE;
+  if (ownership !== 'rented') return 'Please update your profile: say whether the private house you live in is your own or rented.';
+  return null;
+};
+
 export const VERIFICATION_STATUSES = ['pending', 'verified', 'changes_requested'];
 
 export const isProfileComplete = (profile) => missingProfileFields(profile).length === 0;

@@ -142,7 +142,7 @@ through the real priority engine, so the waiting list is populated on first star
 | `DATABASE_URL` | – | Optional single connection string `mysql://user:pass@host:3306/db` (overrides the `DB_*` values) |
 | `JWT_SECRET` | – | **Required in production.** Long random string used to sign session cookies |
 | `AUTO_BOOTSTRAP` `ADMIN_EMAIL` `ADMIN_PASSWORD` | off | On first start: create tables + roles and the first super admin (for hosts without a shell) |
-| `STORAGE_DIR` | `backend/storage` | Where uploads and generated certificates are kept |
+| `STORAGE_DIR` | `backend/storage` | Where uploads and generated certificates are kept. **On a host that replaces the app folder on every deploy (Hostinger) set it to a folder outside the app**, or uploaded documents disappear ("This file is no longer on the server") |
 | `SESSION_LIFETIME` | `120` | Idle session lifetime in minutes |
 | `COOKIE_SECURE` | `false` | Set `true` when served over HTTPS |
 | `ALLOW_SIGNUP` | `true` | Public employee self-registration on the login page; set `false` to switch it off |

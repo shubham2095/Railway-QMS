@@ -504,6 +504,21 @@ describe('profile: service certificate for all, category certificate for SC/ST a
     assert.match(view.headers.get('content-type'), /application\/pdf/);
     assert.match((await as.clerk.get(`/api/documents/${docId}`)).headers.get('content-disposition'), /^attachment/, 'plain link still downloads');
     assert.equal((await as.employee2.get(`/api/documents/${docId}?inline=1`)).status, 403, 'the preview is as private as the download');
+    // the file gone from disk (host wiped the folder): a clear message, not a crash
+    {
+      const [[row]] = await pool.query('SELECT path FROM documents WHERE id = ?', [docId]);
+      const { config: cfg } = await import('../src/config/index.js');
+      const fsm = await import('node:fs');
+      const file = (await import('node:path')).resolve(cfg.storageDir, row.path);
+      fsm.renameSync(file, `${file}.moved`);
+      try {
+        for (const q of ['', '?inline=1']) {
+          const gone = await as.clerk.get(`/api/documents/${docId}${q}`);
+          assert.equal(gone.status, 404);
+          assert.match(gone.json.message, /no longer on the server/);
+        }
+      } finally { fsm.renameSync(`${file}.moved`, file); }
+    }
     assert.equal((await as.employee2.get(`/api/documents/${docId}`)).status, 403);
     const pid = (await pool.query("SELECT id FROM employee_profiles WHERE hrms_id = 'PFCRT1'"))[0][0].id;
     assert.equal((await as.clerk.get(`/api/employees/${pid}`)).json.category_certificate.id, docId, 'the clerk sees it on the employee page');

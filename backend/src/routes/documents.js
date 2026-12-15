@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { Router } from 'express';
 import { config } from '../config/index.js';
@@ -24,6 +25,11 @@ router.get('/:id', async (req, res) => {
   const base = path.join(config.storageDir, 'application_documents');
   const full = path.resolve(config.storageDir, doc.path);
   if (!full.startsWith(base + path.sep)) throw new HttpError(404, 'Not found.');
+  // The database row can outlive the file (e.g. a host that wipes the app folder on redeploy and STORAGE_DIR is inside it).
+  if (!fs.existsSync(full)) {
+    console.error(`[documents] file missing on disk for document ${doc.id}: ${full}`);
+    throw new HttpError(404, 'This file is no longer on the server. Please ask the employee to upload it again.');
+  }
   // ?inline=1: show it in the browser (the preview window) instead of downloading it
   if (['1', 'true'].includes(String(req.query.inline))) {
     const type = { '.pdf': 'application/pdf', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png' }[path.extname(doc.path).toLowerCase()];

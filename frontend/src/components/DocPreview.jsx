@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Icon } from './ui.jsx';
+import { Icon, Spinner } from './ui.jsx';
 
 const isImage = (doc) => /^image\//.test(doc.mime ?? '') || /\.(jpe?g|png)$/i.test(doc.original_name ?? '');
 
@@ -10,6 +10,33 @@ const isImage = (doc) => /^image\//.test(doc.mime ?? '') || /\.(jpe?g|png)$/i.te
 export default function DocPreview({ doc, label = 'View', className = 'btn-ghost btn-xs' }) {
   const [open, setOpen] = useState(false);
   const src = `/api/documents/${doc.id}?inline=1`;
+  const [blobUrl, setBlobUrl] = useState(null);
+  const [error, setError] = useState('');
+
+  // fetch the file first: a missing / forbidden file gives a clear message instead of a broken picture or raw JSON
+  useEffect(() => {
+    if (!open) return undefined;
+    let url = null;
+    let cancelled = false;
+    setBlobUrl(null);
+    setError('');
+    (async () => {
+      try {
+        const res = await fetch(src, { credentials: 'same-origin' });
+        if (!res.ok) {
+          let msg = `The file could not be opened (${res.status}).`;
+          try { msg = (await res.json()).message || msg; } catch { /* not JSON */ }
+          if (!cancelled) setError(msg);
+          return;
+        }
+        url = URL.createObjectURL(await res.blob());
+        if (!cancelled) setBlobUrl(url); else URL.revokeObjectURL(url);
+      } catch {
+        if (!cancelled) setError('Cannot reach the server.');
+      }
+    })();
+    return () => { cancelled = true; if (url) URL.revokeObjectURL(url); };
+  }, [open, src]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -37,9 +64,15 @@ export default function DocPreview({ doc, label = 'View', className = 'btn-ghost
               </div>
             </div>
             <div className="min-h-0 flex-1 bg-canvas">
-              {isImage(doc)
-                ? <div className="flex h-full items-center justify-center overflow-auto p-3"><img src={src} alt={doc.original_name} className="max-h-full max-w-full object-contain" /></div>
-                : <iframe title={doc.original_name} src={src} className="h-full w-full border-0" />}
+              {error ? (
+                <div className="flex h-full items-center justify-center p-6 text-center text-sm text-signal">{error}</div>
+              ) : !blobUrl ? (
+                <div className="flex h-full items-center justify-center"><Spinner /></div>
+              ) : isImage(doc) ? (
+                <div className="flex h-full items-center justify-center overflow-auto p-3"><img src={blobUrl} alt={doc.original_name} className="max-h-full max-w-full object-contain" /></div>
+              ) : (
+                <iframe title={doc.original_name} src={blobUrl} className="h-full w-full border-0" />
+              )}
             </div>
           </div>
         </div>

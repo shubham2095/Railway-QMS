@@ -62,7 +62,7 @@ export async function queue(quarterType, filters = {}) {
   if (filters.category) { extra.push('a.category = ?'); extraParams.push(filters.category); }
   const rows = await query(
     `SELECT w.id, w.quarter_application_id, w.quarter_type, w.station, w.priority_score, w.\`rank\`,
-            w.waiting_since, a.reference_no, a.category, a.service_type, a.status AS application_status, a.decided_at,
+            w.waiting_since, a.reference_no, a.priority_number, a.category, a.service_type, a.status AS application_status, a.decided_at,
             u.name AS employee_name, p.user_id AS owner_user_id, p.employee_id, p.hrms_id, p.designation, p.department, p.grade_pay,
             COALESCE(NULLIF(a.station, ''), p.station) AS railway_station
        FROM waiting_list_entries w
@@ -84,6 +84,7 @@ export async function queue(quarterType, filters = {}) {
     application: {
       id: r.quarter_application_id,
       reference_no: r.reference_no,
+      priority_number: r.priority_number,
       category: r.category,
       service_type: r.service_type,
       status: r.application_status,
@@ -126,7 +127,7 @@ export async function remove(application) {
  */
 export async function officerQueue() {
   const rows = await query(
-    `SELECT w.id, w.quarter_application_id, w.quarter_type, w.waiting_since, a.reference_no, a.status AS application_status, a.officer_data,
+    `SELECT w.id, w.quarter_application_id, w.quarter_type, w.waiting_since, a.reference_no, a.priority_number, a.status AS application_status, a.officer_data,
             u.name AS officer_name, p.user_id AS owner_user_id, p.hrms_id
        FROM waiting_list_entries w
        JOIN quarter_applications a ON a.id = w.quarter_application_id
@@ -144,6 +145,7 @@ export async function officerQueue() {
     application: {
       id: r.quarter_application_id,
       reference_no: r.reference_no,
+      priority_number: r.priority_number,
       status: r.application_status,
       owner_user_id: r.owner_user_id,
       officer_name: r.officer_name,

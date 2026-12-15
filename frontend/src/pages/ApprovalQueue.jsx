@@ -141,7 +141,7 @@ function Queue({ data, reload, setType, setList, list }) {
                 <thead>
                   <tr className="border-b border-edge text-left text-[11px] uppercase tracking-wide text-slate-400">
                     <th className="th w-10"><input type="checkbox" aria-label="Select all" checked={allOn} onChange={() => { setCount(''); setSelected(allOn ? new Set() : new Set(open.map((e) => e.application.id))); }} /></th>
-                    <th className="th">Rank</th><th className="th">Employee</th><th className="th">Category</th><th className="th">Service</th><th className="th">Colony preference</th><th className="th">Date of priority</th><th className="th">Priority number</th>
+                    <th className="th">Rank</th><th className="th">Employee</th><th className="th">Category</th><th className="th">Service</th><th className="th">Colony preference</th><th className="th">Date of priority</th><th className="th">Priority number <span className="font-normal normal-case text-slate-400">/ application no.</span></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -165,7 +165,7 @@ function Queue({ data, reload, setType, setList, list }) {
                           ) : <span className="text-slate-300">—</span>}
                         </td>
                         <td className="td text-slate-600">{fmtDate(e.waiting_since)}</td>
-                        <td className="td"><Link to={`/applications/${e.application.id}`} onClick={(ev) => ev.stopPropagation()} className="mono text-xs text-rail hover:underline">{e.application.reference_no}</Link></td>
+                        <td className="td"><Link to={`/applications/${e.application.id}`} onClick={(ev) => ev.stopPropagation()} className="mono text-xs text-rail hover:underline">{e.application.priority_number ?? e.application.reference_no}</Link><div className="mono text-[10px] text-slate-400">{e.application.reference_no}</div></td>
                       </tr>
                     );
                   })}
@@ -239,7 +239,7 @@ function OfficerLine({ reload }) {
                       <thead>
                         <tr className="border-b border-edge text-left text-[11px] uppercase tracking-wide text-slate-400">
                           <th className="th w-10"><input type="checkbox" aria-label="Select all gazetted employees" checked={allOn} onChange={() => setSelected(allOn ? new Set() : new Set(open.map((e) => e.application.id)))} /></th>
-                          <th className="th">#</th><th className="th">Gazetted employee</th><th className="th">Accommodation</th><th className="th">Locality preference</th><th className="th">Reported in Delhi</th><th className="th">Date of priority</th><th className="th">Priority number</th>
+                          <th className="th">#</th><th className="th">Gazetted employee</th><th className="th">Accommodation</th><th className="th">Locality preference</th><th className="th">Reported in Delhi</th><th className="th">Date of priority</th><th className="th">Priority number <span className="font-normal normal-case text-slate-400">/ application no.</span></th>
                         </tr>
                       </thead>
                       <tbody>
@@ -267,7 +267,7 @@ function OfficerLine({ reload }) {
                               </td>
                               <td className="td text-slate-600">{fmtDate(o.date_of_reporting)}<div className="text-[11px] text-slate-400">{o.posting_letter_no}</div></td>
                               <td className="td text-slate-600">{fmtDate(e.waiting_since)}</td>
-                              <td className="td"><Link to={`/applications/${e.application.id}`} onClick={(ev) => ev.stopPropagation()} className="mono text-xs text-rail hover:underline">{e.application.reference_no}</Link></td>
+                              <td className="td"><Link to={`/applications/${e.application.id}`} onClick={(ev) => ev.stopPropagation()} className="mono text-xs text-rail hover:underline">{e.application.priority_number ?? e.application.reference_no}</Link><div className="mono text-[10px] text-slate-400">{e.application.reference_no}</div></td>
                             </tr>
                           );
                         })}

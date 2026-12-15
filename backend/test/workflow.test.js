@@ -197,7 +197,8 @@ describe('one open application per employee', () => {
     assert.match(r.json.message, /already have an application in progress/);
     const mine = (await as.employee.get('/api/applications')).json.data;
     assert.equal(mine.length, 1);
-    assert.match(mine[0].reference_no, /^\d{8}-(FR|BT)-[IV]+(-SCST|-DIV)?-(ES|NES)-\d{4}$/, 'DDMMYYYY-FR|BT-quarter type-[category]-ES|NES-number');
+    assert.match(mine[0].reference_no, /^SUB-\d{8}-[A-Z0-9]{5}$/, 'only a provisional reference until the clerk approves');
+    assert.equal(mine[0].priority_number, null, 'no priority number before the clerk approves');
   });
 });
 
@@ -1581,7 +1582,9 @@ describe('clerk: checks the application (not the profile) and approves it into t
     // the applicant's dashboard: the application number and where it stands now
     const mineNow = (await sita.get('/api/dashboard')).json.my_applications.find((x) => x.id === target);
     assert.equal(mineNow.status, 'forwarded');
-    assert.ok(mineNow.forwarded_at && /^\d{8}-/.test(mineNow.reference_no) || mineNow.reference_no, 'the application number is there');
+    assert.match(mineNow.reference_no, /^APP-\d{8}-[A-Z0-9]{5}$/, 'the application number is made when the clerk approves');
+    assert.match(mineNow.priority_number, /^\d{8}-(FR|BT)-[IV]+(-SCST|-DIV)?-(ES|NES)-\d{4}$/, 'DDMMYYYY-FR|BT-quarter type-[category]-ES|NES-number, made together with it');
+    assert.ok((await adminNotes('application_forwarded_employee')).some((n) => n.message.includes(mineNow.priority_number)), 'the notification carries the priority number');
     assert.ok((await adminNotes('application_forwarded_employee')).some((n) => n.user_name === 'Sita Verma' && n.message.includes(mineNow.reference_no)), 'the notification carries the application number');
     assert.equal((await as.admin.get('/api/auth/me')).json.badges.applications_to_decide, before + 1);
     assert.equal((await as.clerk.get('/api/auth/me')).json.badges.applications_to_decide, 0, 'the clerk is not an approver');
@@ -1978,13 +1981,15 @@ describe('officers: their own form, their own line in the approval queue', () =>
       assert.equal(detail.officer.designation, 'Sr. DEN/Coord');
       assert.equal(detail.documents.length, 4, 'the profile documents are with the application');
       assert.equal(detail.officer.quarter_type, 'IV');
-      assert.match(ok.json.reference_no, /^\d{8}-FR-IV-\d{4}$/, 'DDMMYYYY-FR-quarter type-number (gazetted: no category / service type)');
+      assert.match(ok.json.reference_no, /^SUB-\d{8}-[A-Z0-9]{5}$/, 'provisional reference until the clerk approves');
       assert.equal(detail.officer.name, 'Anil Officer');
       const officerPdf = await as.clerk.get(`/api/applications/${ok.json.id}/pdf`);
       assert.equal(officerPdf.status, 200, officerPdf.text.slice(0, 200));
       assert.ok(officerPdf.text.startsWith('%PDF'), 'the gazetted employee form as a PDF too');
       assert.equal(detail.officer.last_pay_drawn, 144200, 'Level 14, cell 1 of the 7th CPC pay matrix');
       assert.equal(detail.officer.hrms_id, 'OFC001');
+      assert.match(detail.application.priority_number, /^\d{8}-FR-IV-\d{4}$/, 'DDMMYYYY-FR-quarter type-number (gazetted: no category / service type)');
+      assert.match(detail.application.reference_no, /^APP-\d{8}-[A-Z0-9]{5}$/, 'application number made with it');
 
       // the officers' line is separate from the staff line of the same type
       const staff = (await as.admin.get('/api/approval-queue?type=IV')).json;

@@ -28,7 +28,7 @@ export async function queueWorkbook(entries, { type, filters }) {
   const head = ws.addRow([
     'Rank', 'Name', 'HRMS ID', 'Employee ID', 'Designation', 'Department', 'Railway Station', 'Social category', 'Service type', 'Grade pay',
     'Priority score', 'Colony choice 1', 'Colony choice 2', 'Colony choice 3', 'Colony choice 4', 'Colony choice 5',
-    'Date of priority', 'Priority number', 'Quarter type',
+    'Date of priority', 'Application number', 'Priority number', 'Quarter type',
   ]);
   head.font = { bold: true, color: { argb: 'FFFFFFFF' } };
   head.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF2A3B4F' } };
@@ -39,10 +39,10 @@ export async function queueWorkbook(entries, { type, filters }) {
       e.rank, a.employee_name ?? '', a.hrms_id ?? '', a.employee_id ?? '', a.designation ?? '', a.department ?? '', a.railway_station ?? '',
       CATEGORIES[a.category] ?? a.category ?? '', SERVICE_TYPES[a.service_type] ?? a.service_type ?? '', a.grade_pay ?? '',
       e.priority_score, choice(1), choice(2), choice(3), choice(4), choice(5),
-      String(e.waiting_since ?? '').slice(0, 10), a.reference_no, quarterTypeLabel(e.quarter_type),
+      String(e.waiting_since ?? '').slice(0, 10), a.reference_no, a.priority_number ?? a.reference_no, quarterTypeLabel(e.quarter_type),
     ]);
   }
-  [8, 26, 11, 13, 24, 24, 14, 22, 20, 10, 10, 22, 22, 22, 22, 22, 14, 24, 11].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
+  [8, 26, 11, 13, 24, 24, 14, 22, 20, 10, 10, 22, 22, 22, 22, 22, 14, 24, 30, 11].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
   ws.views = [{ state: 'frozen', ySplit: 4 }];
   return wb.xlsx.writeBuffer();
 }

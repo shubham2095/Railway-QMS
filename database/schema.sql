@@ -151,7 +151,8 @@ CREATE TABLE quarters (
 -- ------------------------------------------------------- Module 3: applications
 CREATE TABLE quarter_applications (
   id                     BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-  reference_no           VARCHAR(255) NOT NULL,
+  reference_no           VARCHAR(255) NOT NULL,                        -- application number (a provisional SUB-... one until the clerk approves)
+  priority_number        VARCHAR(100) NULL,                            -- generated with the application number when the clerk approves
   employee_profile_id    BIGINT UNSIGNED NOT NULL,
   preferred_quarter_type VARCHAR(255) NOT NULL,
   preferred_colony       VARCHAR(255) NULL,

@@ -98,7 +98,7 @@ router.get('/', async (req, res) => {
 
   const result = await paginate(req, {
     perPage: 15,
-    select: `a.id, a.reference_no, a.preferred_quarter_type, a.station, a.applied_at, a.priority_score, a.status, a.applicant_kind,
+    select: `a.id, a.reference_no, a.priority_number, a.preferred_quarter_type, a.station, a.applied_at, a.priority_score, a.status, a.applicant_kind,
              u.name AS employee_name, p.employee_id, w.\`rank\` AS \`rank\``,
     from: `quarter_applications a
            JOIN employee_profiles p ON p.id = a.employee_profile_id
@@ -256,6 +256,7 @@ router.get('/:id/pdf', async (req, res) => {
   const pdf = await buildApplicationPdf({
     title: app.applicant_kind === 'officer' ? 'Application for Allotment of Residential Accommodation, Delhi Area (Gazetted Employees only)' : 'Application for Allotment of Railway Quarter',
     reference_no: app.reference_no,
+    priority_number: app.priority_number,
     status: statusText,
     applied_on: day(app.applied_at),
     generated_on: day(new Date()),

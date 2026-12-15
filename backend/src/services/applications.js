@@ -35,6 +35,16 @@ async function newPriorityNumber({ residence, quarterType, category, serviceType
     serviceType === 'essential' ? 'ES' : serviceType === 'non_essential' ? 'NES' : null].filter(Boolean);
   for (;;) {
     const number = `${parts.join('-')}-${String(Math.floor(Math.random() * 9000) + 1000)}`;
+    if (!(await first('SELECT id FROM quarter_applications WHERE priority_number = ?', [number]))) return number;
+  }
+}
+
+const randomCode = (n) => Array.from({ length: n }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
+/** Application number: APP-YYYYMMDD-XXXXX, made when the clerk approves; SUB-... is only the provisional reference from the day of submission. */
+async function newApplicationNumber(prefix = 'APP') {
+  const d = ddmmyyyy();
+  for (;;) {
+    const number = `${prefix}-${d.slice(4)}${d.slice(2, 4)}${d.slice(0, 2)}-${randomCode(5)}`;
     if (!(await first('SELECT id FROM quarter_applications WHERE reference_no = ?', [number]))) return number;
   }
 }
@@ -57,10 +67,7 @@ export async function submitApplication(profile, user, data) {
     );
   }
   const id = await insert('quarter_applications', {
-    reference_no: await newPriorityNumber({
-      residence: data.residence ?? profile.address_type, quarterType: data.preferred_quarter_type,
-      category: data.residence ? null : profile.category, serviceType: data.residence ? null : profile.service_type,
-    }),
+    reference_no: await newApplicationNumber('SUB'), // provisional: the application number and priority number are made when the clerk approves
     employee_profile_id: profile.id,
     preferred_quarter_type: data.preferred_quarter_type,
     preferred_colony: data.colonies?.[0] ?? null, // first choice, kept on the application for quick display
@@ -78,7 +85,7 @@ export async function submitApplication(profile, user, data) {
   await notify(
     user,
     'application_submitted',
-    `Your quarter application ${application.reference_no} has been received.`,
+    `Your quarter application (reference ${application.reference_no}) has been received. Its application number and priority number are generated when the clerk approves it.`,
     'Application Submitted',
     ['email', 'sms'],
   );
@@ -87,13 +94,25 @@ export async function submitApplication(profile, user, data) {
 
 /** Quarter Clerk verifies the documents/details, then the priority score is worked out. */
 export async function verifyApplication(application, clerk) {
+  // the clerk's approval is the moment the application number and the priority number are generated (once)
+  const numbers = {};
+  if (!application.priority_number) {
+    const officer = application.applicant_kind === 'officer' ? JSON.parse(application.officer_data ?? '{}') : null;
+    const profile = await find('employee_profiles', application.employee_profile_id);
+    numbers.priority_number = await newPriorityNumber({
+      residence: officer ? officer.residence : profile.address_type, quarterType: application.preferred_quarter_type,
+      category: officer ? null : application.category, serviceType: officer ? null : application.service_type,
+    });
+    if (String(application.reference_no).startsWith('SUB-')) numbers.reference_no = await newApplicationNumber('APP');
+  }
   await update('quarter_applications', application.id, {
     status: 'verified',
     verified_by: clerk.id,
     verified_at: nowStr(),
+    ...numbers,
   });
   await runEngine(application.id);
-  await audit('application.verify', subject('application', application.id), 'Clerk verified application');
+  await audit('application.verify', subject('application', application.id), 'Clerk verified application', numbers);
   return find('quarter_applications', application.id);
 }
 
@@ -138,9 +157,9 @@ export async function forwardApplication(application, clerk, remarks = null) {
 
   const owner = await userOfProfile(application.employee_profile_id);
   for (const admin of await approvers()) {
-    await notify(admin, 'application_forwarded', `Application ${application.reference_no} (${owner?.name ?? 'employee'}) was verified by the clerk and is waiting for your approval.`, 'Application Awaiting Approval', ['email']);
+    await notify(admin, 'application_forwarded', `Application ${application.reference_no}${application.priority_number ? ` (priority number ${application.priority_number})` : ''} of ${owner?.name ?? 'the employee'} was approved by the clerk and is waiting for your approval.`, 'Application Awaiting Approval', ['email']);
   }
-  await notify(owner, 'application_forwarded_employee', `Your application ${application.reference_no} has been verified and forwarded to the admin for approval.`, 'Application Forwarded', ['email']);
+  await notify(owner, 'application_forwarded_employee', `Your application has been approved by the clerk and forwarded to the admin. Application number: ${application.reference_no}${application.priority_number ? `; priority number: ${application.priority_number}` : ''}.`, 'Application Forwarded', ['email']);
   return find('quarter_applications', application.id);
 }
 

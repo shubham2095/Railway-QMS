@@ -117,7 +117,7 @@ export default function Dashboard() {
                 <Link to={`/applications/${a.id}`} className={`block rounded-xl border px-5 py-4 ${STATUS_BOX[s.tone]}`}>
                   <p className="text-[11px] font-semibold uppercase tracking-wide opacity-70">Your application</p>
                   <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
-                    <span className="mono text-lg font-semibold">{a.reference_no}</span>
+                    <span className="mono text-lg font-semibold">{a.reference_no}{a.priority_number && <span className="ml-3 text-xs font-normal opacity-80">Priority no. {a.priority_number}</span>}</span>
                     <span className="text-base font-semibold">{s.text}</span>
                   </div>
                   {s.detail && <p className="mt-1 text-sm">{s.detail}</p>}

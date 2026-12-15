@@ -73,7 +73,10 @@ export default function ApplicationDetail() {
               <Card>
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
+                    <p className="text-[11px] uppercase tracking-wide text-slate-400">Application number</p>
                     <p className="mono text-lg font-semibold text-ink">{a.reference_no}</p>
+                    <p className="mt-1 text-[11px] uppercase tracking-wide text-slate-400">Priority number</p>
+                    <p className="mono text-sm font-semibold text-ink">{a.priority_number ?? 'Generated when the clerk approves'}</p>
                     <p className="mt-1 text-sm text-slate-500">{quarterTypeLabel(a.preferred_quarter_type)} · {a.station ?? '—'} · applied {fmtDate(a.applied_at)}</p>
                   </div>
                   <div className="flex items-center gap-2">

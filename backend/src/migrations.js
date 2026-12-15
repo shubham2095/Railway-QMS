@@ -162,6 +162,15 @@ const MIGRATIONS = [
     },
   },
   addColumn('employee_profiles', 'address_type', 'VARCHAR(30) NULL AFTER date_of_birth'),
+  addColumn('quarter_applications', 'priority_number', 'VARCHAR(100) NULL AFTER reference_no'),
+  {
+    // applications that were already past the clerk keep their number: it becomes both their application number and their priority number
+    name: 'quarter_applications.priority_number_backfill',
+    async run() {
+      const r = await query("UPDATE quarter_applications SET priority_number = reference_no WHERE priority_number IS NULL AND status <> 'submitted' AND reference_no NOT LIKE 'SUB-%'");
+      return (r?.affectedRows ?? 0) > 0;
+    },
+  },
   addColumn('employee_profiles', 'private_ownership', 'VARCHAR(10) NULL AFTER current_address'),
   addColumn('employee_profiles', 'quarter_type', 'VARCHAR(10) NULL AFTER address_type'),
   addColumn('employee_profiles', 'quarter_colony', 'VARCHAR(255) NULL AFTER quarter_type'),

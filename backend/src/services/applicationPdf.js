@@ -37,13 +37,15 @@ export function buildApplicationPdf(data) {
 
     // number / status box
     const boxY = doc.y;
-    doc.roundedRect(left, boxY, width, 50, 4).lineWidth(0.8).stroke(LINE);
-    doc.fillColor(MUTED).font('Helvetica').fontSize(8).text('PRIORITY NUMBER', left + 10, boxY + 8);
-    doc.fillColor(INK).font('Courier-Bold').fontSize(13).text(data.reference_no, left + 10, boxY + 21);
+    doc.roundedRect(left, boxY, width, 64, 4).lineWidth(0.8).stroke(LINE);
+    doc.fillColor(MUTED).font('Helvetica').fontSize(8).text('APPLICATION NUMBER', left + 10, boxY + 8);
+    doc.fillColor(INK).font('Courier-Bold').fontSize(11).text(data.reference_no, left + 10, boxY + 19);
+    doc.fillColor(MUTED).font('Helvetica').fontSize(8).text('PRIORITY NUMBER', left + 10, boxY + 36);
+    doc.fillColor(INK).font('Courier-Bold').fontSize(11).text(data.priority_number ?? 'Not generated yet (clerk approval pending)', left + 10, boxY + 47, { width: width / 2 - 14 });
     doc.fillColor(MUTED).font('Helvetica').fontSize(8).text('STATUS', left + width / 2, boxY + 8);
     doc.fillColor(INK).font('Helvetica-Bold').fontSize(10).text(data.status, left + width / 2, boxY + 21, { width: width / 2 - 10 });
     doc.fillColor(MUTED).font('Helvetica').fontSize(8).text(`Applied on ${data.applied_on ?? ''}`, left + width / 2, boxY + 37, { width: width / 2 - 10 });
-    doc.y = boxY + 60;
+    doc.y = boxY + 74;
 
     const heading = (t) => {
       ensure(40);

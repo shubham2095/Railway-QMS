@@ -54,7 +54,7 @@ router.get('/', async (req, res) => {
   // Employee self-service snapshot.
   const myApplications = profile
     ? await query(
-        `SELECT a.id, a.reference_no, a.preferred_quarter_type, a.station, a.applied_at, a.status, a.priority_score, a.forwarded_at, a.decided_at, a.remarks, a.applicant_kind,
+        `SELECT a.id, a.reference_no, a.priority_number, a.preferred_quarter_type, a.station, a.applied_at, a.status, a.priority_score, a.forwarded_at, a.decided_at, a.remarks, a.applicant_kind,
                 (SELECT q.quarter_number FROM allotments al JOIN quarters q ON q.id = al.quarter_id WHERE al.quarter_application_id = a.id ORDER BY al.id DESC LIMIT 1) AS quarter_number,
                 (SELECT q.colony_name FROM allotments al JOIN quarters q ON q.id = al.quarter_id WHERE al.quarter_application_id = a.id ORDER BY al.id DESC LIMIT 1) AS colony_name,
                 w.\`rank\` AS \`rank\`

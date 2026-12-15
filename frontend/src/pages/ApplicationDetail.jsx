@@ -62,6 +62,7 @@ export default function ApplicationDetail() {
                     <Dl label="8. Railway accommodation in occupation / outside Delhi" className="sm:col-span-2">{officer.accommodation_details}</Dl>
                     <Dl label="9. Reported in DLI Area within one year">{officer.reported_within_year ? `Yes — previous registration / house no. ${officer.previous_registration_no}` : 'No'}</Dl>
                     <Dl label="Current residence">{officer.residence === 'private' ? 'Private house' : officer.residence === 'govt_quarter' ? 'Government quarter' : '—'}</Dl>
+                    <Dl label="Grade pay">{officer.grade_pay ? inr(officer.grade_pay) : '—'}</Dl>
                     <Dl label="10. Type of accommodation">{OFFICER_ACCOMMODATION[officer.accommodation_type] ?? officer.accommodation_type} · {quarterTypeLabel(officer.quarter_type)}</Dl>
                     <Dl label="Own house (self or family)" className="sm:col-span-2">
                       {officer.has_house ? `Yes — ${officer.house_locality}; plot ${officer.house_plot_size}; floor area ${officer.house_floor_area} sqm; monthly rental value ${inr(officer.house_monthly_rent)}` : 'No house'}

@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { find, query, transaction, update } from '../db.js';
-import { quarterMoveMessage, OFFICER_ACCOMMODATION, OFFICER_ENTITLED_TYPES, QUARTER_TYPES, isOfferedColony, officerQuarterType } from '../domain.js';
+import { officerEntitledTypes, quarterTypeLabel, quarterMoveMessage, OFFICER_ACCOMMODATION, OFFICER_ENTITLED_TYPES, QUARTER_TYPES, isOfferedColony, officerQuarterType } from '../domain.js';
 import { requireRole } from '../middleware/auth.js';
 import { officerProfileMissing, parseOfficerData } from '../services/officerProfile.js';
 import { privateOwnershipBlock } from '../services/profile.js';
@@ -33,6 +33,8 @@ router.get('/options', async (req, res) => {
   res.json({
     profile_complete: missing.length === 0,
     missing,
+    grade_pay: parseOfficerData(req.user.profile)?.grade_pay ?? null,
+    entitled_quarter_types: officerEntitledTypes(parseOfficerData(req.user.profile)?.grade_pay),
     accommodation_types: Object.entries(OFFICER_ACCOMMODATION).map(([value, label]) => ({ value, label, entitled_types: OFFICER_ENTITLED_TYPES[value] ?? null })),
   });
 });
@@ -50,6 +52,11 @@ router.post('/', async (req, res) => {
   const ownBlock = privateOwnershipBlock(od?.residence, od?.private_ownership);
   if (ownBlock) throw new HttpError(422, ownBlock, { application: [ownBlock] });
   const type = officerQuarterType(data.accommodation_type, data.entitled_type);
+  const entitledTypes = officerEntitledTypes(od.grade_pay);
+  if (!entitledTypes.includes(type)) {
+    const msg = `With grade pay ${od.grade_pay} you are entitled to ${quarterTypeLabel(entitledTypes.at(-1))} or lower quarters; ${quarterTypeLabel(type)} is not allowed.`;
+    throw new HttpError(422, msg, { application: [msg] });
+  }
   const moveBlock = od?.residence === 'govt_quarter' ? quarterMoveMessage(od.current_quarter_type, type) : null; // old profiles without the type are not blocked
   if (moveBlock) throw new HttpError(422, moveBlock, { application: [moveBlock] });
 

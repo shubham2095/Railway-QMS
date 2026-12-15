@@ -8,6 +8,7 @@ import { QUARTER_TYPES } from '../domain.js';
 import { config } from '../config/index.js';
 import { requireRole } from '../middleware/auth.js';
 import { audit, subject } from '../services/audit.js';
+import { GRADE_PAYS } from '../services/designations.js';
 import { PAY_MATRIX } from '../services/payMatrix.js';
 import { OFFICER_DOCS, officerDocuments, officerProfileMissing, parseOfficerData } from '../services/officerProfile.js';
 import { todayStr } from '../utils/dates.js';
@@ -22,6 +23,7 @@ router.use(requireRole('officer'));
 const schema = z
   .object({
     designation: reqStr('designation', 255),
+    grade_pay: z.preprocess((v) => (v === '' || v === null ? undefined : v), z.coerce.number({ error: 'The grade pay field is required.' }).refine((n) => GRADE_PAYS.includes(n), 'Choose the grade pay from the list.')),
     pay_level: reqEnum('pay level', Object.keys(PAY_MATRIX)),
     pay_index: z.preprocess((v) => (v === '' || v === null ? undefined : v), z.coerce.number({ error: 'The pay in the level field is required.' }).int().min(1, 'The pay in the level field is required.')),
     pf_account_no: reqStr('P.F. account no.', 25).pipe(z.string().regex(/^[A-Za-z0-9/-]+$/, 'The P.F. account no. may have only letters, digits, / and -.')),
@@ -65,6 +67,7 @@ router.get('/', async (req, res) => {
     documents: profile ? await officerDocuments(profile.id) : {},
     missing: await officerProfileMissing(profile),
     pay_matrix: PAY_MATRIX,
+    grade_pays: GRADE_PAYS,
   });
 });
 

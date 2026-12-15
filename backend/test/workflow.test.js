@@ -559,7 +559,7 @@ describe('profile: HRMS ID, residence type, drop-down lists, service type from d
     assert.equal(opt.stations.length, 11);
     assert.equal(opt.designations.find((d) => d.name === 'Station Master').essential, true);
     assert.equal(opt.designations.find((d) => d.name === 'Jr. Clerk').essential, false);
-    assert.deepEqual(opt.grade_pays, [1800, 1900, 2000, 2400, 2800, 4200, 4600, 4800, 5400]);
+    assert.deepEqual(opt.grade_pays, [1800, 1900, 2000, 2400, 2800, 4200, 4600, 4800, 5400, 6600, 7600, 8700, 8900, 10000]);
     assert.equal(opt.pay_levels.length, 18);
     assert.ok(opt.stations.includes('New Delhi (NDLS)'));
 
@@ -1887,7 +1887,7 @@ describe('officers: their own form, their own line in the approval queue', () =>
   };
   // the profile: service / posting details + the four documents
   const profileForm = (over = {}) => ({
-    designation: 'Sr. DEN/Co-ord', pay_level: 'Level-14', pay_index: 1, pf_account_no: 'PF778899', attached_with: 'ADRM/Delhi', tele_no: '011-23345678',
+    designation: 'Sr. DEN/Co-ord', grade_pay: 7600, pay_level: 'Level-14', pay_index: 1, pf_account_no: 'PF778899', attached_with: 'ADRM/Delhi', tele_no: '011-23345678',
     date_of_reporting: '2026-10-01', posting_letter_no: 'E(O)/2026/145', posting_letter_date: '2026-09-20',
     residence: 'private', private_ownership: 'rented', accommodation_details: 'Transit flat at S E Road, Delhi', reported_within_year: false,
     has_house: false, agrees_to_rules: true, ...over,
@@ -1925,6 +1925,8 @@ describe('officers: their own form, their own line in the approval queue', () =>
       for (const f of ['designation', 'pf_account_no', 'attached_with', 'tele_no', 'posting_letter_no', 'accommodation_details']) await bad({ [f]: '' }, f, `${f} is required`);
       await bad({ residence: '' }, 'residence', 'where the officer lives now');
       await bad({ pay_level: '' }, 'pay_level', 'pay level is required');
+      await bad({ grade_pay: '' }, 'grade_pay', 'grade pay is required');
+      await bad({ grade_pay: 1234 }, 'grade_pay', 'grade pay must be from the list');
       await bad({ pay_index: '' }, 'pay_index', 'the cell of the pay matrix is required');
       await bad({ pay_level: 'Level-17', pay_index: 2 }, 'pay_index', 'the cell must exist in that level');
       await bad({ tele_no: 'abc' }, 'tele_no', 'a real tele no.');
@@ -2032,5 +2034,17 @@ describe('quarter type eligibility by the present quarter', () => {
     assert.equal(quarterMoveMessage('II', 'I'), null);
     assert.equal(quarterMoveMessage('II', 'III'), null);
     assert.equal(quarterMoveMessage(undefined, 'III'), null);
+  });
+});
+
+describe('gazetted entitlement by grade pay', () => {
+  test('below 6600 Type-IV, 6600 Type-IV Special, above 6600 Type-V (or lower)', async () => {
+    const { officerEntitledTypes, maxOfficerQuarterType } = await import('../src/domain.js');
+    assert.equal(maxOfficerQuarterType(5400), 'IV');
+    assert.equal(maxOfficerQuarterType(6600), 'IV-S');
+    assert.equal(maxOfficerQuarterType(7600), 'V');
+    assert.ok(!officerEntitledTypes(5400).includes('IV-S'));
+    assert.ok(officerEntitledTypes(6600).includes('IV-S') && !officerEntitledTypes(6600).includes('V'));
+    assert.ok(officerEntitledTypes(8900).includes('V') && !officerEntitledTypes(8900).includes('VI'));
   });
 });

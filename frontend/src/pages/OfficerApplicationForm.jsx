@@ -35,7 +35,13 @@ export default function OfficerApplicationForm() {
 
   return (
     <Async q={q}>
-      {({ profile_complete: complete, accommodation_types: types }) => {
+      {({ profile_complete: complete, accommodation_types: allTypes, entitled_quarter_types: entitled = [], grade_pay: gradePay }) => {
+        // only what the grade pay entitles to (Master Circular 49): Type-IV, Type-IV Special or Type-V, or lower
+        const fixed = { type_iv: 'IV', type_iv_spl: 'IV-S' };
+        const types = allTypes
+          .filter((t) => !fixed[t.value] || entitled.includes(fixed[t.value]))
+          .map((t) => (t.entitled_types ? { ...t, entitled_types: t.entitled_types.filter((x) => entitled.includes(x)) } : t))
+          .filter((t) => !t.entitled_types || t.entitled_types.length);
         if (!complete) return <Navigate to="/profile/edit" replace state={{ flash: 'Please complete your profile before applying.' }} />;
         const chosen = types.find((t) => t.value === f.accommodation_type);
         const qType = quarterTypeOf(f);
@@ -43,6 +49,7 @@ export default function OfficerApplicationForm() {
           <form onSubmit={submit} className="mx-auto max-w-3xl space-y-6">
             <ErrorBanner error={localErr ?? save.error} />
             <Card title="Accommodation wanted" subtitle="10. Type of accommodation for which registration is being done">
+              {gradePay && <p className="mb-3 rounded-lg bg-canvas px-3 py-2 text-xs text-rail">Grade pay ₹{Number(gradePay).toLocaleString('en-IN')}: you can apply for {quarterTypeLabel(entitled.at(-1))} or a lower type.</p>}
               <div className="space-y-4">
                 <div className="grid gap-2 sm:grid-cols-2">
                   {types.map((t) => (

@@ -7,6 +7,9 @@ export const allowedFromCurrentType = (current) => {
   const i = QUARTER_TYPES.indexOf(current);
   return i < 0 ? null : [QUARTER_TYPES[i - 1], QUARTER_TYPES[i + 1]].filter(Boolean);
 };
+// Gazetted officers: below 6600 Type-IV, 6600 Type-IV Special, above 6600 Type-V (or a lower type). Keep in sync with backend/src/domain.js.
+export const maxOfficerQuarterType = (gp) => (Number(gp) > 6600 ? 'V' : Number(gp) === 6600 ? 'IV-S' : 'IV');
+export const officerEntitledTypes = (gp) => QUARTER_TYPES.slice(0, QUARTER_TYPES.indexOf(maxOfficerQuarterType(gp)) + 1);
 // Entitlement by grade pay (Railway Board Master Circular 49, para 2.1): the entitled type or any lower one. Keep in sync with backend/src/domain.js.
 export const entitledQuarterTypes = (gradePay) => {
   const gp = Number(gradePay);

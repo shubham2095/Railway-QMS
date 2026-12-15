@@ -42,6 +42,13 @@ export const quarterMoveMessage = (current, wanted) => {
     : `You live in a ${quarterTypeLabel(current)} quarter, so you can apply only for ${names}; ${quarterTypeLabel(wanted)} is not allowed.`;
 };
 
+/**
+ * Gazetted officers (Master Circular 49, para 2.1): grade pay below 6600 -> Type-IV, 6600 -> Type-IV Special, above 6600 -> Type-V.
+ * An officer may apply for the entitled type or a lower one. Keep in sync with frontend/src/lib/constants.js.
+ */
+export const maxOfficerQuarterType = (gradePay) => { const gp = Number(gradePay); return gp > 6600 ? 'V' : gp === 6600 ? 'IV-S' : 'IV'; };
+export const officerEntitledTypes = (gradePay) => QUARTER_TYPES.slice(0, QUARTER_TYPES.indexOf(maxOfficerQuarterType(gradePay)) + 1);
+
 export const QUARTER_STATUSES = [
   'vacant', 'occupied', 'reserved', 'under_maintenance', 'allotted', 'vacation_pending', 'retired_occupancy',
 ];

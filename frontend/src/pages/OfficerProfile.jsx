@@ -11,7 +11,7 @@ import ProfileEdit from './ProfileEdit.jsx';
 import ProfileShow from './ProfileShow.jsx';
 
 const EMPTY = {
-  designation: '', pay_level: '', pay_index: '', pf_account_no: '', attached_with: '', tele_no: '', date_of_reporting: '', posting_letter_no: '', posting_letter_date: '',
+  designation: '', grade_pay: '', pay_level: '', pay_index: '', pf_account_no: '', attached_with: '', tele_no: '', date_of_reporting: '', posting_letter_no: '', posting_letter_date: '',
   residence: '', current_quarter_type: '', private_ownership: '', accommodation_details: '', reported_within_year: false, previous_registration_no: '',
   has_house: false, house_locality: '', house_plot_size: '', house_floor_area: '', house_monthly_rent: '', agrees_to_rules: false,
 };
@@ -57,7 +57,7 @@ function OfficerProfileEdit() {
 
   return (
     <Async q={q}>
-      {({ officer, pay_matrix: matrix, documents: saved }) => (
+      {({ officer, pay_matrix: matrix, grade_pays: gradePays = [], documents: saved }) => (
           <form onSubmit={submit} className="mx-auto max-w-3xl space-y-6">
             <ErrorBanner error={save.error} />
             <Card title="Your details" subtitle="Name, phone and HRMS ID come from your account">
@@ -65,6 +65,14 @@ function OfficerProfileEdit() {
                 <Fixed label="1. Name (in block letters)">{String(officer.name ?? '').toUpperCase()}</Fixed>
                 <Fixed label="HRMS ID">{officer.hrms_id}</Fixed>
                 <div><label className="lbl" htmlFor="designation">2. Designation<Required /></label><input id="designation" className="input" required maxLength={255} value={f.designation} onChange={set('designation')} /></div>
+                <div>
+                  <label className="lbl" htmlFor="grade_pay">Grade pay (₹)<Required /></label>
+                  <select id="grade_pay" className="input" required value={f.grade_pay} onChange={set('grade_pay')}>
+                    <option value="">Select grade pay</option>
+                    {gradePays.map((g) => <option key={g} value={g}>{`₹${g.toLocaleString('en-IN')}`}</option>)}
+                  </select>
+                  <p className="mt-1 text-[11px] text-slate-400">Below ₹6,600: Type-IV · ₹6,600: Type-IV Special · above ₹6,600: Type-V (or a lower type).</p>
+                </div>
                 <div>
                   <label className="lbl" htmlFor="pay_level">3. Last pay drawn: Pay level (7th CPC pay matrix)<Required /></label>
                   <select id="pay_level" className="input" required value={f.pay_level} onChange={(e) => setF((s) => ({ ...s, pay_level: e.target.value, pay_index: '' }))}>
@@ -209,6 +217,7 @@ function OfficerProfileShow() {
               {p && (
                 <>
                   <Dl label="Designation">{p.designation}</Dl>
+                  <Dl label="Grade pay">{p.grade_pay ? inr(p.grade_pay) : '—'}</Dl>
                   <Dl label="Last pay drawn">{inr(p.last_pay_drawn)} · {String(p.pay_level).replace('Level-', 'Level ')}, cell {p.pay_index}</Dl>
                   <Dl label="P.F. account no.">{p.pf_account_no}</Dl>
                   <Dl label="Officer / authority attached with">{p.attached_with}</Dl>

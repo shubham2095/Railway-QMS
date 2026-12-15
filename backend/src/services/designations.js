@@ -22,7 +22,9 @@ export const DEPARTMENTS = [...new Set(ROWS.map((r) => r.department))].sort();
 export const DESIGNATIONS = [...new Map(ROWS.map((r) => [r.designation, { name: r.designation, essential: r.safety === 'S' }])).values()]
   .sort((a, b) => a.name.localeCompare(b.name));
 
-export const GRADE_PAYS = [...new Set(ALL_ROWS.map((r) => r.grade_pay))].sort((a, b) => a - b); // the pay scale list does not shrink with the departments
+// The full grade pay scale (Railway Board Master Circular 49): staff and gazetted officers, from 1800 up to 10000.
+const SCALE = [1800, 1900, 2000, 2400, 2800, 4200, 4600, 4800, 5400, 6600, 7600, 8700, 8900, 10000];
+export const GRADE_PAYS = [...new Set([...SCALE, ...ALL_ROWS.map((r) => r.grade_pay)])].sort((a, b) => a - b); // the pay scale list does not shrink with the departments
 export const PAY_LEVELS = Array.from({ length: 18 }, (_, i) => `Level-${i + 1}`);
 
 /** Service type from the designation: safety category = essential, otherwise non-essential (null for an unknown designation). */

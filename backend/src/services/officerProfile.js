@@ -24,7 +24,9 @@ export const parseOfficerData = (profile) => (profile?.officer_data ? JSON.parse
 export async function officerProfileMissing(profile) {
   if (!profile) return ['Profile'];
   const missing = [];
-  if (!parseOfficerData(profile)) missing.push('Service and posting details');
+  const od = parseOfficerData(profile);
+  if (!od) missing.push('Service and posting details');
+  else if (!od.grade_pay) missing.push('Grade pay');
   const docs = await officerDocuments(profile.id);
   for (const d of OFFICER_DOCS) if (!docs[d.field]) missing.push(d.label);
   return missing;

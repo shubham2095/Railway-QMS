@@ -1,4 +1,5 @@
 import { Link, useParams } from 'react-router-dom';
+import AppNumbers from '../components/AppNumbers.jsx';
 import CertificateList from '../components/CertificateList.jsx';
 import { useHeader } from '../components/Layout.jsx';
 import { Async, Card, Dl, ErrorBanner, Pill } from '../components/ui.jsx';
@@ -45,7 +46,7 @@ export default function AllotmentDetail() {
                 <Dl label="Station">{quarter.station}</Dl>
                 <Dl label="Allotted on">{fmtDate(a.offered_at)}</Dl>
                 <Dl label="Possession">{fmtDate(a.possession_date)}</Dl>
-                {application && <Dl label="Application"><Link to={`/applications/${application.id}`} className="mono text-rail hover:underline">{application.reference_no}</Link></Dl>}
+                {application && <Dl label="Application / priority no."><Link to={`/applications/${application.id}`} className="hover:underline"><AppNumbers app={application} /></Link></Dl>}
               </dl>
             </Card>
 

@@ -20,7 +20,7 @@ router.get('/', async (req, res) => {
   }
   const result = await paginate(req, {
     perPage: 20,
-    select: `a.id, a.reference_no, a.preferred_quarter_type, a.applicant_kind, a.decided_at, a.remarks, a.applied_at,
+    select: `a.id, a.reference_no, a.priority_number, a.preferred_quarter_type, a.applicant_kind, a.decided_at, a.remarks, a.applied_at,
              (a.forwarded_by IS NULL) AS at_clerk, d.name AS rejected_by, applicant.name AS applicant_name, p.hrms_id`,
     from: `quarter_applications a
              LEFT JOIN users d ON d.id = a.decided_by

@@ -1,4 +1,5 @@
 import { Link, useNavigate } from 'react-router-dom';
+import AppNumbers from '../components/AppNumbers.jsx';
 import { useHeader } from '../components/Layout.jsx';
 import { Async, Card, EmptyRow, Pagination, useFilters } from '../components/ui.jsx';
 import { quarterTypeLabel } from '../lib/constants.js';
@@ -33,14 +34,14 @@ export default function Rejections() {
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b border-edge text-left text-[11px] uppercase tracking-wide text-slate-400">
-                      <th className="th">Priority number</th><th className="th">Applicant</th><th className="th">Type</th><th className="th">Applied</th><th className="th">Rejected by</th><th className="th">Rejected on</th><th className="th">Reason</th>
+                      <th className="th">Application / priority no.</th><th className="th">Applicant</th><th className="th">Type</th><th className="th">Applied</th><th className="th">Rejected by</th><th className="th">Rejected on</th><th className="th">Reason</th>
                     </tr>
                   </thead>
                   <tbody>
                     {d.data.length === 0 && <EmptyRow cols={7}>No rejected applications.</EmptyRow>}
                     {d.data.map((r) => (
                       <tr key={r.id} onClick={() => navigate(`/applications/${r.id}`)} className="cursor-pointer border-b border-edge align-top last:border-0 hover:bg-canvas">
-                        <td className="td"><Link to={`/applications/${r.id}`} onClick={(e) => e.stopPropagation()} className="mono font-medium text-rail underline">{r.reference_no}</Link></td>
+                        <td className="td"><Link to={`/applications/${r.id}`} onClick={(e) => e.stopPropagation()} className="hover:underline"><AppNumbers app={r} /></Link></td>
                         <td className="td">
                           <div className="font-medium text-ink">{r.applicant_name ?? '—'}{r.applicant_kind === 'officer' && <span className="ml-1 text-[11px] font-normal text-slate-400">(gazetted)</span>}</div>
                           <div className="mono text-[11px] text-slate-400">{r.hrms_id}</div>

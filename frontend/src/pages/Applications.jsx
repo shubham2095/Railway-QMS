@@ -1,4 +1,5 @@
 import { Link, useNavigate } from 'react-router-dom';
+import AppNumbers from '../components/AppNumbers.jsx';
 import { useHeader } from '../components/Layout.jsx';
 import { Async, Card, EmptyRow, Pagination, Pill, useFilters } from '../components/ui.jsx';
 import { quarterTypeLabel } from '../lib/constants.js';
@@ -41,7 +42,7 @@ export default function Applications() {
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b border-edge text-left text-[11px] uppercase tracking-wide text-slate-400">
-                      <th className="th">Reference</th>
+                      <th className="th">Application / priority no.</th>
                       {d.is_staff && <th className="th">Employee</th>}
                       <th className="th">Type</th><th className="th">Station</th><th className="th">Applied</th><th className="th">Status</th><th className="th">Form</th>
                     </tr>
@@ -50,7 +51,7 @@ export default function Applications() {
                     {d.data.length === 0 && <EmptyRow cols={7}>No applications found.</EmptyRow>}
                     {d.data.map((a) => (
                       <tr key={a.id} onClick={() => navigate(`/applications/${a.id}`)} className="cursor-pointer border-b border-edge last:border-0 hover:bg-canvas">
-                        <td className="td"><span className="mono font-medium text-ink">{a.reference_no}</span></td>
+                        <td className="td"><AppNumbers app={a} /></td>
                         {d.is_staff && (
                           <td className="td">
                             <div className="font-medium text-ink">{a.employee_name ?? '—'}</div>

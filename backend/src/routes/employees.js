@@ -51,7 +51,7 @@ router.get('/:id', async (req, res) => {
   const user = await first('SELECT id, name, email, mobile, is_active FROM users WHERE id = ?', [p.user_id]);
   const family = await query('SELECT id, name, relation, date_of_birth, is_dependent FROM family_members WHERE employee_profile_id = ? ORDER BY id', [p.id]);
   const applications = await query(
-    `SELECT id, reference_no, preferred_quarter_type, status, applied_at FROM quarter_applications WHERE employee_profile_id = ? ORDER BY id DESC`,
+    `SELECT id, reference_no, priority_number, preferred_quarter_type, status, applied_at FROM quarter_applications WHERE employee_profile_id = ? ORDER BY id DESC`,
     [p.id],
   );
 

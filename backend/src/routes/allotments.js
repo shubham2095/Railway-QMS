@@ -51,7 +51,7 @@ router.get('/allotments/:id', async (req, res) => {
     [a.employee_profile_id],
   );
   const application = a.quarter_application_id
-    ? await first('SELECT id, reference_no FROM quarter_applications WHERE id = ?', [a.quarter_application_id])
+    ? await first('SELECT id, reference_no, priority_number FROM quarter_applications WHERE id = ?', [a.quarter_application_id])
     : null;
   const occupancy = await first('SELECT * FROM occupancies WHERE allotment_id = ?', [a.id]);
   const certificates = await query(

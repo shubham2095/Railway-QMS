@@ -1,4 +1,5 @@
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import AppNumbers from '../components/AppNumbers.jsx';
 import { useHeader } from '../components/Layout.jsx';
 import DocPreview from '../components/DocPreview.jsx';
 import { Async, Card, Dl, ErrorBanner, Pill } from '../components/ui.jsx';
@@ -103,7 +104,7 @@ export default function EmployeeDetail() {
                   <div className="space-y-2">
                     {applications.map((a) => (
                       <Link key={a.id} to={`/applications/${a.id}`} className="flex items-center justify-between rounded-lg border border-edge px-3 py-2.5 text-sm hover:bg-canvas">
-                        <div><span className="mono font-medium text-ink">{a.reference_no}</span><p className="text-xs text-slate-500">{quarterTypeLabel(a.preferred_quarter_type)} · {fmtDate(a.applied_at)}</p></div>
+                        <div><AppNumbers app={a} /><p className="text-xs text-slate-500">{quarterTypeLabel(a.preferred_quarter_type)} · {fmtDate(a.applied_at)}</p></div>
                         <Pill status={a.status} />
                       </Link>
                     ))}

@@ -29,8 +29,8 @@ export async function assertNotOwnApplication(application, actor, verb = 'decide
  *   FR = living in a private (own / rented) house, BT = living in a government quarter; SC/ST and Divyangjan add a mark, General adds nothing;
  *   ES / NES = essential / non-essential service (gazetted employees have no service type, so it is left out for them).
  */
-async function newPriorityNumber({ residence, quarterType, category, serviceType }) {
-  const parts = [ddmmyyyy(), residence === 'private' ? 'FR' : residence ? 'BT' : null, String(quarterType).replace(/-/g, ''),
+async function newPriorityNumber({ residence, quarterType, category, serviceType, date = new Date() }) {
+  const parts = [ddmmyyyy(date), residence === 'private' ? 'FR' : residence ? 'BT' : null, String(quarterType).replace(/-/g, ''),
     category === 'SC_ST' ? 'SCST' : category === 'VIKLANG' ? 'DIV' : null,
     serviceType === 'essential' ? 'ES' : serviceType === 'non_essential' ? 'NES' : null].filter(Boolean);
   for (;;) {
@@ -40,13 +40,41 @@ async function newPriorityNumber({ residence, quarterType, category, serviceType
 }
 
 const randomCode = (n) => Array.from({ length: n }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
-/** Application number: APP-YYYYMMDD-XXXXX, made when the clerk approves; SUB-... is only the provisional reference from the day of submission. */
+/**
+ * Application number: a simple running number, APP-00001, APP-00002 ... made when the clerk approves (together with the priority number).
+ * SUB-... is only the provisional reference from the day of submission.
+ */
 async function newApplicationNumber(prefix = 'APP') {
-  const d = ddmmyyyy();
-  for (;;) {
-    const number = `${prefix}-${d.slice(4)}${d.slice(2, 4)}${d.slice(0, 2)}-${randomCode(5)}`;
+  if (prefix === 'SUB') {
+    const d = ddmmyyyy();
+    for (;;) {
+      const number = `SUB-${d.slice(4)}${d.slice(2, 4)}${d.slice(0, 2)}-${randomCode(5)}`;
+      if (!(await first('SELECT id FROM quarter_applications WHERE reference_no = ?', [number]))) return number;
+    }
+  }
+  const last = await first("SELECT MAX(CAST(SUBSTRING(reference_no, 5) AS UNSIGNED)) AS n FROM quarter_applications WHERE reference_no REGEXP '^APP-[0-9]{5,}$'");
+  for (let n = Number(last?.n ?? 0) + 1; ; n += 1) {
+    const number = `APP-${String(n).padStart(5, '0')}`;
     if (!(await first('SELECT id FROM quarter_applications WHERE reference_no = ?', [number]))) return number;
   }
+}
+
+/**
+ * Applications that were already past the clerk before the two numbers were separated carry one number (the old reference).
+ * That stays their application number; they get a priority number of the new format, dated the day the clerk approved.
+ */
+export async function backfillNumbers() {
+  const rows = await query("SELECT * FROM quarter_applications WHERE status <> 'submitted' AND reference_no NOT LIKE 'SUB-%' AND (priority_number IS NULL OR priority_number = reference_no)");
+  for (const a of rows) {
+    const officer = a.applicant_kind === 'officer' ? JSON.parse(a.officer_data ?? '{}') : null;
+    const profile = await find('employee_profiles', a.employee_profile_id);
+    const priority_number = await newPriorityNumber({
+      residence: officer ? officer.residence : profile?.address_type, quarterType: a.preferred_quarter_type,
+      category: officer ? null : a.category, serviceType: officer ? null : a.service_type, date: new Date(a.verified_at ?? a.applied_at ?? Date.now()),
+    });
+    await update('quarter_applications', a.id, { priority_number });
+  }
+  return rows.length;
 }
 
 /** Module 3 - an employee submits an application. */

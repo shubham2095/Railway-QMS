@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import AppNumbers from '../components/AppNumbers.jsx';
 import { useHeader } from '../components/Layout.jsx';
 import { Async, Card, Pill, Stat } from '../components/ui.jsx';
 import { useAuth } from '../lib/auth.jsx';
@@ -87,12 +88,12 @@ export default function Dashboard() {
                       <div className="overflow-x-auto">
                         <table className="w-full text-sm">
                           <thead>
-                            <tr><th className="th">Priority number</th><th className="th">Applicant</th><th className="th">Type</th><th className="th">Rejected by</th><th className="th">On</th><th className="th">Reason</th></tr>
+                            <tr><th className="th">Application / priority no.</th><th className="th">Applicant</th><th className="th">Type</th><th className="th">Rejected by</th><th className="th">On</th><th className="th">Reason</th></tr>
                           </thead>
                           <tbody>
                             {d.rejection_history.map((r) => (
                               <tr key={r.id} className="border-t border-edge align-top hover:bg-canvas">
-                                <td className="td"><Link to={`/applications/${r.id}`} className="mono font-medium text-rail underline">{r.reference_no}</Link></td>
+                                <td className="td"><Link to={`/applications/${r.id}`} className="hover:underline"><AppNumbers app={r} /></Link></td>
                                 <td className="td">{r.applicant_name ?? '—'}{r.applicant_kind === 'officer' && <span className="ml-1 text-[11px] text-slate-400">(gazetted)</span>}</td>
                                 <td className="td">{quarterTypeLabel(r.preferred_quarter_type)}</td>
                                 <td className="td">{r.rejected_by ?? '—'} <span className="text-[11px] text-slate-400">({r.stage === 'clerk' ? 'Clerk' : 'Admin'})</span></td>
@@ -117,7 +118,7 @@ export default function Dashboard() {
                 <Link to={`/applications/${a.id}`} className={`block rounded-xl border px-5 py-4 ${STATUS_BOX[s.tone]}`}>
                   <p className="text-[11px] font-semibold uppercase tracking-wide opacity-70">Your application</p>
                   <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
-                    <span className="mono text-lg font-semibold">{a.reference_no}{a.priority_number && <span className="ml-3 text-xs font-normal opacity-80">Priority no. {a.priority_number}</span>}</span>
+                    <span className="mono text-sm font-semibold"><AppNumbers app={a} className="text-base" /></span>
                     <span className="text-base font-semibold">{s.text}</span>
                   </div>
                   {s.detail && <p className="mt-1 text-sm">{s.detail}</p>}
@@ -133,7 +134,7 @@ export default function Dashboard() {
                   {d.my_applications.map((a) => (
                     <Link key={a.id} to={`/applications/${a.id}`} className="-mx-2 flex items-center justify-between rounded-lg px-2 py-2.5 hover:bg-canvas">
                       <div>
-                        <span className="mono text-sm font-medium text-ink">{a.reference_no}</span>
+                        <AppNumbers app={a} />
                         <p className="text-xs text-slate-500">Type-{a.preferred_quarter_type} · {a.station} · {fmtDate(a.applied_at, '')}</p>
                       </div>
                       <div className="text-right">

@@ -165,10 +165,10 @@ const MIGRATIONS = [
   addColumn('quarter_applications', 'priority_number', 'VARCHAR(100) NULL AFTER reference_no'),
   {
     // applications that were already past the clerk keep their number: it becomes both their application number and their priority number
-    name: 'quarter_applications.priority_number_backfill',
+    name: 'quarter_applications.priority_number_backfill_v2',
     async run() {
-      const r = await query("UPDATE quarter_applications SET priority_number = reference_no WHERE priority_number IS NULL AND status <> 'submitted' AND reference_no NOT LIKE 'SUB-%'");
-      return (r?.affectedRows ?? 0) > 0;
+      const { backfillNumbers } = await import('./services/applications.js');
+      return (await backfillNumbers()) > 0;
     },
   },
   addColumn('employee_profiles', 'private_ownership', 'VARCHAR(10) NULL AFTER current_address'),

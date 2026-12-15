@@ -3,6 +3,7 @@ import { useHeader } from '../components/Layout.jsx';
 import { Async, Card, Pill, Stat } from '../components/ui.jsx';
 import { useAuth } from '../lib/auth.jsx';
 import { STATUS_TONES, quarterTypeLabel } from '../lib/constants.js';
+import { STATUS_BOX, applicationStatus } from '../lib/applicationStatus.js';
 import { fmtDate, titleCase } from '../lib/format.js';
 import { useApi } from '../lib/hooks.js';
 
@@ -108,6 +109,22 @@ export default function Dashboard() {
               </>
             )}
 
+            {/* The latest application: its number and where it stands. */}
+            {canApply && d.my_applications.length > 0 && (() => {
+              const a = d.my_applications[0];
+              const s = applicationStatus(a);
+              return (
+                <Link to={`/applications/${a.id}`} className={`block rounded-xl border px-5 py-4 ${STATUS_BOX[s.tone]}`}>
+                  <p className="text-[11px] font-semibold uppercase tracking-wide opacity-70">Your application</p>
+                  <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+                    <span className="mono text-lg font-semibold">{a.reference_no}</span>
+                    <span className="text-base font-semibold">{s.text}</span>
+                  </div>
+                  {s.detail && <p className="mt-1 text-sm">{s.detail}</p>}
+                </Link>
+              );
+            })()}
+
             {/* Everybody except the super admin can apply for a quarter. */}
             {canApply && (
               <div className="grid gap-6 lg:grid-cols-2">
@@ -121,6 +138,7 @@ export default function Dashboard() {
                       </div>
                       <div className="text-right">
                         <Pill status={a.status} />
+                        <p className="mt-1 text-[11px] text-slate-500">{applicationStatus(a).text}</p>
                         {a.rank && <p className="mt-1 text-[11px] text-slate-400">Rank #{a.rank} · {a.priority_score} pts</p>}
                       </div>
                     </Link>

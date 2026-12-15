@@ -64,8 +64,8 @@ async function allotTo(application, quarter, approver) {
   await notify(
     user,
     'quarter_allotted',
-    `Quarter ${quarter.quarter_number}${quarter.colony_name ? ` (${quarter.colony_name})` : ''} has been allotted to you. Order ${orderNo}.`,
-    'Quarter Allotted',
+    `Your application ${application.reference_no} has been approved by the admin. Quarter ${quarter.quarter_number}${quarter.colony_name ? ` (${quarter.colony_name})` : ''} has been allotted to you. Order ${orderNo}.`,
+    'Application Approved - Quarter Allotted',
     ['email', 'sms', 'whatsapp'],
   );
   return find('allotments', allotmentId);

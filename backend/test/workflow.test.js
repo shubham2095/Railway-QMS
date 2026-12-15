@@ -1545,6 +1545,11 @@ describe('clerk: checks the application (not the profile) and approves it into t
     // admin is told, so is the employee, and the admin sidebar badge counts it
     assert.ok((await adminNotes('application_forwarded')).some((n) => n.user_name === 'System Admin' && n.message.includes('waiting for your approval')));
     assert.ok((await adminNotes('application_forwarded_employee')).some((n) => n.user_name === 'Sita Verma'));
+    // the applicant's dashboard: the application number and where it stands now
+    const mineNow = (await sita.get('/api/dashboard')).json.my_applications.find((x) => x.id === target);
+    assert.equal(mineNow.status, 'forwarded');
+    assert.ok(mineNow.forwarded_at && /^\d{8}-/.test(mineNow.reference_no) || mineNow.reference_no, 'the application number is there');
+    assert.ok((await adminNotes('application_forwarded_employee')).some((n) => n.user_name === 'Sita Verma' && n.message.includes(mineNow.reference_no)), 'the notification carries the application number');
     assert.equal((await as.admin.get('/api/auth/me')).json.badges.applications_to_decide, before + 1);
     assert.equal((await as.clerk.get('/api/auth/me')).json.badges.applications_to_decide, 0, 'the clerk is not an approver');
 
@@ -1560,6 +1565,10 @@ describe('clerk: checks the application (not the profile) and approves it into t
     assert.ok(ok.json.allotment_id, 'the quarter was allotted at once');
     assert.equal((await as.admin.post(`/api/applications/${target}/decide`, { decision: 'reject' })).status, 422, 'already decided');
     assert.ok((await adminNotes('quarter_allotted')).some((n) => n.user_name === 'Sita Verma'), 'the employee is told the quarter is allotted');
+    assert.ok((await adminNotes('quarter_allotted')).some((n) => n.user_name === 'Sita Verma' && n.message.includes(mineNow.reference_no) && /approved/.test(n.message)), 'the approval message names the application');
+    const after = (await sita.get('/api/dashboard')).json.my_applications.find((x) => x.id === target);
+    assert.equal(after.status, 'allotted');
+    assert.ok(after.quarter_number, 'the dashboard shows which quarter');
     const q301 = (await as.clerk.get('/api/quarters?q=Q-301')).json.data[0];                 // Type-II, Colony C
     assert.equal(q301.status, 'allotted');
     // hand it back so the rest of the test can use the same applicant and quarter

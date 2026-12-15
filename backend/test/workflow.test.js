@@ -1482,6 +1482,14 @@ describe('clerk: checks the application (not the profile) and approves it into t
     assert.equal(r.status, 'rejected');
     assert.equal(r.remarks, 'Service certificate is missing.');
     assert.equal((await as.clerk.post(`/api/applications/${a1}/reject`, { remarks: 'again' })).status, 422, 'only submitted applications');
+    // the rejection stays on the clerk's dashboard: who, when and why
+    const history = (await as.clerk.get('/api/dashboard')).json.rejection_history;
+    const entry = history.find((h) => h.id === a1);
+    assert.ok(entry, 'the rejected application is in the rejection history');
+    assert.equal(entry.remarks, 'Service certificate is missing.');
+    assert.equal(entry.stage, 'clerk');
+    assert.ok(entry.rejected_by && entry.decided_at);
+    assert.equal((await sita.get('/api/dashboard')).json.rejection_history, null, 'employees do not see it');
     const note = (await as.admin.get('/api/notifications?channel=email')).json.data.find((n) => n.event === 'application_rejected');
     assert.ok(note && /Service certificate is missing/.test(note.message));
 

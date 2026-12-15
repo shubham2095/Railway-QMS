@@ -79,6 +79,32 @@ export default function Dashboard() {
                     </div>
                   </Card>
                 </div>
+
+                {d.rejection_history && (
+                  <Card flush title="Rejection history" subtitle="Applications rejected by the clerk or the admin, with the reason (latest first)">
+                    {d.rejection_history.length === 0 ? <div className="p-5 text-sm text-slate-400">No application has been rejected yet.</div> : (
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-sm">
+                          <thead>
+                            <tr><th className="th">Priority number</th><th className="th">Applicant</th><th className="th">Type</th><th className="th">Rejected by</th><th className="th">On</th><th className="th">Reason</th></tr>
+                          </thead>
+                          <tbody>
+                            {d.rejection_history.map((r) => (
+                              <tr key={r.id} className="border-t border-edge align-top hover:bg-canvas">
+                                <td className="td"><Link to={`/applications/${r.id}`} className="mono font-medium text-rail underline">{r.reference_no}</Link></td>
+                                <td className="td">{r.applicant_name ?? '—'}{r.applicant_kind === 'officer' && <span className="ml-1 text-[11px] text-slate-400">(gazetted)</span>}</td>
+                                <td className="td">{quarterTypeLabel(r.preferred_quarter_type)}</td>
+                                <td className="td">{r.rejected_by ?? '—'} <span className="text-[11px] text-slate-400">({r.stage === 'clerk' ? 'Clerk' : 'Admin'})</span></td>
+                                <td className="td whitespace-nowrap">{fmtDate(r.decided_at, '')}</td>
+                                <td className="td max-w-xs">{r.remarks ?? '—'}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </Card>
+                )}
               </>
             )}
 

@@ -62,7 +62,8 @@ export const officerQuarterType = (accommodationType, entitledType) =>
   accommodationType === 'type_iv' ? 'IV' : accommodationType === 'type_iv_spl' ? 'IV-S' : (OFFICER_ENTITLED_TYPES[accommodationType]?.includes(entitledType) ? entitledType : null);
 
 // Colonies that stay in the quarter master (people live there) but are not offered as a choice on the application form.
-export const NOT_OFFERED_COLONIES = ['Sewa Nagar', 'Pragati Maidan', 'Mayur Vihar', 'Baroda House Compound'];
+// Colonies with no vacancy right now ARE offered (the applicant waits in line for them).
+export const NOT_OFFERED_COLONIES = ['Sewa Nagar'];
 export const isOfferedColony = (name) => !NOT_OFFERED_COLONIES.some((n) => n.toLowerCase() === String(name ?? '').trim().toLowerCase());
 
 // The reasons on the Quarter Vacation Form; "resignation" and "voluntary" only exist on older requests.

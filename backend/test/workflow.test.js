@@ -1736,18 +1736,20 @@ describe('allotment in colony-priority order: 1st choice, else 2nd, else 3rd (be
 });
 
 describe('colonies: not offered as a choice, and "Ngr" spelt "Nagar"', () => {
-  test('four colonies are hidden from the application form (still listed for residences); Pandav Ngr / Patel Ngr become Nagar', async () => {
+  test('Sewa Nagar is hidden from the application form (still listed for residences); Pandav Ngr / Patel Ngr become Nagar', async () => {
     const ins = (colony, no) => pool.query(
       "INSERT INTO quarters (station, colony_name, quarter_number, quarter_type, status, railway_zone, division, created_at, updated_at) VALUES ('NDLS', ?, ?, 'I', 'vacant', 'Northern Railway', 'Delhi', NOW(), NOW())", [colony, no]);
-    const hidden = ['Sewa Nagar', 'Pragati Maidan', 'Mayur Vihar', 'Baroda House Compound'];
+    const hidden = ['Sewa Nagar'];
+    const noVacancy = ['Pragati Maidan', 'Mayur Vihar', 'Baroda House Compound']; // colonies with no vacancy are still offered
     try {
-      for (const [i, c] of [...hidden, 'Pandav Ngr', 'Patel Ngr', 'Lodhi Colony'].entries()) await ins(c, `HID-${i}`);
+      for (const [i, c] of [...hidden, ...noVacancy, 'Pandav Ngr', 'Patel Ngr', 'Lodhi Colony'].entries()) await ins(c, `HID-${i}`);
 
       // the application form's list (?choices=1) leaves the four out; the profile's residence list keeps them
       const names = async (qs) => (await as.employee.get(`/api/colonies?type=I${qs}`)).json.data.map((c) => c.colony_name);
       const forApplication = await names('&choices=1');
       for (const h of hidden) assert.ok(!forApplication.includes(h), `${h} is not offered as a choice`);
       assert.ok(forApplication.includes('Lodhi Colony'));
+      for (const n of noVacancy) assert.ok(forApplication.includes(n), `${n} is offered even without a vacancy`);
       const forResidence = await names('');
       for (const h of hidden) assert.ok(forResidence.includes(h), `${h} stays in the residence list`);
 

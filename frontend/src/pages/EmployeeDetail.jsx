@@ -1,5 +1,6 @@
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useHeader } from '../components/Layout.jsx';
+import DocPreview from '../components/DocPreview.jsx';
 import { Async, Card, Dl, ErrorBanner, Pill } from '../components/ui.jsx';
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
@@ -50,7 +51,7 @@ export default function EmployeeDetail() {
                   <Dl label="Category">{CATEGORIES[p.category]}</Dl>
                   {p.category !== 'GENERAL' && (
                     <Dl label="Category certificate">
-                      {certificate ? <a className="font-semibold text-rail underline" href={`/api/documents/${certificate.id}`}>{certificate.original_name}</a> : <span className="text-signal">Not uploaded</span>}
+                      {certificate ? <span className="inline-flex flex-wrap items-center gap-2"><DocPreview doc={certificate} className="font-semibold text-rail underline" label={certificate.original_name} /><a className="text-xs text-slate-400 underline" href={`/api/documents/${certificate.id}`}>Download</a></span> : <span className="text-signal">Not uploaded</span>}
                     </Dl>
                   )}
                   <Dl label="Service type">{SERVICE_TYPES[p.service_type]}</Dl>
@@ -59,10 +60,10 @@ export default function EmployeeDetail() {
                   <Dl label="Date of appointment">{fmtDate(p.date_of_appointment)}</Dl>
                   <Dl label="Date of joining in current pay">{fmtDate(p.date_of_joining)}</Dl>
                   <Dl label="Payslip">
-                    {payslip ? <a className="font-semibold text-rail underline" href={`/api/documents/${payslip.id}`}>{payslip.original_name}</a> : <span className="text-signal">Not uploaded</span>}
+                    {payslip ? <span className="inline-flex flex-wrap items-center gap-2"><DocPreview doc={payslip} className="font-semibold text-rail underline" label={payslip.original_name} /><a className="text-xs text-slate-400 underline" href={`/api/documents/${payslip.id}`}>Download</a></span> : <span className="text-signal">Not uploaded</span>}
                   </Dl>
                   <Dl label="Service certificate">
-                    {service ? <a className="font-semibold text-rail underline" href={`/api/documents/${service.id}`}>{service.original_name}</a> : <span className="text-signal">Not uploaded</span>}
+                    {service ? <span className="inline-flex flex-wrap items-center gap-2"><DocPreview doc={service} className="font-semibold text-rail underline" label={service.original_name} /><a className="text-xs text-slate-400 underline" href={`/api/documents/${service.id}`}>Download</a></span> : <span className="text-signal">Not uploaded</span>}
                   </Dl>
                   <Dl label="Retirement date">{fmtDate(p.retirement_date)}</Dl>
                   <Dl label="Service years">{`${p.service_years} yr`}</Dl>

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useHeader } from '../components/Layout.jsx';
 import ApplicationProgress from '../components/ApplicationProgress.jsx';
+import DocPreview from '../components/DocPreview.jsx';
 import { Async, Card, Dl, ErrorBanner, Icon, Pill } from '../components/ui.jsx';
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
@@ -112,17 +113,17 @@ export default function ApplicationDetail() {
 
               {service && (
                 <Card title="Service certificate" subtitle="Signed by reporting Incharge — uploaded with the profile">
-                  <a href={`/api/documents/${service.id}`} className="btn-ghost btn-xs">Download {service.original_name}</a>
+                  <div className="flex flex-wrap items-center gap-2"><DocPreview doc={service} label="View" /><span className="text-sm text-slate-600">{service.original_name}</span><a href={`/api/documents/${service.id}`} className="btn-ghost btn-xs">Download</a></div>
                 </Card>
               )}
               {payslip && (
                 <Card title="Payslip" subtitle="Uploaded with the profile">
-                  <a href={`/api/documents/${payslip.id}`} className="btn-ghost btn-xs">Download {payslip.original_name}</a>
+                  <div className="flex flex-wrap items-center gap-2"><DocPreview doc={payslip} label="View" /><span className="text-sm text-slate-600">{payslip.original_name}</span><a href={`/api/documents/${payslip.id}`} className="btn-ghost btn-xs">Download</a></div>
                 </Card>
               )}
               {certificate && (
                 <Card title="Category certificate" subtitle={`${a.category ?? ''} — uploaded with the profile`}>
-                  <a href={`/api/documents/${certificate.id}`} className="btn-ghost btn-xs">Download {certificate.original_name}</a>
+                  <div className="flex flex-wrap items-center gap-2"><DocPreview doc={certificate} label="View" /><span className="text-sm text-slate-600">{certificate.original_name}</span><a href={`/api/documents/${certificate.id}`} className="btn-ghost btn-xs">Download</a></div>
                 </Card>
               )}
               <Card title="Documents" subtitle="Module 15">
@@ -137,7 +138,7 @@ export default function ApplicationDetail() {
                             <p className="text-[11px] text-slate-400">{titleCase(doc.category)} · {kb(doc.size)}</p>
                           </div>
                         </div>
-                        <a href={`/api/documents/${doc.id}`} className="btn-ghost btn-xs">Download</a>
+                        <div className="flex items-center gap-2"><DocPreview doc={doc} /><a href={`/api/documents/${doc.id}`} className="btn-ghost btn-xs">Download</a></div>
                       </div>
                     ))}
                   </div>

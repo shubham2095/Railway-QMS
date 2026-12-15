@@ -42,7 +42,7 @@ function client() {
     const text = await res.text();
     let json = null;
     try { json = JSON.parse(text); } catch { /* html */ }
-    return { status: res.status, json, text };
+    return { status: res.status, json, text, headers: res.headers };
   };
   return {
     get: (u) => call('GET', u),
@@ -497,6 +497,13 @@ describe('profile: service certificate for all, category certificate for SC/ST a
     const docId = prof.category_certificate.id;
     assert.equal((await c.get(`/api/documents/${docId}`)).status, 200);
     assert.equal((await as.clerk.get(`/api/documents/${docId}`)).status, 200);
+    // the clerk can open it for viewing (inline, in the preview window) as well as download it
+    const view = await as.clerk.get(`/api/documents/${docId}?inline=1`);
+    assert.equal(view.status, 200);
+    assert.match(view.headers.get('content-disposition'), /^inline/);
+    assert.match(view.headers.get('content-type'), /application\/pdf/);
+    assert.match((await as.clerk.get(`/api/documents/${docId}`)).headers.get('content-disposition'), /^attachment/, 'plain link still downloads');
+    assert.equal((await as.employee2.get(`/api/documents/${docId}?inline=1`)).status, 403, 'the preview is as private as the download');
     assert.equal((await as.employee2.get(`/api/documents/${docId}`)).status, 403);
     const pid = (await pool.query("SELECT id FROM employee_profiles WHERE hrms_id = 'PFCRT1'"))[0][0].id;
     assert.equal((await as.clerk.get(`/api/employees/${pid}`)).json.category_certificate.id, docId, 'the clerk sees it on the employee page');

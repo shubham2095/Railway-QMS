@@ -7,7 +7,7 @@ import { first } from '../db.js';
 
 const router = Router();
 
-// GET /api/documents/:id  - download an uploaded document (Module 15)
+// GET /api/documents/:id  - download an uploaded document (Module 15); ?inline=1 opens it for viewing
 router.get('/:id', async (req, res) => {
   const doc = await find('documents', idParam(req.params.id));
   if (!doc) throw new HttpError(404, 'Not found.');
@@ -24,6 +24,15 @@ router.get('/:id', async (req, res) => {
   const base = path.join(config.storageDir, 'application_documents');
   const full = path.resolve(config.storageDir, doc.path);
   if (!full.startsWith(base + path.sep)) throw new HttpError(404, 'Not found.');
+  // ?inline=1: show it in the browser (the preview window) instead of downloading it
+  if (['1', 'true'].includes(String(req.query.inline))) {
+    const type = { '.pdf': 'application/pdf', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png' }[path.extname(doc.path).toLowerCase()];
+    if (type) {
+      res.type(type);
+      res.setHeader('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(doc.original_name)}`);
+      return res.sendFile(full, (err) => { if (err && !res.headersSent) res.status(404).json({ message: 'File not found.' }); });
+    }
+  }
   res.download(full, doc.original_name, (err) => {
     if (err && !res.headersSent) res.status(404).json({ message: 'File not found.' });
   });

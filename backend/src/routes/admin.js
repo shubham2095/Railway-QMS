@@ -7,6 +7,7 @@ import { config } from '../config/index.js';
 import { find, first, insert, isDuplicateKey, query, scalar, transaction, update } from '../db.js';
 import { requirePermission, requireRole } from '../middleware/auth.js';
 import { audit, subject } from '../services/audit.js';
+import { deleteUserAccount } from '../services/userDeletion.js';
 import { HttpError, bool, emailField, idParam, optPhoneField, reqStr, validate } from '../utils/http.js';
 import { like, paginate } from '../utils/paginate.js';
 
@@ -144,35 +145,7 @@ router.delete('/users/:id', requireRole('super_admin'), async (req, res) => {
   }
 
   const profile = await first('SELECT * FROM employee_profiles WHERE user_id = ?', [user.id]);
-  if (profile) {
-    const holding = await scalar(
-      "SELECT COUNT(*) FROM allotments WHERE employee_profile_id = ? AND status IN ('offered', 'accepted', 'possession_taken')",
-      [profile.id],
-    );
-    if (holding) {
-      throw new HttpError(422, 'This employee has a quarter allotted. Complete the vacation first, then delete the account.');
-    }
-  }
-
-  const files = [];
-  await transaction(async () => {
-    if (profile) {
-      const appIds = (await query('SELECT id FROM quarter_applications WHERE employee_profile_id = ?', [profile.id])).map((r) => r.id);
-      const allotIds = (await query('SELECT id FROM allotments WHERE employee_profile_id = ?', [profile.id])).map((r) => r.id);
-      files.push(...await query("SELECT path FROM documents WHERE documentable_type = 'profile' AND documentable_id = ?", [profile.id]));
-      await query("DELETE FROM documents WHERE documentable_type = 'profile' AND documentable_id = ?", [profile.id]);
-      if (appIds.length) {
-        files.push(...await query("SELECT path FROM documents WHERE documentable_type = 'application' AND documentable_id IN (?)", [appIds]));
-        await query("DELETE FROM documents WHERE documentable_type = 'application' AND documentable_id IN (?)", [appIds]);
-      }
-      if (allotIds.length) await query("DELETE FROM certificates WHERE certifiable_type = 'allotment' AND certifiable_id IN (?)", [allotIds]);
-      const vacIds = (await query('SELECT id FROM vacation_requests WHERE employee_profile_id = ?', [profile.id])).map((r) => r.id);
-      if (vacIds.length) await query("DELETE FROM certificates WHERE certifiable_type = 'vacation_request' AND certifiable_id IN (?)", [vacIds]);
-    }
-    await query('DELETE FROM notification_logs WHERE user_id = ?', [user.id]);
-    await query('DELETE FROM users WHERE id = ?', [user.id]); // cascades to the profile, applications, allotments, ...
-  });
-  for (const f of files) await fs.rm(path.resolve(config.storageDir, f.path), { force: true }).catch(() => {});
+  await deleteUserAccount(user, profile);
 
   await audit('user.delete', subject('user', user.id), `Employee ${user.name} (${user.email}) deleted`, {
     employee_id: profile?.employee_id ?? null, hrms_id: profile?.hrms_id ?? null,

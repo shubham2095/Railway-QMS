@@ -17,6 +17,7 @@
     "db:quarters": "node src/scripts/import-quarters.js",
     "db:clear-waitlist": "node src/scripts/clear-waiting-list.js",
     "db:admin": "node src/scripts/create-admin.js",
+    "db:remove-demo": "node src/scripts/remove-demo-accounts.js",
     "test": "node --test test/workflow.test.js"
   },
   "dependencies": {

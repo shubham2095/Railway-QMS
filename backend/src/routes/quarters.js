@@ -8,7 +8,7 @@ import { DomainError, HttpError, idParam, optStr, reqEnum, reqStr, validate } fr
 import { like, paginate } from '../utils/paginate.js';
 
 const router = Router();
-const staff = requireRole('quarter_clerk', 'estate_officer', 'admin', 'super_admin');
+const staff = requireRole('quarter_clerk', 'estate_officer', 'super_admin');
 
 const schema = z.object({
   quarter_number: reqStr('quarter number', 50),

@@ -25,17 +25,17 @@ export default function ApplicationProgress({ a, allotment }) {
       remark: rejectedByClerk ? a.remarks : null,
     },
     {
-      title: 'Admin approval',
+      title: 'Super Admin approval',
       state: rejectedByAdmin ? 'rejected' : adminDone ? 'done' : clerkDone && !withdrawn ? 'current' : 'idle',
-      note: rejectedByAdmin ? `Rejected by admin${by(a.decided_by_name)} on ${fmtDate(a.decided_at)}`
-        : adminDone ? `Approved by admin${by(a.decided_by_name)} on ${fmtDate(a.decided_at)}`
-        : clerkDone && !withdrawn ? 'Approved by clerk — waiting for admin approval' : 'After the clerk approves',
+      note: rejectedByAdmin ? `Rejected by Super Admin${by(a.decided_by_name)} on ${fmtDate(a.decided_at)}`
+        : adminDone ? `Approved by Super Admin${by(a.decided_by_name)} on ${fmtDate(a.decided_at)}`
+        : clerkDone && !withdrawn ? 'Approved by clerk — waiting for Super Admin approval' : 'After the clerk approves',
       remark: rejectedByAdmin ? a.remarks : null,
     },
     {
       title: 'Quarter',
       state: allotment ? 'done' : adminDone ? 'current' : 'idle',
-      note: allotment ? `Quarter ${allotment.quarter_number ?? ''} — ${String(allotment.status).replace(/_/g, ' ')}` : adminDone ? 'Approved — waiting for a quarter to be offered' : 'After the admin approves',
+      note: allotment ? `Quarter ${allotment.quarter_number ?? ''} — ${String(allotment.status).replace(/_/g, ' ')}` : adminDone ? 'Approved — waiting for a quarter to be offered' : 'After the Super Admin approves',
     },
   ];
 

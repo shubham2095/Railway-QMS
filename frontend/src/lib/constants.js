@@ -66,4 +66,4 @@ export const STATUS_TONES = {
   },
 };
 
-export const STAFF_ROLES = ['quarter_clerk', 'estate_officer', 'admin', 'super_admin'];
+export const STAFF_ROLES = ['quarter_clerk', 'estate_officer', 'super_admin'];

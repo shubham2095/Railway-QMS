@@ -4,7 +4,7 @@ import { requireRole } from '../middleware/auth.js';
 import { like, paginate } from '../utils/paginate.js';
 
 const router = Router();
-router.use(requireRole('quarter_clerk', 'estate_officer', 'admin', 'super_admin'));
+router.use(requireRole('quarter_clerk', 'estate_officer', 'super_admin'));
 
 // GET /api/legacy-waiting-list?list=Type-II&unit=HP&category=essential&q=kumar&page=2
 // Requests made before this system, in line order within each list (staff lists: earliest request first;

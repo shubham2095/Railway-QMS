@@ -127,7 +127,7 @@ export const certificateLabel = (t) => titleCase(t);
 export const RETENTION_STATUSES = ['notice', 'retained', 'expiring', 'overstaying', 'cleared'];
 
 // Roles
-export const STAFF_ROLES = ['quarter_clerk', 'estate_officer', 'admin', 'super_admin'];
+export const STAFF_ROLES = ['quarter_clerk', 'estate_officer', 'super_admin'];
 export const DEPT_ROLES = ['electrical_dept', 'water_dept', 'accounts_dept'];
 export const ALL_STAFF_ROLES = [...STAFF_ROLES, ...DEPT_ROLES];
 

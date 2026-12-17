@@ -8,7 +8,7 @@ import { DomainError, HttpError, abortUnless, idParam, optInt, reqEnum, validate
 import { paginate } from '../utils/paginate.js';
 
 const router = Router();
-const isStaff = (u) => u.hasRole('quarter_clerk', 'estate_officer', 'admin', 'super_admin');
+const isStaff = (u) => u.hasRole('quarter_clerk', 'estate_officer', 'super_admin');
 
 const loadAllotment = async (id) => {
   const a = await find('allotments', idParam(id));

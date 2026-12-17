@@ -38,7 +38,7 @@ function Queue({ data, reload, setType, setList, list }) {
     setSelected((s) => new Set([...s].filter((id) => entries.some((e) => e.application.id === id))));
   }, [entries]);
 
-  // an admin who applied for a quarter cannot approve their own application: another admin / the super admin does that
+  // a Super Admin who applied for a quarter cannot approve their own application: another Super Admin / the super admin does that
   const mine = (e) => e.application.owner_user_id === me.id;
   const open = entries.filter((e) => !mine(e));
   const selectTop = (n) => {
@@ -92,7 +92,7 @@ function Queue({ data, reload, setType, setList, list }) {
       <>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <Stat label="In the line" value={total} tone="amber" hint={filtered ? `matching the filters, of ${inLine} waiting` : 'waiting for admin approval'} />
+        <Stat label="In the line" value={total} tone="amber" hint={filtered ? `matching the filters, of ${inLine} waiting` : 'waiting for Super Admin approval'} />
         <Stat label="Vacant quarters" value={vacant} tone="emerald" hint={`${quarterTypeLabel(type)} available now`} />
       </div>
 
@@ -153,7 +153,7 @@ function Queue({ data, reload, setType, setList, list }) {
                         <td className="td"><input type="checkbox" aria-label={`Select ${e.application.employee_name}`} checked={on} disabled={mine(e)} onChange={() => toggle(e.application.id)} onClick={(ev) => ev.stopPropagation()} /></td>
                         <td className="td"><span className="flex h-7 w-7 items-center justify-center rounded-full bg-canvas font-display text-sm font-bold text-rail ring-1 ring-edge">{e.rank}</span></td>
                         <td className="td">
-                          <div className="font-medium text-ink">{e.application.employee_name ?? '—'}{mine(e) && <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">Your application — another admin approves it</span>}</div>
+                          <div className="font-medium text-ink">{e.application.employee_name ?? '—'}{mine(e) && <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">Your application — another Super Admin approves it</span>}</div>
                           <div className="mono text-[11px] text-slate-400">{e.application.employee_id}{e.application.designation ? ` · ${e.application.designation}` : ''}</div>
                         </td>
                         <td className="td text-slate-600">{CATEGORIES[e.application.category] ?? e.application.category ?? '—'}</td>

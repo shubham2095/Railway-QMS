@@ -12,7 +12,7 @@ export default function Applications() {
   const navigate = useNavigate();
   const q = useApi('/applications', Object.fromEntries(filters.params));
   const { hasPermission, hasRole, canApply } = useAuth();
-  const staff = hasPermission('application.verify') || hasPermission('application.decide') || hasRole('admin', 'super_admin');
+  const staff = hasPermission('application.verify') || hasPermission('application.decide') || hasRole('super_admin');
   useHeader('Applications', staff ? 'Verify, run the engine and decide on quarter applications' : 'Your quarter applications');
 
   return (

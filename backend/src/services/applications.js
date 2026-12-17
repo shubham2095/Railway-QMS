@@ -16,7 +16,7 @@ const userOfProfile = (profileId) =>
     [profileId],
   );
 
-/** An admin who applied for a quarter must not approve, reject or allot their own application. */
+/** Nobody decides on their own application (e.g. an Estate Officer who applied for a quarter): another approver has to. */
 export async function assertNotOwnApplication(application, actor, verb = 'decide on') {
   const owner = await first('SELECT user_id FROM employee_profiles WHERE id = ?', [application.employee_profile_id]);
   if (owner && owner.user_id === actor.id) {
@@ -161,7 +161,7 @@ export async function runEngine(applicationId) {
   });
 }
 
-/** Everyone who may approve applications (holds application.decide): admins, in practice. */
+/** Everyone who may approve applications (holds application.decide): Super Admins, in practice. */
 const approvers = () =>
   query(
     `SELECT DISTINCT u.id, u.name, u.email, u.mobile
@@ -172,7 +172,7 @@ const approvers = () =>
       WHERE pm.slug = 'application.decide' AND u.is_active = 1`,
   );
 
-/** The clerk has verified the application and its details: pass it on to the admin for approval. */
+/** The clerk has verified the application and its details: pass it on to the Super Admin for approval. */
 export async function forwardApplication(application, clerk, remarks = null) {
   await update('quarter_applications', application.id, {
     status: 'forwarded',
@@ -180,14 +180,14 @@ export async function forwardApplication(application, clerk, remarks = null) {
     forwarded_at: nowStr(),
     forward_remarks: remarks,
   });
-  await waitingList.reRank(application.preferred_quarter_type); // joins the admin's line
-  await audit('application.forward', subject('application', application.id), 'Clerk forwarded the application to the admin', { remarks });
+  await waitingList.reRank(application.preferred_quarter_type); // joins the Super Admin's line
+  await audit('application.forward', subject('application', application.id), 'Clerk forwarded the application to the Super Admin', { remarks });
 
   const owner = await userOfProfile(application.employee_profile_id);
   for (const admin of await approvers()) {
     await notify(admin, 'application_forwarded', `Application ${application.reference_no}${application.priority_number ? ` (priority number ${application.priority_number})` : ''} of ${owner?.name ?? 'the employee'} was approved by the clerk and is waiting for your approval.`, 'Application Awaiting Approval', ['email']);
   }
-  await notify(owner, 'application_forwarded_employee', `Your application has been approved by the clerk and forwarded to the admin. Application number: ${application.reference_no}${application.priority_number ? `; priority number: ${application.priority_number}` : ''}.`, 'Application Forwarded', ['email']);
+  await notify(owner, 'application_forwarded_employee', `Your application has been approved by the clerk and forwarded to the Super Admin. Application number: ${application.reference_no}${application.priority_number ? `; priority number: ${application.priority_number}` : ''}.`, 'Application Forwarded', ['email']);
   return find('quarter_applications', application.id);
 }
 
@@ -210,7 +210,7 @@ export async function rejectApplication(application, clerk, remarks) {
   return find('quarter_applications', application.id);
 }
 
-/** The admin rejects an application of the line. (Approving allots a quarter: see approveBatch.) */
+/** The Super Admin rejects an application of the line. (Approving allots a quarter: see approveBatch.) */
 export async function rejectByAdmin(application, officer, remarks = null) {
   await update('quarter_applications', application.id, {
     status: 'rejected',
@@ -232,7 +232,7 @@ export async function rejectByAdmin(application, officer, remarks = null) {
 }
 
 /**
- * The admin approves applications of the line in one go (e.g. the top 10% / 20%) and approval = allotment: each approved
+ * The Super Admin approves applications of the line in one go (e.g. the top 10% / 20%) and approval = allotment: each approved
  * applicant is given a vacant quarter at once, in the first of their colony choices that has one (1st choice, else 2nd, ...). Those for whom none of their choices has a vacant quarter
  * stay in the line. Nothing is applied when an id is not waiting for approval, or when nobody can be allotted a quarter.
  * Returns { allotted: [{ application, allotment, quarter, choice_no }], skipped: [application] }.

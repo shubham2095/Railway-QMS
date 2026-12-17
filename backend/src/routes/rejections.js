@@ -5,9 +5,9 @@ import { like, paginate } from '../utils/paginate.js';
 const router = Router();
 
 // GET /api/rejections?stage=clerk|admin&q=...  - every rejected application: who rejected it, when and why.
-// For the clerk's desk (and the admin / super admin); employees do not see it.
+// For the clerk's desk (and the Super Admin / super admin); employees do not see it.
 router.get('/', async (req, res) => {
-  abortUnless(req.user.hasPermission('application.verify') || req.user.hasRole('admin', 'super_admin'));
+  abortUnless(req.user.hasPermission('application.verify') || req.user.hasRole('super_admin'));
   const where = ["a.status = 'rejected'"];
   const params = [];
   const stage = String(req.query.stage ?? '');

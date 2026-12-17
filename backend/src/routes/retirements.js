@@ -8,7 +8,7 @@ import { DomainError, abortUnless, validate } from '../utils/http.js';
 import { paginate } from '../utils/paginate.js';
 
 const router = Router();
-router.use(requireRole('estate_officer', 'admin', 'super_admin'));
+router.use(requireRole('estate_officer', 'super_admin'));
 
 // GET /api/retirements
 router.get('/', async (req, res) => {
@@ -62,7 +62,7 @@ router.post('/', async (req, res) => {
 
 // POST /api/retirements/run-cycle
 router.post('/run-cycle', async (req, res) => {
-  abortUnless(req.user.hasRole('admin', 'super_admin', 'estate_officer'));
+  abortUnless(req.user.hasRole('super_admin', 'estate_officer'));
   const count = await processDailyRetentionCycle();
   res.json({ message: `Retention cycle processed ${count} record(s).` });
 });

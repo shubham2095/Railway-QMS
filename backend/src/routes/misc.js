@@ -10,7 +10,7 @@ export const audit = Router();
 
 // ---- Module 12: notifications ----
 notifications.get('/', async (req, res) => {
-  const isAdmin = req.user.hasRole('admin', 'super_admin');
+  const isAdmin = req.user.hasRole('super_admin');
   const where = [];
   const params = [];
   if (!isAdmin) { where.push('n.user_id = ?'); params.push(req.user.id); }

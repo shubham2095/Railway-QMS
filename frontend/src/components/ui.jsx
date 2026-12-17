@@ -81,8 +81,8 @@ const toneOf = (s) => {
   if (['occupied', 'allotted', 'retained'].includes(s)) return 'sky';
   return 'slate';
 };
-// what the applicant sees: waiting for the clerk, approved by the clerk (then it waits for the admin), approved by the admin
-const STATUS_LABELS = { submitted: 'Waiting for approval', verified: 'Approved by clerk', waitlisted: 'Approved by clerk', forwarded: 'Approved by clerk', approved: 'Approved by admin', accepted: 'Allotted', offered: 'Allotted' };
+// what the applicant sees: waiting for the clerk, approved by the clerk (then it waits for the Super Admin), approved by the Super Admin
+const STATUS_LABELS = { submitted: 'Waiting for approval', verified: 'Approved by clerk', waitlisted: 'Approved by clerk', forwarded: 'Approved by clerk', approved: 'Approved by Super Admin', accepted: 'Allotted', offered: 'Allotted' };
 export function Pill({ status, children, className = '' }) {
   const s = String(status ?? '').toLowerCase();
   return (

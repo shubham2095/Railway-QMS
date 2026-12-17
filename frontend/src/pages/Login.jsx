@@ -19,7 +19,7 @@ const T = {
 };
 
 const DEMO = [
-  ['super@rqms.test', 'Super Admin'], ['admin@rqms.test', 'Admin'], ['estate@rqms.test', 'Estate Officer'],
+  ['super@rqms.test', 'Super Admin'], ['estate@rqms.test', 'Estate Officer'],
   ['clerk@rqms.test', 'Quarter Clerk'], ['electrical@rqms.test', 'Electrical'], ['water@rqms.test', 'Water'],
   ['accounts@rqms.test', 'Accounts'], ['emp@rqms.test', 'Employee'],
 ];

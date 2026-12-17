@@ -114,7 +114,7 @@ before(async () => {
   base = `http://127.0.0.1:${server.address().port}`;
   for (const [key, email] of Object.entries({
     employee: 'emp@rqms.test', employee2: 'emp2@rqms.test', clerk: 'clerk@rqms.test', estate: 'estate@rqms.test',
-    electrical: 'electrical@rqms.test', water: 'water@rqms.test', accounts: 'accounts@rqms.test', admin: 'admin@rqms.test', super: 'super@rqms.test',
+    electrical: 'electrical@rqms.test', water: 'water@rqms.test', accounts: 'accounts@rqms.test', admin: 'super@rqms.test', super: 'super@rqms.test',
   })) {
     as[key] = client();
     await as[key].login(email);
@@ -156,20 +156,18 @@ describe('authentication & RBAC', () => {
     assert.equal((await as.clerk.get('/api/admin/users')).status, 403);
     assert.equal((await as.clerk.post('/api/applications/1/decide', { decision: 'approve' })).status, 403, 'the clerk verifies and forwards, the admin approves');
     assert.equal((await as.employee.post('/api/applications/1/decide', { decision: 'approve' })).status, 403);
-    assert.equal((await as.admin.post('/api/applications/1/forward')).status, 403, 'the admin does not forward');
   });
 
-  test('admin vs super admin: the admin approves (= allots a quarter); users, quarter master, reports and audit are the super admin\'s', async () => {
-    // the admin: approve (which allots the quarter), but no user management / quarter master edits / reports / audit trail
-    const adminMe = (await as.admin.get('/api/auth/me')).json.user.permissions;
-    assert.deepEqual([...adminMe].sort(), ['application.decide']);
-    assert.equal((await as.admin.get('/api/admin/users')).status, 403);
-    assert.equal((await as.admin.get('/api/reports')).status, 403);
-    assert.equal((await as.admin.get('/api/audit')).status, 403);
+  test('there is no admin role: the super admin approves (= allots a quarter) and also holds users, quarter master, reports and audit', async () => {
+    assert.equal((await pool.query("SELECT COUNT(*) AS n FROM roles WHERE slug = 'admin'"))[0][0].n, 0, 'the admin role is gone');
+    // the estate officer decides applications too, but has no user management / quarter master edits / reports / audit trail
+    const estateMe = (await as.estate.get('/api/auth/me')).json.user.permissions;
+    assert.ok(estateMe.includes('application.decide'));
+    assert.equal((await as.estate.get('/api/admin/users')).status, 403);
+    assert.equal((await as.estate.get('/api/audit')).status, 403);
+    assert.equal((await as.super.get('/api/approval-queue')).status, 200, 'the super admin has the approval queue');
     const body = { quarter_number: 'ADM-1', quarter_type: 'III', colony_name: 'Colony A', station: 'NDLS', status: 'vacant' };
-    assert.equal((await as.admin.post('/api/quarters', body)).status, 403, 'only the super admin changes the quarter master');
-    assert.equal((await as.admin.get('/api/quarters')).status, 200, 'but the admin can see the quarters to offer one');
-    assert.equal((await as.admin.get('/api/approval-queue')).status, 200);
+    assert.equal((await as.estate.post('/api/quarters', body)).status, 403, 'only the super admin changes the quarter master');
     // the super admin never applies (everybody else may; see the tests below)
     {
       const fd = () => { const f = new FormData(); f.append('preferred_quarter_type', 'II'); f.append('colony_1', 'Railway Colony C'); return f; };
@@ -178,7 +176,7 @@ describe('authentication & RBAC', () => {
     }
     // the clerk no longer offers quarters; the super admin can do everything
     // nobody can offer / allot a quarter directly: quarters are allotted only by approving in the approval queue
-    for (const who of ['clerk', 'admin', 'super', 'estate']) {
+    for (const who of ['clerk', 'super', 'estate']) {
       assert.equal((await as[who].post('/api/quarters/1/offer', { waiting_list_entry_id: 1 })).status, 404, `${who}: there is no direct offer`);
     }
     assert.equal((await as.super.get('/api/admin/users')).status, 200);
@@ -320,7 +318,7 @@ describe('super admin deletes an employee', () => {
     const [[{ pid }]] = await pool.query("SELECT id AS pid FROM employee_profiles WHERE employee_id = 'EMPDEL1'");
 
     // guards
-    assert.equal((await as.admin.del(`/api/admin/users/${uid}`)).status, 403, 'the admin cannot delete');
+    assert.equal((await as.estate.del(`/api/admin/users/${uid}`)).status, 403, 'only the super admin deletes');
     assert.equal((await as.clerk.del(`/api/admin/users/${uid}`)).status, 403);
     assert.equal((await dm.del(`/api/admin/users/${uid}`)).status, 403);
     const staffId = (await as.super.get('/api/admin/users?q=clerk@rqms')).json.data[0].id;
@@ -353,24 +351,24 @@ describe('super admin deletes an employee', () => {
 });
 
 describe('everybody but the super admin can apply for a quarter, but nobody decides on their own application', () => {
-  test('profile first, then the same clerk check and the same line; another admin / the super admin approves', async () => {
+  test('profile first, then the same clerk check and the same line; another approver / the super admin approves', async () => {
     const mkFd = () => { const fd = new FormData(); fd.append('preferred_quarter_type', 'III'); fd.append('colony_1', 'Railway Colony A'); return fd; };
-    // the demo admin has a complete profile (an admin without one would be sent to complete it first)
-    const [[{ pid }]] = await pool.query("SELECT id AS pid FROM employee_profiles WHERE employee_id = 'ADM7001'");
-    const app = await as.admin.form('/api/applications', mkFd());
+    // the demo estate officer has a complete profile (an admin without one would be sent to complete it first)
+    const [[{ pid }]] = await pool.query("SELECT id AS pid FROM employee_profiles WHERE employee_id = 'EST3001'");
+    const app = await as.estate.form('/api/applications', mkFd());
     assert.equal(app.status, 201, app.text);
     assert.equal((await as.clerk.post(`/api/applications/${app.json.id}/verify`)).status, 200, 'the clerk checks it like any other');
     const line = (await as.super.get('/api/approval-queue?type=III')).json.entries;
     const mine = line.find((e) => e.application.id === app.json.id);
     assert.ok(mine, 'it stands in the line with everyone else');
-    assert.equal(mine.application.owner_user_id, (await as.admin.get('/api/auth/me')).json.user.id);
+    assert.equal(mine.application.owner_user_id, (await as.estate.get('/api/auth/me')).json.user.id);
 
     // the applicant cannot decide on it (single or bulk); somebody else can
-    assert.equal((await as.admin.post(`/api/applications/${app.json.id}/decide`, { decision: 'approve' })).status, 422);
-    const bulk = await as.admin.post('/api/approval-queue/approve', { application_ids: [app.json.id] });
+    assert.equal((await as.estate.post(`/api/applications/${app.json.id}/decide`, { decision: 'approve' })).status, 422);
+    const bulk = await as.estate.post('/api/approval-queue/approve', { application_ids: [app.json.id] });
     assert.equal(bulk.status, 422);
     assert.match(bulk.json.message, /your own application/);
-    assert.equal((await as.admin.get(`/api/applications/${app.json.id}`)).json.application.is_mine, true);
+    assert.equal((await as.estate.get(`/api/applications/${app.json.id}`)).json.application.is_mine, true);
     const approved = await as.super.post(`/api/applications/${app.json.id}/decide`, { decision: 'approve' });
     assert.equal(approved.status, 200, approved.text);
     assert.match(approved.json.message, /allotted/, 'approval = allotment');
@@ -790,7 +788,7 @@ describe('allotment -> occupancy -> vacation -> clearance (the full chain)', () 
     allotmentId = got.allotment_id;
     const rApp = (await as.employee.get(`/api/applications/${ravi.id}`)).json.application;
     assert.equal(rApp.status, 'allotted');
-    assert.equal(rApp.decided_by_name, 'System Admin');
+    assert.equal(rApp.decided_by_name, 'Super Admin');
     assert.equal(rApp.remarks, 'top of the line');
     const after = (await as.admin.get('/api/approval-queue?type=III')).json;
     assert.equal(after.entries.length, 1);
@@ -1565,7 +1563,7 @@ describe('clerk: checks the application (not the profile) and approves it into t
     assert.equal(approve.status, 200, approve.text);
     assert.equal(approve.json.forwarded, true);
     assert.equal(approve.json.status, 'forwarded');
-    assert.match(approve.json.message, /forwarded to the admin/);
+    assert.match(approve.json.message, /forwarded to the Super Admin/);
 
     const a = (await as.admin.get(`/api/applications/${target}`)).json.application;
     assert.equal(a.status, 'forwarded');
@@ -1577,7 +1575,7 @@ describe('clerk: checks the application (not the profile) and approves it into t
     assert.equal((await as.clerk.post(`/api/applications/${target}/reject`, { remarks: 'too late' })).status, 422, 'the clerk cannot reject after forwarding');
 
     // admin is told, so is the employee, and the admin sidebar badge counts it
-    assert.ok((await adminNotes('application_forwarded')).some((n) => n.user_name === 'System Admin' && n.message.includes('waiting for your approval')));
+    assert.ok((await adminNotes('application_forwarded')).some((n) => n.user_name === 'Super Admin' && n.message.includes('waiting for your approval')));
     assert.ok((await adminNotes('application_forwarded_employee')).some((n) => n.user_name === 'Sita Verma'));
     // the applicant's dashboard: the application number and where it stands now
     const mineNow = (await sita.get('/api/dashboard')).json.my_applications.find((x) => x.id === target);
@@ -1596,7 +1594,7 @@ describe('clerk: checks the application (not the profile) and approves it into t
     assert.equal(ok.status, 200, ok.text);
     const done = (await sita.get(`/api/applications/${target}`)).json.application;
     assert.equal(done.status, 'allotted', 'approval = allotment');
-    assert.equal(done.decided_by_name, 'System Admin');
+    assert.equal(done.decided_by_name, 'Super Admin');
     assert.equal(done.remarks, 'Approved for allotment.');
     assert.ok(ok.json.allotment_id, 'the quarter was allotted at once');
     assert.equal((await as.admin.post(`/api/applications/${target}/decide`, { decision: 'reject' })).status, 422, 'already decided');
@@ -2065,5 +2063,20 @@ describe('grade pay and pay level go together (pay matrix)', () => {
     assert.equal(gradePayLevelMessage(10000, 'Level-14'), null);
     assert.equal(gradePayLevelMessage(null, 'Level-15'), null, 'levels 15-18 have no grade pay');
     assert.equal(Object.keys(GRADE_PAY_LEVELS).length, 14);
+  });
+});
+
+describe('the admin role is removed (Employee -> Clerk -> Super Admin)', () => {
+  test('a former admin becomes a super admin when the migration runs', async () => {
+    const { runMigrations } = await import('../src/migrations.js');
+    await pool.query("INSERT INTO roles (slug, name, created_at, updated_at) VALUES ('admin', 'Administrator', NOW(), NOW())");
+    const [[adminRole]] = await pool.query("SELECT id FROM roles WHERE slug = 'admin'");
+    const [res] = await pool.query("INSERT INTO users (name, email, mobile, password, is_active, created_at, updated_at) VALUES ('Old Admin', 'oldadmin@rqms.test', '9000011111', 'x', 1, NOW(), NOW())");
+    await pool.query('INSERT INTO role_user (role_id, user_id) VALUES (?, ?)', [adminRole.id, res.insertId]);
+    await runMigrations();
+    assert.equal((await pool.query("SELECT COUNT(*) AS n FROM roles WHERE slug = 'admin'"))[0][0].n, 0);
+    const [rows] = await pool.query("SELECT r.slug FROM role_user ru JOIN roles r ON r.id = ru.role_id WHERE ru.user_id = ?", [res.insertId]);
+    assert.deepEqual(rows.map((r) => r.slug), ['super_admin']);
+    await pool.query('DELETE FROM users WHERE id = ?', [res.insertId]);
   });
 });

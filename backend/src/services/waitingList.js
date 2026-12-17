@@ -25,7 +25,7 @@ export async function place(application) {
 }
 
 /**
- * Recompute the line for one quarter type. The line is the applicants who are waiting for the admin's approval
+ * Recompute the line for one quarter type. The line is the applicants who are waiting for the Super Admin's approval
  * (status "forwarded"): highest priority score first, then earliest application. Once approved an applicant leaves
  * the line (rank cleared) and everyone behind moves up.
  */
@@ -51,7 +51,7 @@ export async function reRank(quarterType) {
 }
 
 /**
- * The line of one quarter type: applications waiting for the admin's approval (status forwarded), by rank, with applicant details.
+ * The line of one quarter type: applications waiting for the Super Admin's approval (status forwarded), by rank, with applicant details.
  */
 export async function queue(quarterType, filters = {}) {
   const status = 'forwarded';
@@ -123,7 +123,7 @@ export async function remove(application) {
 }
 
 /**
- * The officers' line: every officer application waiting for the admin's approval, of all quarter types, in the order they applied.
+ * The officers' line: every officer application waiting for the Super Admin's approval, of all quarter types, in the order they applied.
  */
 export async function officerQueue() {
   const rows = await query(

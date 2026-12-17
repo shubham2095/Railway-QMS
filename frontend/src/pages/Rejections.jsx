@@ -21,7 +21,7 @@ export default function Rejections() {
         <select value={filters.get('stage')} onChange={(e) => filters.set({ stage: e.target.value })} className="input-sm">
           <option value="">Rejected by clerk or admin</option>
           <option value="clerk">Rejected by clerk</option>
-          <option value="admin">Rejected by admin</option>
+          <option value="admin">Rejected by Super Admin</option>
         </select>
         {filters.any('q', 'stage') && <button onClick={filters.clear} className="text-xs font-medium text-slate-500 hover:underline">Clear</button>}
       </div>

@@ -83,7 +83,7 @@ export default function Dashboard() {
                 </div>
 
                 {d.rejection_history && (
-                  <Card flush title="Rejection history" subtitle="Applications rejected by the clerk or the admin, with the reason (latest first)">
+                  <Card flush title="Rejection history" subtitle="Applications rejected by the clerk or the Super Admin, with the reason (latest first)">
                     {d.rejection_history.length === 0 ? <div className="p-5 text-sm text-slate-400">No application has been rejected yet.</div> : (
                       <div className="overflow-x-auto">
                         <table className="w-full text-sm">

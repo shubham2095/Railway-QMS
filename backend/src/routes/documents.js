@@ -14,7 +14,7 @@ router.get('/:id', async (req, res) => {
   if (!doc) throw new HttpError(404, 'Not found.');
 
   const user = req.user;
-  let allowed = user.hasPermission('application.verify') || user.hasPermission('application.decide') || user.hasRole('admin', 'super_admin');
+  let allowed = user.hasPermission('application.verify') || user.hasPermission('application.decide') || user.hasRole('super_admin');
   if (!allowed && doc.documentable_type === 'application') {
     const app = await first('SELECT employee_profile_id FROM quarter_applications WHERE id = ?', [doc.documentable_id]);
     allowed = app?.employee_profile_id === user.profile?.id;

@@ -1,4 +1,4 @@
-import { query, scalar } from './db.js';
+import { first, query, scalar } from './db.js';
 
 /**
  * Idempotent schema upgrades for databases created by an earlier version of schema.sql.
@@ -162,6 +162,20 @@ const MIGRATIONS = [
     },
   },
   addColumn('employee_profiles', 'address_type', 'VARCHAR(30) NULL AFTER date_of_birth'),
+  {
+    // The Admin role is gone: Employee -> Clerk -> Super Admin. Everybody who was an admin becomes a super admin (who holds all of the admin's powers).
+    name: 'roles.admin_role_removed',
+    async run() {
+      const admin = await first("SELECT id FROM roles WHERE slug = 'admin'");
+      if (!admin) return false;
+      const sup = await first("SELECT id FROM roles WHERE slug = 'super_admin'");
+      if (sup) await query('INSERT IGNORE INTO role_user (role_id, user_id) SELECT ?, user_id FROM role_user WHERE role_id = ?', [sup.id, admin.id]);
+      await query('DELETE FROM role_user WHERE role_id = ?', [admin.id]);
+      await query('DELETE FROM permission_role WHERE role_id = ?', [admin.id]);
+      await query('DELETE FROM roles WHERE id = ?', [admin.id]);
+      return true;
+    },
+  },
   addColumn('quarter_applications', 'priority_number', 'VARCHAR(100) NULL AFTER reference_no'),
   {
     // applications that were already past the clerk keep their number: it becomes both their application number and their priority number
@@ -185,7 +199,7 @@ const MIGRATIONS = [
   },
   {
     // Quarters are only allotted through the approval queue now: applicants approved earlier and still waiting for a quarter go
-    // back into the queue, where the admin's approval allots their quarter.
+    // back into the queue, where the Super Admin's approval allots their quarter.
     name: 'applications: approved (waiting for a quarter) -> back in the approval queue',
     async run() {
       const types = (await query("SELECT DISTINCT preferred_quarter_type AS t FROM quarter_applications WHERE status = 'approved'")).map((r) => r.t);

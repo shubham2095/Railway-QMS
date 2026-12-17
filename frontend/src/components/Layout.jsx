@@ -103,14 +103,14 @@ export default function Layout() {
               {hasRole('officer') ? <><NavItem to="/profile" icon="user" onClick={close}>My Profile</NavItem><NavItem to="/change-password" icon="user" onClick={close}>My Account</NavItem></> : <NavItem to="/profile" icon="user" onClick={close}>{canApply ? 'My Profile' : 'My Account'}</NavItem>}
             </Section>
 
-            {hasRole('quarter_clerk', 'estate_officer', 'admin', 'super_admin') && (
+            {hasRole('quarter_clerk', 'estate_officer', 'super_admin') && (
               <Section title="Estate Office">
                 <NavItem to="/employees" icon="users" onClick={close}>Employees</NavItem>
                 <NavItem to="/quarters" icon="building" onClick={close}>Quarter Master</NavItem>
                 {hasPermission('application.decide') && <NavItem to="/approval-queue" icon="list" badge={decideBadge} onClick={close}>Approval Queue</NavItem>}
-                {(hasPermission('application.verify') || hasRole('admin', 'super_admin')) && <NavItem to="/rejections" icon="doc" onClick={close}>Rejection History</NavItem>}
+                {(hasPermission('application.verify') || hasRole('super_admin')) && <NavItem to="/rejections" icon="doc" onClick={close}>Rejection History</NavItem>}
                 <NavItem to="/legacy-waiting-list" icon="list" onClick={close}>Pending Requests (old list)</NavItem>
-                {hasRole('estate_officer', 'admin', 'super_admin') && <NavItem to="/retirements" icon="clock" onClick={close}>Retirement</NavItem>}
+                {hasRole('estate_officer', 'super_admin') && <NavItem to="/retirements" icon="clock" onClick={close}>Retirement</NavItem>}
                 {hasPermission('reports.view') && <NavItem to="/reports" icon="chart" onClick={close}>Reports &amp; MIS</NavItem>}
               </Section>
             )}

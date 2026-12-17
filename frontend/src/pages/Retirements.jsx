@@ -34,7 +34,7 @@ export default function Retirements() {
           <ErrorBanner error={act.error} />
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm text-slate-500">Track retention periods, expiry alerts and overstay penalties.</p>
-            {hasRole('admin', 'super_admin', 'estate_officer') && <button onClick={runCycle} disabled={act.busy} className="btn-primary">Run retention cycle</button>}
+            {hasRole('super_admin', 'estate_officer') && <button onClick={runCycle} disabled={act.busy} className="btn-primary">Run retention cycle</button>}
           </div>
 
           <Card title="Upcoming retirements" subtitle="Within the next 6 months · not yet recorded">

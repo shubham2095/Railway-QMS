@@ -36,7 +36,7 @@ router.get('/', async (req, res) => {
   }
 
   // Rejection history of the clerk's desk: every rejected application with who rejected it, when and why (kept for good).
-  if (user.hasPermission('application.verify') || user.hasRole('admin', 'super_admin')) {
+  if (user.hasPermission('application.verify') || user.hasRole('super_admin')) {
     rejectionHistory = await query(
       `SELECT a.id, a.reference_no, a.priority_number, a.preferred_quarter_type, a.applicant_kind, a.decided_at, a.remarks,
               (a.forwarded_by IS NULL) AS rejected_at_clerk, d.name AS rejected_by, applicant.name AS applicant_name

@@ -154,7 +154,7 @@ export default function ApplicationDetail() {
             </div>
 
             <div className="space-y-6">
-              {!officer && (canVerify || canDecide || hasRole('admin', 'super_admin')) && a.profile_id && (
+              {!officer && (canVerify || canDecide || hasRole('super_admin')) && a.profile_id && (
                 <Card title="Employee profile">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-sm text-slate-500">Details entered by the employee</span>
@@ -164,28 +164,28 @@ export default function ApplicationDetail() {
               )}
               {canVerify && a.status === 'submitted' && (
                 <Card title="Clerk check">
-                  <p className="mb-3 text-sm text-slate-500">Check the employee&apos;s details and documents. When you approve, the application goes to the admin <b>automatically</b>.</p>
-                  <textarea rows="2" className="input mt-0" placeholder="Note for the admin (optional)" value={forwardRemarks} onChange={(e) => setForwardRemarks(e.target.value)} />
+                  <p className="mb-3 text-sm text-slate-500">Check the employee&apos;s details and documents. When you approve, the application goes to the Super Admin <b>automatically</b>.</p>
+                  <textarea rows="2" className="input mt-0" placeholder="Note for the Super Admin (optional)" value={forwardRemarks} onChange={(e) => setForwardRemarks(e.target.value)} />
                   <button className="btn-primary mt-3 w-full" disabled={act.busy}
-                    onClick={run(() => api.post(`/applications/${id}/verify`, { remarks: forwardRemarks }), (res) => res.message)}>Approve &amp; forward to admin</button>
+                    onClick={run(() => api.post(`/applications/${id}/verify`, { remarks: forwardRemarks }), (res) => res.message)}>Approve &amp; forward to Super Admin</button>
                   {rejectBlock}
                 </Card>
               )}
               {canVerify && a.status === 'waitlisted' && (
-                <Card title="Forward to admin">
-                  <p className="mb-3 text-sm text-slate-500">This application has been verified but has not reached the admin yet. Forward it for approval.</p>
-                  <textarea rows="2" className="input mt-0" placeholder="Note for the admin (optional)" value={forwardRemarks} onChange={(e) => setForwardRemarks(e.target.value)} />
+                <Card title="Forward to Super Admin">
+                  <p className="mb-3 text-sm text-slate-500">This application has been verified but has not reached the Super Admin yet. Forward it for approval.</p>
+                  <textarea rows="2" className="input mt-0" placeholder="Note for the Super Admin (optional)" value={forwardRemarks} onChange={(e) => setForwardRemarks(e.target.value)} />
                   <button className="btn-primary mt-3 w-full" disabled={act.busy}
-                    onClick={run(() => api.post(`/applications/${id}/forward`, { remarks: forwardRemarks }), 'Forwarded to the admin for approval.')}>Forward to admin</button>
+                    onClick={run(() => api.post(`/applications/${id}/forward`, { remarks: forwardRemarks }), 'Forwarded to the Super Admin for approval.')}>Forward to Super Admin</button>
                 </Card>
               )}
               {canDecide && a.is_mine && a.status === 'forwarded' && (
-                <Card title="Admin approval">
-                  <p className="text-sm text-slate-500">This is your own application, so another admin or the super admin approves it.</p>
+                <Card title="Super Admin approval">
+                  <p className="text-sm text-slate-500">This is your own application, so another Super Admin or the super admin approves it.</p>
                 </Card>
               )}
               {canDecide && !a.is_mine && a.status === 'forwarded' && (
-                <Card title="Admin approval">
+                <Card title="Super Admin approval">
                   {a.forward_remarks && (
                     <div className="mb-3 rounded-lg bg-canvas px-3 py-2 text-sm text-rail">
                       <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Note from {a.forwarded_by_name ?? 'the clerk'}</span>
@@ -203,7 +203,7 @@ export default function ApplicationDetail() {
                 </Card>
               )}
               {canDecide && !canVerify && ['submitted', 'verified', 'waitlisted'].includes(a.status) && (
-                <Card title="Admin approval">
+                <Card title="Super Admin approval">
                   <p className="text-sm text-slate-500">Waiting for the clerk to verify this application and forward it to you.</p>
                 </Card>
               )}
@@ -222,7 +222,7 @@ export default function ApplicationDetail() {
                 <ol className="space-y-3 text-sm">
                   <li className="flex gap-3"><span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-rail" /><div><p className="text-ink">Submitted by employee</p><p className="text-[11px] text-slate-400">{fmtDateTime(a.applied_at)}</p></div></li>
                   {a.verified_at && <li className="flex gap-3"><span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-rail" /><div><p className="text-ink">Verified by clerk{a.verified_by_name ? ` (${a.verified_by_name})` : ''}</p><p className="text-[11px] text-slate-400">{fmtDateTime(a.verified_at)}</p></div></li>}
-                  {a.forwarded_at && <li className="flex gap-3"><span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-amber-500" /><div><p className="text-ink">Forwarded to admin{a.forwarded_by_name ? ` by ${a.forwarded_by_name}` : ''}</p><p className="text-[11px] text-slate-400">{fmtDateTime(a.forwarded_at)}</p></div></li>}
+                  {a.forwarded_at && <li className="flex gap-3"><span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-amber-500" /><div><p className="text-ink">Forwarded to Super Admin{a.forwarded_by_name ? ` by ${a.forwarded_by_name}` : ''}</p><p className="text-[11px] text-slate-400">{fmtDateTime(a.forwarded_at)}</p></div></li>}
                   {a.decided_at && (
                     <li className="flex gap-3">
                       <span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${a.status === 'rejected' ? 'bg-signal' : 'bg-emerald-500'}`} />

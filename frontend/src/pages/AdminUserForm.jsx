@@ -7,7 +7,7 @@ import { useAction, useApi } from '../lib/hooks.js';
 import { EMAIL_MESSAGE, MOBILE_MESSAGE, isValidEmail, normalizeMobile } from '../lib/validators.js';
 
 // Roles in active use for now; the department roles stay available but tucked away.
-const IN_USE = ['employee', 'quarter_clerk', 'admin', 'super_admin'];
+const IN_USE = ['employee', 'quarter_clerk', 'super_admin'];
 
 function RoleOption({ r, f, toggle }) {
   return (

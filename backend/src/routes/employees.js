@@ -11,7 +11,7 @@ import { like, paginate } from '../utils/paginate.js';
  * the clerk checks the application itself (see routes/applications.js).
  */
 const router = Router();
-router.use(requireRole('quarter_clerk', 'estate_officer', 'admin', 'super_admin'));
+router.use(requireRole('quarter_clerk', 'estate_officer', 'super_admin'));
 
 // GET /api/employees?q=
 router.get('/', async (req, res) => {

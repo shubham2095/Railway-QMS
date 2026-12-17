@@ -9,16 +9,16 @@ export function applicationStatus(a) {
     case 'waitlisted':
       return { tone: 'wait', text: 'Waiting for approval', detail: 'The clerk is checking your application.' };
     case 'forwarded':
-      return { tone: 'wait', text: 'Approved by clerk — waiting for admin approval', detail: 'The clerk has verified your application. The admin decides next.' };
+      return { tone: 'wait', text: 'Approved by clerk — waiting for Super Admin approval', detail: 'The clerk has verified your application. The Super Admin decides next.' };
     case 'approved':
     case 'allotted':
       return {
         tone: 'ok',
-        text: 'Approved by admin — quarter allotted',
+        text: 'Approved by Super Admin — quarter allotted',
         detail: a.quarter_number ? `Quarter ${a.quarter_number}${a.colony_name ? ` · ${a.colony_name}` : ''}` : 'A quarter has been allotted to you.',
       };
     case 'rejected':
-      return { tone: 'bad', text: a.forwarded_at ? 'Rejected by admin' : 'Rejected by clerk', detail: a.remarks ? `Reason: ${a.remarks}` : '' };
+      return { tone: 'bad', text: a.forwarded_at ? 'Rejected by Super Admin' : 'Rejected by clerk', detail: a.remarks ? `Reason: ${a.remarks}` : '' };
     case 'withdrawn':
       return { tone: 'idle', text: 'Withdrawn', detail: '' };
     default:

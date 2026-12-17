@@ -26,7 +26,6 @@ const ROLES = {
   electrical_dept: 'Electrical Department',
   water_dept: 'Water Department',
   accounts_dept: 'Accounts Department',
-  admin: 'Administrator',
   super_admin: 'Super Administrator',
 };
 
@@ -64,9 +63,8 @@ const ROLE_PERMISSIONS = {
   electrical_dept: ['vacation.electrical'],
   water_dept: ['vacation.water'],
   accounts_dept: ['vacation.accounts'],
-  // The admin decides who gets a quarter: approving an application allots a quarter (there is no separate offer).
-  // Users & roles, quarter master changes, reports and the audit trail belong to the super admin.
-  admin: ['application.decide'],
+  // The Super Admin decides who gets a quarter (approving an application allots a quarter; there is no separate offer)
+  // and also holds users & roles, quarter master changes, reports and the audit trail. There is no separate admin role.
   super_admin: Object.values(PERMISSIONS).flatMap((g) => Object.keys(g)),
 };
 
@@ -108,7 +106,6 @@ export async function seedDemo(roleIds) {
     ['electrical_dept', 'Electrical Desk', 'electrical@rqms.test', 'ELE4001'],
     ['water_dept', 'Water Desk', 'water@rqms.test', 'WAT5001'],
     ['accounts_dept', 'Accounts Desk', 'accounts@rqms.test', 'ACC6001'],
-    ['admin', 'System Admin', 'admin@rqms.test', 'ADM7001'],
     ['super_admin', 'Super Admin', 'super@rqms.test', 'SUP8001'],
   ];
 

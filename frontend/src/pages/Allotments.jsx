@@ -10,7 +10,7 @@ export default function Allotments() {
   const filters = useFilters();
   const navigate = useNavigate();
   const { hasRole } = useAuth();
-  const staff = hasRole('quarter_clerk', 'estate_officer', 'admin', 'super_admin');
+  const staff = hasRole('quarter_clerk', 'estate_officer', 'super_admin');
   useHeader('Allotments', staff ? 'Module 6 & 7 — quarter allotments and occupancy' : 'Quarters allotted to you');
   const q = useApi('/allotments', Object.fromEntries(filters.params));
 

@@ -12,7 +12,7 @@ const router = Router();
 router.use(requirePermission('application.decide'));
 
 // GET /api/approval-queue?type=I
-// The line of applications the clerk has verified, ranked by priority, for the admin to approve in bulk.
+// The line of applications the clerk has verified, ranked by priority, for the Super Admin to approve in bulk.
 router.get('/', async (req, res) => {
   // the officers' line: their own applications, in the order they applied
   if (String(req.query.list) === 'officers') {

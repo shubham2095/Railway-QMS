@@ -18,6 +18,7 @@
     "db:clear-waitlist": "node src/scripts/clear-waiting-list.js",
     "db:admin": "node src/scripts/create-admin.js",
     "db:remove-demo": "node src/scripts/remove-demo-accounts.js",
+    "db:remove-users": "node src/scripts/remove-users.js",
     "test": "node --test test/workflow.test.js"
   },
   "dependencies": {

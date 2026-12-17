@@ -224,6 +224,7 @@ The business rules are ported 1:1. These small hardening changes were made while
 * `npm run build && npm start` (runs `server.js`), ideally behind a reverse proxy (nginx / IIS / Apache) with HTTPS.
 * Back up the `rqms` database **and** `backend/storage/`.
 * **Removing demo accounts** (every `@rqms.test` user): `cd backend && npm run db:remove-demo` lists them, `npm run db:remove-demo -- --yes` deletes them for good (profiles, applications, documents; quarters they hold go back to vacant). Make sure `SEED_DEMO` is not `true` on the live site, so they are never created again.
+* **Removing every user except one or more accounts**: `cd backend && npm run db:remove-users -- --keep=you@example.com` lists who would go; add `--yes` to delete them for good (staff accounts too). The kept account must exist and be a super admin.
 * Do not deploy the demo accounts: use `AUTO_BOOTSTRAP` + `ADMIN_*` (or `npm run db:admin`) for the first admin; the production login page hides the demo buttons unless built with `VITE_SHOW_DEMO=true`.
 
 ## License

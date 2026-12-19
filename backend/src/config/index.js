@@ -77,6 +77,14 @@ export const config = {
     provider: (process.env.SMS_PROVIDER || '').toLowerCase(),
     apiKey: process.env.SMS_API_KEY || '',
     senderId: process.env.SMS_SENDER_ID || '',
+    // provider "http" (TextGuru and other plain HTTP gateways): the send URL exactly as the gateway's API page shows it, with
+    // {username} {password} {sender} {mobile} {message} {template} where the values go, e.g. https://host/api?user={username}&pass={password}&to={mobile}&text={message}
+    username: process.env.SMS_USERNAME || '',
+    password: process.env.SMS_PASSWORD || '',
+    httpUrl: process.env.SMS_HTTP_URL || '',
+    httpMethod: (process.env.SMS_HTTP_METHOD || 'GET').toUpperCase(),
+    // the approved DLT text with {1} {2} for the variables, e.g. "Your RQMS quarter application {1} is approved by the clerk. Your priority number is {2}."
+    textPriority: process.env.SMS_TEXT_PRIORITY || '',
     templates: {
       // "Your RQMS quarter application {#var#} is approved by the clerk. Your priority number is {#var#}."
       priority: process.env.SMS_TEMPLATE_PRIORITY || '',

@@ -2181,5 +2181,9 @@ describe('SMS helper', () => {
     assert.equal(indianMobile('09876543210'), '9876543210');
     assert.equal(indianMobile('12345'), null);
   });
+  test('the HTTP gateway URL and text are filled in', async () => {
+    const { fillText, fillUrl } = await import('../src/services/sms.js');
+    assert.equal(fillText('App {1}, priority {2}.', ['APP-00001', '1-FR']), 'App APP-00001, priority 1-FR.');
+    assert.equal(fillUrl('https://x/api?u={username}&p={password}&to={mobile}&m={message}', { username: 'a b', password: 'p&1', mobile: '9876543210', message: 'Hi there' }), 'https://x/api?u=a%20b&p=p%261&to=9876543210&m=Hi%20there');
+  });
 });
-

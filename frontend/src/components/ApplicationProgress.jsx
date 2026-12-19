@@ -5,7 +5,7 @@ import { fmtDate } from '../lib/format.js';
  * Where an application stands: submitted -> clerk approval -> admin approval -> quarter.
  * Each step is done (green), current (amber, the thing it is waiting for), rejected (red) or still ahead (grey).
  */
-export default function ApplicationProgress({ a, allotment }) {
+export default function ApplicationProgress({ a, allotment, applicant = false }) {
   const rejected = a.status === 'rejected';
   const withdrawn = a.status === 'withdrawn';
   const clerkDone = ['verified', 'waitlisted', 'forwarded', 'approved', 'allotted'].includes(a.status) || (rejected && !!a.forwarded_at);
@@ -38,6 +38,16 @@ export default function ApplicationProgress({ a, allotment }) {
       note: allotment ? `Quarter ${allotment.quarter_number ?? ''} — ${String(allotment.status).replace(/_/g, ' ')}` : adminDone ? 'Approved — waiting for a quarter to be offered' : 'After the Super Admin approves',
     },
   ];
+
+  // the applicant sees: submitted -> clerk approval (priority number) -> quarter; the Super Admin step is for staff only
+  if (applicant) {
+    steps.splice(2, 1);
+    const clerk = steps[1];
+    if (clerkDone && a.priority_number) clerk.note = `${clerk.note}. Your priority number: ${a.priority_number}`;
+    if (rejectedByAdmin) { clerk.state = 'rejected'; clerk.note = `Rejected on ${fmtDate(a.decided_at)}`; clerk.remark = a.remarks; }
+    const q = steps[2];
+    q.note = allotment ? q.note : adminDone ? 'Approved — waiting for a quarter to be offered' : 'You will be told when a quarter is allotted';
+  }
 
   const ring = { done: 'bg-emerald-500 text-white ring-emerald-500', current: 'bg-amber-100 text-amber-700 ring-amber-400', rejected: 'bg-rose-500 text-white ring-rose-500', idle: 'bg-canvas text-slate-300 ring-edge' };
   const text = { done: 'text-ink', current: 'text-amber-700', rejected: 'text-rose-700', idle: 'text-slate-400' };

@@ -289,12 +289,12 @@ router.get('/:id/pdf', async (req, res) => {
   const documents = attached.map((d) => (d.title && d.title !== d.original_name ? `${d.title}: ${d.original_name}` : d.original_name));
 
   const progress = [[day(app.applied_at), 'Application submitted by the applicant.']];
-  if (app.forwarded_at) progress.push([day(app.forwarded_at), `Checked by the clerk${(await nameOf(app.forwarded_by)) ? ` (${await nameOf(app.forwarded_by)})` : ''} and forwarded to the Super Admin.${app.forward_remarks ? ` Remarks: ${app.forward_remarks}` : ''}`]);
+  if (app.forwarded_at) progress.push([day(app.forwarded_at), `Approved by the clerk${(await nameOf(app.forwarded_by)) ? ` (${await nameOf(app.forwarded_by)})` : ''}.${app.forward_remarks ? ` Remarks: ${app.forward_remarks}` : ''}`]);
   const allotment = await first('SELECT al.allotment_order_no, q.quarter_number, q.colony_name FROM allotments al JOIN quarters q ON q.id = al.quarter_id WHERE al.quarter_application_id = ? ORDER BY al.id DESC LIMIT 1', [app.id]);
-  if (app.status === 'rejected') progress.push([day(app.decided_at), `Rejected by the ${app.forwarded_at ? 'admin' : 'clerk'}${(await nameOf(app.decided_by)) ? ` (${await nameOf(app.decided_by)})` : ''}.${app.remarks ? ` Reason: ${app.remarks}` : ''}`]);
-  else if (['allotted', 'approved'].includes(app.status)) progress.push([day(app.decided_at), `Approved by the Super Admin${(await nameOf(app.decided_by)) ? ` (${await nameOf(app.decided_by)})` : ''}.${allotment ? ` Quarter ${allotment.quarter_number}${allotment.colony_name ? `, ${allotment.colony_name}` : ''} allotted, order ${allotment.allotment_order_no}.` : ''}`]);
+  if (app.status === 'rejected') progress.push([day(app.decided_at), `Rejected${(await nameOf(app.decided_by)) ? ` (${await nameOf(app.decided_by)})` : ''}.${app.remarks ? ` Reason: ${app.remarks}` : ''}`]);
+  else if (['allotted', 'approved'].includes(app.status)) progress.push([day(app.decided_at), `Approved${(await nameOf(app.decided_by)) ? ` (${await nameOf(app.decided_by)})` : ''}.${allotment ? ` Quarter ${allotment.quarter_number}${allotment.colony_name ? `, ${allotment.colony_name}` : ''} allotted, order ${allotment.allotment_order_no}.` : ''}`]);
 
-  const statusText = { submitted: 'Waiting for approval (clerk check)', verified: 'Waiting for approval', forwarded: 'Approved by clerk - waiting for Super Admin approval', approved: 'Approved by Super Admin', allotted: 'Approved by Super Admin - quarter allotted', rejected: app.forwarded_at ? 'Rejected by Super Admin' : 'Rejected by clerk', withdrawn: 'Withdrawn' }[app.status] ?? app.status;
+  const statusText = { submitted: 'Waiting for approval (clerk check)', verified: 'Waiting for approval', forwarded: 'Approved by clerk', approved: 'Approved', allotted: 'Approved - quarter allotted', rejected: 'Rejected', withdrawn: 'Withdrawn' }[app.status] ?? app.status;
   const pdf = await buildApplicationPdf({
     title: app.applicant_kind === 'officer' ? 'Application for Allotment of Residential Accommodation, Delhi Area (Gazetted Employees only)' : 'Application for Allotment of Railway Quarter',
     reference_no: app.reference_no,

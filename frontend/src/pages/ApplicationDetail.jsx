@@ -44,7 +44,7 @@ export default function ApplicationDetail() {
             <div className="space-y-6 lg:col-span-2">
               <ErrorBanner error={act.error} />
               <Card title="Progress" subtitle="Where this application stands">
-                <ApplicationProgress a={a} allotment={allotment} />
+                <ApplicationProgress a={a} allotment={allotment} applicant={!!a.is_mine} />
               </Card>
               {officer && (
                 <Card title="Gazetted employee application" subtitle="Application for Allotment of Residential Accommodation, Delhi Area (Gazetted Employees only)">

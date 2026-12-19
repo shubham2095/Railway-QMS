@@ -1894,7 +1894,7 @@ describe('officers: their own form, their own line in the approval queue', () =>
     for (const n of ['posting_order', 'handover_takeover', 'payslip']) if (!skip.includes(n)) fd.append(n, new Blob(['%PDF-1.1 doc'], { type: 'application/pdf' }), `${n}.pdf`);
     return fd;
   };
-  // the profile: service / posting details + the four documents
+  // the profile: service / posting details + the three documents
   const profileForm = (over = {}) => ({
     designation: 'Sr. DEN/Co-ord', grade_pay: 10000, pay_level: 'Level-14', pay_index: 1, pf_account_no: 'PF778899', attached_with: 'ADRM/Delhi', tele_no: '011-23345678',
     date_of_reporting: '2026-10-01', posting_letter_no: 'E(O)/2026/145', posting_letter_date: '2026-09-20',
@@ -1986,7 +1986,7 @@ describe('officers: their own form, their own line in the approval queue', () =>
       assert.equal(detail.application.status, 'forwarded');
       assert.equal(detail.application.priority_score, 0);
       assert.equal(detail.officer.designation, 'Sr. DEN/Coord');
-      assert.equal(detail.documents.length, 4, 'the profile documents are with the application');
+      assert.equal(detail.documents.length, 3, 'the profile documents are with the application');
       assert.equal(detail.officer.quarter_type, 'IV');
       assert.match(ok.json.reference_no, /^SUB-\d{8}-[A-Z0-9]{5}$/, 'provisional reference until the clerk approves');
       assert.equal(detail.officer.name, 'Anil Officer');

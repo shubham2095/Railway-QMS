@@ -1846,7 +1846,7 @@ describe('Type-IV Special', () => {
     assert.equal(quarterTypeLabel('IV-S'), 'Type-IV Special');
     assert.deepEqual(entitledQuarterTypes(4200), ['I', 'II', 'III'], 'grade pay 4200: no Type-IV, no Special');
     assert.deepEqual(entitledQuarterTypes(4600), ['I', 'II', 'III', 'IV', 'IV-S'], 'above 4200: Type-IV or Type-IV Special');
-    assert.deepEqual(entitledQuarterTypes(1800), ['I']);
+    assert.deepEqual(entitledQuarterTypes(1800), ['I', 'II'], 'grade pay 1800 (Level-1) may also apply for Type-II');
 
     // admin: its own tab in the approval queue, after Type-IV
     const queue = (await as.admin.get('/api/approval-queue?type=IV-S')).json;

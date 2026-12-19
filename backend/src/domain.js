@@ -13,7 +13,6 @@ export const quarterTypeLabel = (t) => `Type-${typeName(t)}`;
  */
 export const maxQuarterTypeForGradePay = (gradePay) => {
   const gp = Number(gradePay);
-  if (gp <= 1800) return 'I';
   if (gp <= 2400) return 'II';
   if (gp <= 4200) return 'III';
   return 'IV';

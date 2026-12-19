@@ -15,7 +15,7 @@ export const officerEntitledTypes = (gp) => QUARTER_TYPES.slice(0, QUARTER_TYPES
 // Entitlement by grade pay (Railway Board Master Circular 49, para 2.1): the entitled type or any lower one. Keep in sync with backend/src/domain.js.
 export const entitledQuarterTypes = (gradePay) => {
   const gp = Number(gradePay);
-  const max = gp <= 1800 ? 'I' : gp <= 2400 ? 'II' : gp <= 4200 ? 'III' : 'IV';
+  const max = gp <= 2400 ? 'II' : gp <= 4200 ? 'III' : 'IV';
   const types = QUARTER_TYPES.slice(0, QUARTER_TYPES.indexOf(max) + 1);
   return max === 'IV' ? [...types, 'IV-S'] : types; // above grade pay 4200: Type-IV or Type-IV Special
 };

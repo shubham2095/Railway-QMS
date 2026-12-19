@@ -36,7 +36,7 @@ function StaffApplicationForm() {
 
   const onSubmit = async (e) => {
     e.preventDefault();
-    const problem = listSize === 0 ? null : colonyProblem(colonies); // nothing listed for this type: no colony needed
+    const problem = listSize === 0 ? null : colonyProblem(colonies, listSize); // nothing listed for this type: no colony needed
     if (problem) {
       setLocalError(problem);
       window.scrollTo({ top: 0, behavior: 'smooth' });

@@ -69,13 +69,18 @@ router.post('/', async (req, res) => {
   const picks = [data.colony_1, data.colony_2, data.colony_3, data.colony_4, data.colony_5];
   let colonies = [];
   if (known.size > 0) {
-    if (!data.colony_1) throw new HttpError(422, 'The first locality preference is required.', { colony_1: ['The first locality preference is required.'] });
     picks.forEach((name, i) => {
       if (name && !known.has(name.trim().toLowerCase())) {
         const msg = `"${name}" is not a locality with Type ${type} quarters. Choose from the list.`;
         throw new HttpError(422, msg, { [`colony_${i + 1}`]: [msg] });
       }
     });
+    // the first three preferences are mandatory (fewer only when the quarter master lists fewer localities of this type)
+    const need = Math.min(3, known.size);
+    if (picks.filter(Boolean).length < need) {
+      const msg = need > 1 ? `Choose at least ${need} localities (the first ${need} choices are required): ${['1st', '2nd', '3rd'].slice(0, need).join(', ')}.` : 'The first locality preference is required.';
+      throw new HttpError(422, msg, { colony_1: [msg] });
+    }
     colonies = picks.filter(Boolean).map((n) => known.get(n.trim().toLowerCase()));
     if (new Set(colonies.map((c) => c.toLowerCase())).size !== colonies.length) throw new HttpError(422, 'Each locality preference must be a different one.', { colony_1: ['Each locality preference must be a different one.'] });
     if (picks.some((p, i) => p && !picks[i - 1] && i > 0)) throw new HttpError(422, 'Fill the earlier locality preference first.', { colony_1: ['Fill the earlier locality preference first.'] });

@@ -1305,10 +1305,15 @@ describe('employee self-signup', () => {
     assert.equal(gap5.status, 422);
     assert.match(gap5.json.errors.colony_5[0], /fourth choice/i);
 
-    // one choice is enough; two is fine
-    assert.equal((await apply({ colony_1: 'Railway Colony A' })).status, 201);
+    // the first three choices are mandatory (Type III has more than three colonies listed)
+    const one = await apply({ colony_1: 'Railway Colony A' });
+    assert.equal(one.status, 422);
+    assert.match(one.json.errors.colony_1[0], /at least 3 colonies/);
     const two = await apply({ colony_1: 'Railway Colony A', colony_2: 'Saket' });
-    assert.equal((await c.get(`/api/applications/${two.json.id}`)).json.application.colony_preferences.length, 2);
+    assert.equal(two.status, 422, 'two choices are not enough');
+    const three = await apply({ colony_1: 'Railway Colony A', colony_2: 'Saket', colony_3: 'Hauz Khas' });
+    assert.equal(three.status, 201, three.text);
+    assert.equal((await c.get(`/api/applications/${three.json.id}`)).json.application.colony_preferences.length, 3);
 
     // rules: first choice required, no gaps, no repeats (case-insensitive), length limit
     const none = await apply({});
@@ -1327,9 +1332,9 @@ describe('employee self-signup', () => {
     assert.equal(unknown.status, 422);
     assert.match(unknown.json.errors.colony_1[0], /Choose from the list/);
     assert.equal((await apply({ colony_1: 'Saket', colony_2: 'Railway Colony C' })).status, 422, 'Colony C has no Type III quarters');
-    const lower = await apply({ colony_1: 'saket', colony_2: 'HAUZ KHAS' });
+    const lower = await apply({ colony_1: 'saket', colony_2: 'HAUZ KHAS', colony_3: 'karol bagh' });
     assert.equal(lower.status, 201, lower.text);
-    assert.deepEqual((await c.get(`/api/applications/${lower.json.id}`)).json.application.colony_preferences.map((p) => p.colony_name), ['Saket', 'Hauz Khas']);
+    assert.deepEqual((await c.get(`/api/applications/${lower.json.id}`)).json.application.colony_preferences.map((p) => p.colony_name), ['Saket', 'Hauz Khas', 'Karol Bagh']);
     // entitlement by grade pay (Master Circular 49): grade pay 4200 entitles up to Type-III, so Type-IV is refused
     await pool.query("UPDATE employee_profiles SET grade_pay = 4200, pay_level = 'Level-6' WHERE hrms_id = 'PF7777'");
     const tooHigh = new FormData(); tooHigh.append('preferred_quarter_type', 'IV'); tooHigh.append('colony_1', 'Railway Colony B');
@@ -1539,9 +1544,11 @@ describe('clerk: checks the application (not the profile) and approves it into t
   });
 
   test('the clerk approves -> forwarded to the admin automatically; the admin approves or rejects', async () => {
+    const FILL = { II: ['Railway Colony C'], III: ['Railway Colony A', 'Saket', 'Hauz Khas'], IV: ['Railway Colony B', 'Colony Z'] }; // the first three choices are mandatory
     const fdApp = async (type, colony = 'Railway Colony C') => {
       await withdrawOpen();
-      const fd = new FormData(); fd.append('preferred_quarter_type', type); fd.append('colony_1', colony);
+      const fd = new FormData(); fd.append('preferred_quarter_type', type);
+      [colony, ...(FILL[type] ?? []).filter((x) => x !== colony)].slice(0, 3).forEach((ch, i) => fd.append(`colony_${i + 1}`, ch));
       return sita.form('/api/applications', fd).then((r) => { assert.equal(r.status, 201, r.text); return r.json.id; });
     };
     const adminNotes = async (event) => (await as.admin.get('/api/notifications?channel=email')).json.data.filter((n) => n.event === event);
@@ -1770,13 +1777,14 @@ describe('allotment in colony-priority order: 1st choice, else 2nd, else 3rd (be
       assert.equal(res.json.skipped, 0);
 
       // only the applicant's own choices count: when none of them has a vacant quarter, he stays in the line
-      const kiran = await apply('Kiran', 4, ['CP']);
+      await pool.query("INSERT INTO quarters (station, colony_name, quarter_number, quarter_type, status, railway_zone, division, created_at, updated_at) VALUES ('NDLS', 'Full A', 'FA-1', 'I', 'occupied', 'Northern Railway', 'Delhi', NOW(), NOW()), ('NDLS', 'Full B', 'FB-1', 'I', 'occupied', 'Northern Railway', 'Delhi', NOW(), NOW())");
+      const kiran = await apply('Kiran', 4, ['CP', 'Full A', 'Full B']);
       const none = await as.admin.post('/api/approval-queue/approve', { application_ids: [kiran] });
       assert.equal(none.status, 422);
       assert.match(none.json.message, /None of the chosen colonies/);
       assert.equal((await as.admin.get(`/api/applications/${kiran}`)).json.application.status, 'forwarded');
       // approved together with someone who can be allotted: one is allotted, the other stays
-      const meera = await apply('Meera', 5, ['AIIMS']);
+      const meera = await apply('Meera', 5, ['AIIMS', 'Full A', 'Full B']);
       const mixed = await as.admin.post('/api/approval-queue/approve', { application_ids: [kiran, meera] });
       assert.equal(mixed.status, 200, mixed.text);
       assert.equal(mixed.json.approved, 1);
@@ -1894,7 +1902,7 @@ describe('officers: their own form, their own line in the approval queue', () =>
     has_house: false, agrees_to_rules: true, ...over,
   });
   // the quarter application: the accommodation wanted and the localities
-  const officerForm = (over = {}) => ({ accommodation_type: 'type_iv', colony_1: 'Railway Colony B', ...over });
+  const officerForm = (over = {}) => ({ accommodation_type: 'type_iv', colony_1: 'Railway Colony B', colony_2: 'Colony Z', ...over });
 
   test('sign up as a gazetted employee, complete the profile, apply, the clerk checks it, the admin approves it and a quarter is allotted', async () => {
     const c = client();
@@ -1964,6 +1972,7 @@ describe('officers: their own form, their own line in the approval queue', () =>
       await badApp({ accommodation_type: 'penthouse' }, 'accommodation_type', 'from the list');
       await badApp({ colony_1: 'Nowhere' }, 'colony_1', 'localities come from the quarter master');
       await badApp({ colony_1: '' }, 'colony_1', 'the 1st locality is required');
+      await badApp({ colony_2: '' }, 'colony_1', 'Type IV lists two localities, so both are mandatory (the first three are mandatory when the list is longer)');
 
       const ok = await c.post('/api/officer-applications', officerForm());
       assert.equal(ok.status, 201, ok.text);
@@ -2080,3 +2089,4 @@ describe('the admin role is removed (Employee -> Clerk -> Super Admin)', () => {
     await pool.query('DELETE FROM users WHERE id = ?', [res.insertId]);
   });
 });
+

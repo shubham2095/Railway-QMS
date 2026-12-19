@@ -3,15 +3,20 @@ import { useApi } from '../lib/hooks.js';
 import { quarterTypeLabel } from '../lib/constants.js';
 
 export const MAX_CHOICES = 5;
+export const MIN_CHOICES = 3; // the first three choices are mandatory (fewer only when the list itself has fewer colonies)
+export const requiredChoices = (listSize) => Math.min(MIN_CHOICES, listSize ?? MIN_CHOICES);
 const ORDINAL = ['1st', '2nd', '3rd', '4th', '5th'];
 
 /** Returns a message when the choices break a rule (a gap, or the same colony twice), else null. */
-export function colonyProblem(choices) {
+export function colonyProblem(choices, listSize) {
   const names = choices.map((c) => c.trim());
-  if (!names[0]) return 'Choose your 1st choice colony.';
+  const need = requiredChoices(listSize);
+  if (!names[0]) return need > 1 ? `Choose at least ${need} colonies: your 1st, 2nd and 3rd choice are required.` : 'Choose your 1st choice colony.';
   for (let i = 1; i < names.length; i++) {
     if (names[i] && !names[i - 1]) return `Fill the ${ORDINAL[i - 1]} choice before the ${ORDINAL[i]} one.`;
   }
+  const filled = names.filter(Boolean).length;
+  if (filled < need) return `Choose at least ${need} colonies (${ORDINAL.slice(0, need).join(', ')} choice). You have chosen ${filled}.`;
   const seen = new Set();
   for (const n of names) {
     if (!n) continue;
@@ -43,7 +48,8 @@ export default function ColonyPreferences({ value, onChange, quarterType, statio
   const debouncedStation = useDebounced(station.trim());
   const q = useApi('/colonies', { type: quarterType, station: debouncedStation, choices: 1 });
   const options = q.data?.data ?? [];
-  const problem = colonyProblem(value);
+  const need = requiredChoices(options.length);
+  const problem = colonyProblem(value, options.length);
   const touched = value.some((v) => v.trim());
   const noList = !q.loading && options.length === 0;
 
@@ -72,7 +78,7 @@ export default function ColonyPreferences({ value, onChange, quarterType, statio
         Preferred colonies — in order of priority{!noList && <span className="text-signal"> *</span>}
       </label>
       <p className="mt-0.5 text-xs text-slate-500">
-        Choose up to {MAX_CHOICES} colonies / locations from the list. Your <b>1st choice</b> is the one you want most; it is considered first when a quarter falls vacant.
+        Choose {need > 1 ? <>at least <b>{need}</b> and up to {MAX_CHOICES}</> : <>up to {MAX_CHOICES}</>} colonies / locations from the list ({need > 1 ? `the first ${need} are required` : 'the 1st is required'}). Your <b>1st choice</b> is the one you want most; it is considered first when a quarter falls vacant.
       </p>
       <p className="mt-2 text-[11px] font-medium uppercase tracking-wide text-slate-400">
         Colonies with {quarterTypeLabel(quarterType)} quarters{station.trim() ? ` · ${station.trim()}` : ''}
@@ -91,10 +97,10 @@ export default function ColonyPreferences({ value, onChange, quarterType, statio
               }`} title={`${ORDINAL[i]} choice`}>{i + 1}</span>
               <select
                 name={`colony_${i + 1}`} value={v} onChange={(e) => setAt(i, e.target.value)}
-                required={i === 0} aria-label={`${ORDINAL[i]} choice colony`}
+                required={i < need} aria-label={`${ORDINAL[i]} choice colony`}
                 className="input mt-0 min-w-0 flex-1 basis-40" disabled={q.loading || (i > 0 && !value[i - 1])}
               >
-                <option value="">{q.loading ? 'Loading…' : i === 0 ? '1st choice (required) — select a colony' : `${ORDINAL[i]} choice (optional)`}</option>
+                <option value="">{q.loading ? 'Loading…' : i < need ? `${ORDINAL[i]} choice (required) — select a colony` : `${ORDINAL[i]} choice (optional)`}</option>
                 {offered(i).map((o) => (
                   <option key={o.colony_name} value={o.colony_name}>{o.colony_name}</option>
                 ))}

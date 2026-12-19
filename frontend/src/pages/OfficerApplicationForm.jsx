@@ -24,7 +24,7 @@ export default function OfficerApplicationForm() {
 
   const submit = async (e) => {
     e.preventDefault();
-    const problem = listSize === 0 ? null : colonyProblem(colonies);
+    const problem = listSize === 0 ? null : colonyProblem(colonies, listSize);
     setLocalErr(problem ? { message: problem } : null);
     if (problem) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
     const body = { ...f };

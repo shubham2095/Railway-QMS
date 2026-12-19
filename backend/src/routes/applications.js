@@ -41,7 +41,7 @@ export const upload = multer({
 
 const createSchema = z.object({
   preferred_quarter_type: reqEnum('preferred quarter type', QUARTER_TYPES),
-  // Up to 5 colonies in order of priority. The 1st choice is required; no gaps, no repeats.
+  // Up to 5 colonies in order of priority. The first 3 choices are required; no gaps, no repeats.
   colony_1: optStr('first choice colony', 255), // required when the quarter type has colonies (checked in the route)
   colony_2: optStr('second choice colony', 255),
   colony_3: optStr('third choice colony', 255),
@@ -145,13 +145,18 @@ router.post('/', requireApplicant, upload.array('documents', 10), async (req, re
     );
     const picks = [data.colony_1, data.colony_2, data.colony_3, data.colony_4, data.colony_5];
     if (known.size > 0) {
-      if (!data.colony_1) throw new HttpError(422, 'The first choice colony field is required.', { colony_1: ['The first choice colony field is required.'] });
       picks.forEach((name, i) => {
         if (name && !known.has(name.trim().toLowerCase())) {
           const msg = `"${name}" is not a colony with ${data.preferred_quarter_type} quarters. Choose from the list.`;
           throw new HttpError(422, msg, { [`colony_${i + 1}`]: [msg] });
         }
       });
+      // the first three choices are mandatory (fewer only when the quarter master lists fewer colonies of this type)
+      const need = Math.min(3, known.size);
+      if (picks.filter(Boolean).length < need) {
+        const msg = need > 1 ? `Choose at least ${need} colonies (the first ${need} choices are required): ${['1st', '2nd', '3rd'].slice(0, need).join(', ')}.` : 'The first choice colony field is required.';
+        throw new HttpError(422, msg, { colony_1: [msg] });
+      }
       data.colonies = picks.filter(Boolean).map((n) => known.get(n.trim().toLowerCase()));
     } else {
       data.colonies = []; // no quarters of this type are listed yet: nothing to choose from

@@ -1938,7 +1938,7 @@ describe('officers: their own form, their own line in the approval queue', () =>
       await bad({ grade_pay: 1234 }, 'grade_pay', 'grade pay must be from the list');
       await bad({ pay_index: '' }, 'pay_index', 'the cell of the pay matrix is required');
       await bad({ pay_level: 'Level-17', pay_index: 2 }, 'pay_index', 'the cell must exist in that level');
-      await bad({ tele_no: 'abc' }, 'tele_no', 'a real tele no.');
+      await bad({ tele_no: 'abc' }, 'tele_no', 'a real CUG no.');
       await bad({ date_of_reporting: '2999-01-01' }, 'date_of_reporting', 'not in the future');
       await bad({ posting_letter_date: '' }, 'posting_letter_date', 'posting order date');
       await bad({ reported_within_year: true }, 'previous_registration_no', 'a previous registration is asked for');

@@ -28,7 +28,7 @@ const schema = z
     pay_index: z.preprocess((v) => (v === '' || v === null ? undefined : v), z.coerce.number({ error: 'The pay in the level field is required.' }).int().min(1, 'The pay in the level field is required.')),
     pf_account_no: reqStr('P.F. account no.', 25).pipe(z.string().regex(/^[A-Za-z0-9/-]+$/, 'The P.F. account no. may have only letters, digits, / and -.')),
     attached_with: reqStr('officer / authority attached with', 255),
-    tele_no: reqStr('tele no.', 20).pipe(z.string().regex(/^[0-9 +()-]{5,20}$/, 'Enter a valid tele no. (digits, spaces, + - ( )).')),
+    tele_no: reqStr('CUG no.', 20).pipe(z.string().regex(/^[0-9 +()-]{5,20}$/, 'Enter a valid CUG no. (digits, spaces, + - ( )).')),
     date_of_reporting: reqDate('date of reporting in Delhi Area'),
     posting_letter_no: reqStr('posting order letter no.', 100),
     posting_letter_date: reqDate('posting order letter date'),

@@ -56,7 +56,7 @@ export default function ApplicationDetail() {
                     <Dl label="4. P.F. account no." mono>{officer.pf_account_no}</Dl>
                     <Dl label="Phone">{officer.mobile}</Dl>
                     <Dl label="5. Officer / authority attached with">{officer.attached_with}</Dl>
-                    <Dl label="Tele no.">{officer.tele_no}</Dl>
+                    <Dl label="CUG no.">{officer.tele_no}</Dl>
                     <Dl label="6. Date of reporting in Delhi Area">{fmtDate(officer.date_of_reporting)}</Dl>
                     <Dl label="7. Posting orders letter">{officer.posting_letter_no} · {fmtDate(officer.posting_letter_date)}</Dl>
                     <Dl label="8. Railway accommodation in occupation / outside Delhi" className="sm:col-span-2">{officer.accommodation_details}</Dl>

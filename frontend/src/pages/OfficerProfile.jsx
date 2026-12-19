@@ -90,7 +90,7 @@ function OfficerProfileEdit() {
                 <div><label className="lbl" htmlFor="pf_account_no">4. P.F. account no.<Required /></label><input id="pf_account_no" className="input mono" required maxLength={25} value={f.pf_account_no} onChange={set('pf_account_no')} /></div>
                 <Fixed label="Ph no.">{officer.mobile}</Fixed>
                 <div><label className="lbl" htmlFor="attached_with">5. Officer / authority attached with<Required /></label><input id="attached_with" className="input" required maxLength={255} value={f.attached_with} onChange={set('attached_with')} /></div>
-                <div><label className="lbl" htmlFor="tele_no">Tele no.<Required /></label><input id="tele_no" className="input" required maxLength={20} inputMode="tel" value={f.tele_no} onChange={set('tele_no')} /></div>
+                <div><label className="lbl" htmlFor="tele_no">CUG no.<Required /></label><input id="tele_no" className="input" required maxLength={20} inputMode="tel" value={f.tele_no} onChange={set('tele_no')} /></div>
               </div>
             </Card>
 
@@ -221,7 +221,7 @@ function OfficerProfileShow() {
                   <Dl label="Last pay drawn">{inr(p.last_pay_drawn)} · {String(p.pay_level).replace('Level-', 'Level ')}, cell {p.pay_index}</Dl>
                   <Dl label="P.F. account no.">{p.pf_account_no}</Dl>
                   <Dl label="Officer / authority attached with">{p.attached_with}</Dl>
-                  <Dl label="Tele no.">{p.tele_no}</Dl>
+                  <Dl label="CUG no.">{p.tele_no}</Dl>
                   <Dl label="Date of reporting in Delhi Area">{fmtDate(p.date_of_reporting)}</Dl>
                   <Dl label="Posting orders letter">{p.posting_letter_no} · {fmtDate(p.posting_letter_date)}</Dl>
                   <Dl label="Lives now in">{p.residence === 'private' ? `Private house (${p.private_ownership === 'own' ? 'own' : p.private_ownership === 'rented' ? 'rented' : 'own / rented not stated'})` : 'Government quarter'}</Dl>

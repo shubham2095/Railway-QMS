@@ -206,7 +206,7 @@ router.get('/:id/pdf', async (req, res) => {
       ['2. Designation', o.designation], ['Grade pay', o.grade_pay != null ? rs(o.grade_pay) : ''], ['3. Last pay drawn', `${rs(o.last_pay_drawn)}${o.pay_level ? ` (${String(o.pay_level).replace('Level-', 'Level ')}, cell ${o.pay_index})` : ''}`],
       ['4. P.F. account no.', o.pf_account_no], ['Phone', o.mobile ?? owner?.mobile],
       ['Email', o.email ?? owner?.email], ['5. Officer / authority attached with', o.attached_with],
-      ['Tele no.', o.tele_no], ['6. Date of reporting in Delhi Area', day(o.date_of_reporting)],
+      ['CUG no.', o.tele_no], ['6. Date of reporting in Delhi Area', day(o.date_of_reporting)],
       ['7. Posting orders letter', `${o.posting_letter_no ?? ''} dated ${day(o.posting_letter_date)}`],
       ['Lives now in', o.residence === 'private' ? 'Private house' : o.residence === 'govt_quarter' ? 'Government quarter' : ''],
       ['8. Railway accommodation in occupation / outside Delhi', o.accommodation_details, true],

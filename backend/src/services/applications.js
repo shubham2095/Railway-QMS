@@ -187,7 +187,7 @@ export async function forwardApplication(application, clerk, remarks = null) {
   for (const admin of await approvers()) {
     await notify(admin, 'application_forwarded', `Application ${application.reference_no}${application.priority_number ? ` (priority number ${application.priority_number})` : ''} of ${owner?.name ?? 'the employee'} was approved by the clerk and is waiting for your approval.`, 'Application Awaiting Approval', ['email']);
   }
-  await notify(owner, 'application_forwarded_employee', `Your application has been approved by the clerk. Application number: ${application.reference_no}${application.priority_number ? `; priority number: ${application.priority_number}` : ''}.`, 'Application Approved by Clerk', ['email']);
+  await notify(owner, 'application_forwarded_employee', `Your application has been approved by the clerk. Application number: ${application.reference_no}${application.priority_number ? `; priority number: ${application.priority_number}` : ''}.`, 'Application Approved by Clerk', ['email', 'sms'], { smsVars: [application.reference_no, application.priority_number ?? ''] });
   return find('quarter_applications', application.id);
 }
 

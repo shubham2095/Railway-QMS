@@ -72,6 +72,17 @@ export const config = {
 
   // Outgoing e-mail (password reset codes, notifications). Without SMTP_HOST nothing is sent: in development / test the
   // message is printed to the console / kept in memory so the flow can still be tried.
+  // SMS (Indian DLT gateways): provider fast2sms | msg91. Nothing is sent until the provider, key and the template id are set.
+  sms: {
+    provider: (process.env.SMS_PROVIDER || '').toLowerCase(),
+    apiKey: process.env.SMS_API_KEY || '',
+    senderId: process.env.SMS_SENDER_ID || '',
+    templates: {
+      // "Your RQMS quarter application {#var#} is approved by the clerk. Your priority number is {#var#}."
+      priority: process.env.SMS_TEMPLATE_PRIORITY || '',
+    },
+  },
+
   mail: {
     host: process.env.SMTP_HOST || '',
     port: num('SMTP_PORT', 465),

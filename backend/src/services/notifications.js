@@ -1,5 +1,6 @@
 import { insert, update } from '../db.js';
 import { sendMail } from './mailer.js';
+import { sendSms } from './sms.js';
 import { nowStr } from '../utils/dates.js';
 
 const log = (...args) => {
@@ -13,8 +14,9 @@ const senders = {
     log(`[EMAIL] to ${user.email}: ${title} - ${message}`);
     if (user.email) await sendMail(user.email, title || 'RQMS notification', message);
   },
-  async sms(user, _title, message) {
+  async sms(user, _title, message, event, extra) {
     log(`[SMS] to ${user.mobile}: ${message}`);
+    return sendSms({ mobile: user.mobile, event, vars: extra.smsVars ?? [], text: message });
   },
   async whatsapp(user, _title, message) {
     log(`[WHATSAPP] to ${user.mobile}: ${message}`);
@@ -22,7 +24,8 @@ const senders = {
 };
 
 /** user: { id, email, mobile } */
-export async function notify(user, event, message, title = null, channels = ['email']) {
+/** extra.smsVars: the values of the SMS template's variables, in order. */
+export async function notify(user, event, message, title = null, channels = ['email'], extra = {}) {
   for (const channel of channels) {
     const id = await insert('notification_logs', {
       user_id: user.id,
@@ -33,8 +36,8 @@ export async function notify(user, event, message, title = null, channels = ['em
       status: 'queued',
     });
     try {
-      await (senders[channel] ?? senders.email)(user, title, message);
-      await update('notification_logs', id, { status: 'sent', sent_at: nowStr() });
+      const sent = await (senders[channel] ?? senders.email)(user, title, message, event, extra);
+      await update('notification_logs', id, sent === false ? { status: 'skipped' } : { status: 'sent', sent_at: nowStr() });
     } catch (err) {
       await update('notification_logs', id, { status: 'failed', response: String(err.message) });
     }

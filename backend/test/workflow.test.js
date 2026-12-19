@@ -1584,6 +1584,14 @@ describe('clerk: checks the application (not the profile) and approves it into t
     // admin is told, so is the employee, and the admin sidebar badge counts it
     assert.ok((await adminNotes('application_forwarded')).some((n) => n.user_name === 'Super Admin' && n.message.includes('waiting for your approval')));
     assert.ok((await adminNotes('application_forwarded_employee')).some((n) => n.user_name === 'Sita Verma'));
+    // the SMS with the priority number goes to the employee's mobile as soon as the clerk approves
+    const { smsOutbox } = await import('../src/services/sms.js');
+    const sms = smsOutbox.filter((m) => m.event === 'application_forwarded_employee').at(-1);
+    assert.ok(sms, 'an SMS was sent to the employee');
+    assert.match(sms.to, /^[6-9]\d{9}$/);
+    assert.equal(sms.vars[0], a.reference_no);
+    assert.equal(sms.vars[1], a.priority_number);
+    assert.match(sms.text, /priority number/);
     // the applicant's dashboard: the application number and where it stands now
     const mineNow = (await sita.get('/api/dashboard')).json.my_applications.find((x) => x.id === target);
     assert.equal(mineNow.status, 'forwarded');
@@ -2165,3 +2173,13 @@ describe('old list: one Type-V line', () => {
     await pool.query("DELETE FROM legacy_waiting_list WHERE request_no LIKE 'T5-%'");
   });
 });
+
+describe('SMS helper', () => {
+  test('mobile numbers are normalised', async () => {
+    const { indianMobile } = await import('../src/services/sms.js');
+    assert.equal(indianMobile('+91 98765 43210'), '9876543210');
+    assert.equal(indianMobile('09876543210'), '9876543210');
+    assert.equal(indianMobile('12345'), null);
+  });
+});
+

@@ -252,7 +252,8 @@ router.put('/', requireApplicant, async (req, res) => {
   // a PF number that is on the old list: the old request becomes this employee's application
   let message = 'Profile saved.';
   if (data.pf_number) {
-    const link = await linkLegacyRequest(await first('SELECT * FROM employee_profiles WHERE user_id = ?', [user.id]), user);
+    const link = await linkLegacyRequest(await first('SELECT * FROM employee_profiles WHERE user_id = ?', [user.id]), { ...user, name: data.name });
+    if (link.reason === 'name_mismatch') message = 'Profile saved. This PF number is on the old pending list under a different name, so the request was not linked. Make sure your name and PF number are correct, or contact the Estate Office.';
     if (link.linked) message = `Profile saved. Your old request ${link.request_no} (Type-${link.quarter_type}) was found by your PF number and is now your quarter application - see Applications.`;
   }
   res.json({ message });

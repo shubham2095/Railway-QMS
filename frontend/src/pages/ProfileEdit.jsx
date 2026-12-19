@@ -182,7 +182,7 @@ export default function ProfileEdit() {
     if (ok) {
       await refresh();
       navigate(firstTime ? '/dashboard' : '/profile', {
-        state: { flash: ok?.message?.includes('old request') ? ok.message : firstTime ? 'Profile completed. You can now apply for a quarter.' : 'Profile saved.' },
+        state: { flash: (ok?.message?.includes('old request') || ok?.message?.includes('old pending list')) ? ok.message : firstTime ? 'Profile completed. You can now apply for a quarter.' : 'Profile saved.' },
       });
     }
   };
@@ -244,7 +244,7 @@ export default function ProfileEdit() {
               <div>
                 <label className="lbl" htmlFor="pf_number">PF number <span className="font-normal text-slate-400">(optional)</span></label>
                 <input id="pf_number" name="pf_number" className="input mono uppercase" maxLength={25} value={f.pf_number ?? ''} onChange={(e) => setF((s) => ({ ...s, pf_number: e.target.value.replace(/[^A-Za-z0-9/-]/g, '') }))} />
-                <p className="mt-1 text-[11px] text-slate-400">If you already had a quarter request before this system, enter your PF number: that request (and its date of priority) is linked to your profile automatically.</p>
+                <p className="mt-1 text-[11px] text-slate-400">If you already had a quarter request before this system, enter your PF number: that request (and its date of priority) is linked to your profile automatically, if your name matches the old list.</p>
               </div>
               <div>
                 <label className="lbl" htmlFor="hrms_id">HRMS ID<Required /></label>

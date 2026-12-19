@@ -2101,7 +2101,7 @@ describe('applications Excel export', () => {
 
 describe('old pending request linked by PF number', () => {
   test('the PF number on the profile brings the old request in as the application', async () => {
-    await pool.query("INSERT INTO legacy_waiting_list (request_no, request_date, name, quarter_type, list_name, staff_kind, unit, category, pf_number, preferred_colonies) VALUES ('DRM/HP/LNK-17-000001', '2017-02-13', 'Link Me', 'II', 'Type-II', 'staff', 'HP', 'essential', '03401741', 'Railway Colony C')");
+    await pool.query("INSERT INTO legacy_waiting_list (request_no, request_date, name, quarter_type, list_name, staff_kind, unit, category, pf_number, preferred_colonies) VALUES ('DRM/HP/LNK-17-000001', '2017-02-13', 'LINK me', 'II', 'Type-II', 'staff', 'HP', 'essential', '03401741', 'Railway Colony C')");
     const admin = await as.super.get('/api/legacy-waiting-list?q=03401741');
     assert.equal(admin.json.data.length, 1);
 
@@ -2114,6 +2114,11 @@ describe('old pending request linked by PF number', () => {
     assert.equal(none.status, 200, none.text);
     assert.equal((await c.get('/api/applications')).json.data.length, 0, 'no PF number, nothing linked');
 
+    // somebody else's PF number: the name does not match, nothing is linked
+    const wrong = await c.put('/api/profile', fullProfile({ name: 'Ramesh Sharma', mobile: '9000022222', employee_id: 'EMPLNK1', hrms_id: 'LNK001', grade_pay: 2400, pay_level: 'Level-4', pf_number: '03401741' }));
+    assert.equal(wrong.status, 200);
+    assert.equal((await c.get('/api/applications')).json.data.length, 0, 'a different name cannot claim the request');
+    assert.equal((await as.super.get('/api/legacy-waiting-list?q=03401741')).json.data.length, 1, 'still on the old list');
     const res = await c.put('/api/profile', fullProfile({ name: 'Link Me', mobile: '9000022222', employee_id: 'EMPLNK1', hrms_id: 'LNK001', grade_pay: 2400, pay_level: 'Level-4', pf_number: '0340 1741' }));
     assert.equal(res.status, 200, res.text);
     assert.match(res.json.message, /DRM\/HP\/LNK-17-000001/);
@@ -2133,3 +2138,15 @@ describe('old pending request linked by PF number', () => {
   });
 });
 
+
+describe('name matching for the old list', () => {
+  test('same person, different spelling', async () => {
+    const { sameName } = await import('../src/services/legacyLink.js');
+    assert.ok(sameName('RAJESH Kumar', 'Rajesh Kumar'));
+    assert.ok(sameName('Sh. Rajesh Kumar', 'Rajesh Kumar Singh'));
+    assert.ok(sameName('Vivekanand Kumar Singj', 'Vivekanand Kumar Singh'), 'one typo');
+    assert.ok(sameName('R. K. Sharma', 'Rajesh Kumar Sharma'));
+    assert.ok(!sameName('Rajesh Kumar', 'Suresh Kumar'));
+    assert.ok(!sameName('Rajesh', ''));
+  });
+});

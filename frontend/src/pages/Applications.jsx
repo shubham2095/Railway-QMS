@@ -28,6 +28,7 @@ export default function Applications() {
               <option value="">All types</option>
               {q.data.types.map((t) => <option key={t} value={t}>{quarterTypeLabel(t)}</option>)}
             </select>
+            <a href={`/api/applications/export?${new URLSearchParams(Object.fromEntries(['status', 'type'].filter((k) => filters.get(k)).map((k) => [k, filters.get(k)])))}`} className="btn-ghost" download>Download Excel</a>
             {filters.any('status', 'type') && <button onClick={filters.clear} className="text-xs font-medium text-slate-500 hover:underline">Clear</button>}
           </div>
         ) : <div />}

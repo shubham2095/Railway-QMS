@@ -4,7 +4,9 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { Router } from 'express';
 import multer from 'multer';
+import ExcelJS from 'exceljs';
 import { z } from 'zod';
+import { sendWorkbook } from '../services/queueExport.js';
 import { config } from '../config/index.js';
 import { find, first, insert, query, transaction } from '../db.js';
 import { ADDRESS_TYPES, CATEGORIES, OFFICER_ACCOMMODATION, SERVICE_TYPES, QUARTER_TYPES, APPLICATION_STATUSES, entitledQuarterTypes, isOfferedColony, quarterMoveMessage, maxQuarterTypeForGradePay, quarterTypeLabel } from '../domain.js';
@@ -109,6 +111,41 @@ router.get('/', async (req, res) => {
     orderBy: 'a.applied_at DESC, a.id DESC',
   });
   res.json({ ...result, is_staff: staff, statuses: APPLICATION_STATUSES, types: QUARTER_TYPES });
+});
+
+// GET /api/applications/export?status=&type=  - the staff list (same filters, all rows) as an Excel file
+router.get('/export', async (req, res) => {
+  if (!isStaff(req.user)) throw new HttpError(403, 'Only staff can export applications.');
+  const where = [];
+  const params = [];
+  if (req.query.status) { where.push('a.status = ?'); params.push(String(req.query.status)); }
+  if (req.query.type) { where.push('a.preferred_quarter_type = ?'); params.push(String(req.query.type)); }
+  const rows = await query(
+    `SELECT a.id, a.reference_no, a.priority_number, a.preferred_quarter_type, a.station, a.applied_at, a.priority_score, a.status, a.applicant_kind,
+            u.name AS employee_name, p.employee_id, p.designation, p.department, p.station AS profile_station, p.grade_pay
+       FROM quarter_applications a
+       JOIN employee_profiles p ON p.id = a.employee_profile_id
+       JOIN users u ON u.id = p.user_id
+       ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
+      ORDER BY a.applied_at DESC, a.id DESC`,
+    params,
+  );
+  const prefs = await preferencesFor(rows.map((r) => r.id));
+  const wb = new ExcelJS.Workbook();
+  wb.creator = 'RQMS';
+  const ws = wb.addWorksheet('Applications');
+  ws.addRow([`Applications - Status: ${req.query.status || 'all'} | Type: ${req.query.type || 'all'} | Rows: ${rows.length} | Exported: ${new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}`]).font = { italic: true };
+  const head = ws.addRow(['Application number', 'Priority number', 'Name', 'Employee ID', 'Designation', 'Department', 'Railway Station', 'Grade pay', 'Quarter type', 'Colony choice 1', 'Colony choice 2', 'Colony choice 3', 'Colony choice 4', 'Colony choice 5', 'Applied on', 'Status']);
+  head.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+  head.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF2A3B4F' } };
+  for (const r of rows) {
+    const choice = (n) => prefs.get(r.id)?.find((x) => x.priority === n)?.colony_name ?? '';
+    ws.addRow([r.reference_no, r.priority_number ?? '', r.employee_name ?? '', r.employee_id ?? '', r.designation ?? '', r.department ?? '', r.station || r.profile_station || '', r.grade_pay ?? '',
+      quarterTypeLabel(r.preferred_quarter_type), choice(1), choice(2), choice(3), choice(4), choice(5), String(r.applied_at ?? '').slice(0, 10), r.status]);
+  }
+  [24, 30, 26, 13, 24, 24, 16, 10, 14, 22, 22, 22, 22, 22, 12, 12].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
+  ws.views = [{ state: 'frozen', ySplit: 2 }];
+  sendWorkbook(res, await wb.xlsx.writeBuffer(), 'applications.xlsx');
 });
 
 // POST /api/applications  (multipart: fields + documents[] + document_categories[])

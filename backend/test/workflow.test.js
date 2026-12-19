@@ -2090,3 +2090,11 @@ describe('the admin role is removed (Employee -> Clerk -> Super Admin)', () => {
   });
 });
 
+describe('applications Excel export', () => {
+  test('staff can download it', async () => {
+    const r = await as.admin.raw('/api/applications/export?status=submitted');
+    assert.equal(r.status, 200);
+    assert.match(r.headers.get('content-type'), /spreadsheetml/);
+    assert.match(r.headers.get('content-disposition'), /applications\.xlsx/);
+  });
+});

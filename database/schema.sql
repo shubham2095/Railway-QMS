@@ -152,6 +152,7 @@ CREATE TABLE quarters (
 CREATE TABLE quarter_applications (
   id                     BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   reference_no           VARCHAR(255) NOT NULL,                        -- application number (a provisional SUB-... one until the clerk approves)
+  legacy_request_no      VARCHAR(100) NULL,                            -- the old-list request this application came from (linked by PF number)
   priority_number        VARCHAR(100) NULL,                            -- generated with the application number when the clerk approves
   employee_profile_id    BIGINT UNSIGNED NOT NULL,
   preferred_quarter_type VARCHAR(255) NOT NULL,
@@ -248,6 +249,8 @@ CREATE TABLE legacy_waiting_list (
   preferred_colonies    VARCHAR(500) NULL,         -- places of registration, in order
   contact_no     VARCHAR(30) NULL,
   remarks        VARCHAR(500) NULL,
+  linked_profile_id BIGINT UNSIGNED NULL,           -- the employee whose PF number claimed this request (it is a live application then)
+  linked_at      DATETIME NULL,
   list_order     INT UNSIGNED NULL,                -- position on the source sheet (gazetted lists)
   created_at     DATETIME NULL,
   updated_at     DATETIME NULL,

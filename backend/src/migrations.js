@@ -298,6 +298,9 @@ const MIGRATIONS = [
   addIndex('employee_profiles', 'employee_profiles_verification_index', 'verification_status'),
   addForeignKey('employee_profiles', 'employee_profiles_verifier_fk', 'FOREIGN KEY (verified_by) REFERENCES users (id) ON DELETE SET NULL'),
   // Clerk -> admin approval flow
+  addColumn('legacy_waiting_list', 'linked_profile_id', 'BIGINT UNSIGNED NULL'),
+  addColumn('legacy_waiting_list', 'linked_at', 'DATETIME NULL'),
+  addColumn('quarter_applications', 'legacy_request_no', 'VARCHAR(100) NULL'),
   addColumn('quarter_applications', 'forwarded_by', 'BIGINT UNSIGNED NULL AFTER priority_breakdown'),
   addColumn('quarter_applications', 'forwarded_at', 'DATETIME NULL AFTER forwarded_by'),
   addColumn('quarter_applications', 'forward_remarks', 'TEXT NULL AFTER forwarded_at'),

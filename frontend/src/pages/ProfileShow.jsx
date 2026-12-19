@@ -68,6 +68,7 @@ export default function ProfileShow() {
           );
         }
         const rows = [
+          ['PF number', profile.pf_number ? <span className="mono">{profile.pf_number}</span> : '—'],
           ['Employee ID', profile.employee_id ? <span className="mono">{profile.employee_id}</span> : '—'],
           ['HRMS ID', profile.hrms_id ? <span className="mono">{profile.hrms_id}</span> : '—'],
           ['Name', user.name],

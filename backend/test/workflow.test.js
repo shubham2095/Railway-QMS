@@ -2098,3 +2098,38 @@ describe('applications Excel export', () => {
     assert.match(r.headers.get('content-disposition'), /applications\.xlsx/);
   });
 });
+
+describe('old pending request linked by PF number', () => {
+  test('the PF number on the profile brings the old request in as the application', async () => {
+    await pool.query("INSERT INTO legacy_waiting_list (request_no, request_date, name, quarter_type, list_name, staff_kind, unit, category, pf_number, preferred_colonies) VALUES ('DRM/HP/LNK-17-000001', '2017-02-13', 'Link Me', 'II', 'Type-II', 'staff', 'HP', 'essential', '03401741', 'Railway Colony C')");
+    const admin = await as.super.get('/api/legacy-waiting-list?q=03401741');
+    assert.equal(admin.json.data.length, 1);
+
+    const roles = (await as.super.get('/api/admin/roles')).json.roles;
+    const made = await as.super.post('/api/admin/users', { name: 'Link Me', email: 'linkme@rqms.test', mobile: '9000022222', password: 'secret123', is_active: true, roles: [roles.find((r) => r.slug === 'employee').id] });
+    assert.equal(made.status, 201, made.text);
+    const c = client();
+    await c.login('linkme@rqms.test', 'secret123');
+    const none = await c.put('/api/profile', fullProfile({ name: 'Link Me', mobile: '9000022222', employee_id: 'EMPLNK1', hrms_id: 'LNK001', grade_pay: 2400, pay_level: 'Level-4' }));
+    assert.equal(none.status, 200, none.text);
+    assert.equal((await c.get('/api/applications')).json.data.length, 0, 'no PF number, nothing linked');
+
+    const res = await c.put('/api/profile', fullProfile({ name: 'Link Me', mobile: '9000022222', employee_id: 'EMPLNK1', hrms_id: 'LNK001', grade_pay: 2400, pay_level: 'Level-4', pf_number: '0340 1741' }));
+    assert.equal(res.status, 200, res.text);
+    assert.match(res.json.message, /DRM\/HP\/LNK-17-000001/);
+    const list = (await c.get('/api/applications')).json.data;
+    assert.equal(list.length, 1);
+    assert.equal(list[0].preferred_quarter_type, 'II');
+    assert.match(String(list[0].applied_at), /2017-02-1[23]/, 'the old date is the date of priority');
+    const detail = (await c.get(`/api/applications/${list[0].id}`)).json.application;
+    assert.equal(detail.legacy_request_no, 'DRM/HP/LNK-17-000001');
+    assert.deepEqual(detail.colony_preferences.map((p) => p.colony_name), ['Railway Colony C']);
+
+    assert.equal((await as.super.get('/api/legacy-waiting-list?q=03401741')).json.data.length, 0, 'it left the old list');
+    // saving again does not link twice
+    await c.put('/api/profile', fullProfile({ name: 'Link Me', mobile: '9000022222', employee_id: 'EMPLNK1', hrms_id: 'LNK001', grade_pay: 2400, pay_level: 'Level-4', pf_number: '03401741' }));
+    assert.equal((await c.get('/api/applications')).json.data.length, 1);
+    await pool.query("DELETE FROM legacy_waiting_list WHERE request_no = 'DRM/HP/LNK-17-000001'");
+  });
+});
+

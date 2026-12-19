@@ -11,6 +11,7 @@ import { gradePayLevelMessage } from '../services/payMatrix.js';
 import { ADDRESS_TYPES, CATEGORIES, QUARTER_TYPES, STATIONS, quarterTypeLabel } from '../domain.js';
 import { DEPARTMENTS, DESIGNATIONS, GRADE_PAYS, PAY_LEVELS, serviceTypeOf } from '../services/designations.js';
 import { requireApplicant } from '../middleware/auth.js';
+import { linkLegacyRequest } from '../services/legacyLink.js';
 import { audit, subject } from '../services/audit.js';
 import { serviceYears } from '../services/eligibility.js';
 import { isProfileComplete, missingProfileFields } from '../services/profile.js';
@@ -28,6 +29,7 @@ const profileSchema = z
     name: reqStr('name', 120),
     mobile: phoneField(),
     employee_id: optStr('employee id', 50), // optional
+    pf_number: z.preprocess((v) => (v === '' || v == null ? undefined : String(v).replace(/\s+/g, '')), z.string().trim().max(25).regex(/^[A-Za-z0-9/-]+$/, 'The P.F. number may have only letters, digits, / and -.').optional()), // optional: links an old pending request
     hrms_id: hrmsIdField(),
     father_name: reqStr("father's name", 120),
     date_of_birth: reqDate('date of birth'),
@@ -214,6 +216,7 @@ router.put('/', requireApplicant, async (req, res) => {
 
   const fields = {
     employee_id: data.employee_id ?? null,
+    pf_number: data.pf_number ?? null,
     hrms_id: data.hrms_id,
     father_name: data.father_name,
     date_of_birth: data.date_of_birth,
@@ -246,7 +249,13 @@ router.put('/', requireApplicant, async (req, res) => {
   });
 
   await audit('profile.update', subject('user', user.id), 'Employee profile updated');
-  res.json({ message: 'Profile saved.' });
+  // a PF number that is on the old list: the old request becomes this employee's application
+  let message = 'Profile saved.';
+  if (data.pf_number) {
+    const link = await linkLegacyRequest(await first('SELECT * FROM employee_profiles WHERE user_id = ?', [user.id]), user);
+    if (link.linked) message = `Profile saved. Your old request ${link.request_no} (Type-${link.quarter_type}) was found by your PF number and is now your quarter application - see Applications.`;
+  }
+  res.json({ message });
 });
 
 // POST /api/profile/category-certificate | /service-certificate | /payslip  (multipart: certificate)

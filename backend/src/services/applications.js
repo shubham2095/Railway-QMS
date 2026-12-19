@@ -44,7 +44,7 @@ const randomCode = (n) => Array.from({ length: n }, () => 'ABCDEFGHJKLMNPQRSTUVW
  * Application number: a simple running number, APP-00001, APP-00002 ... made when the clerk approves (together with the priority number).
  * SUB-... is only the provisional reference from the day of submission.
  */
-async function newApplicationNumber(prefix = 'APP') {
+export async function newApplicationNumber(prefix = 'APP') {
   if (prefix === 'SUB') {
     const d = ddmmyyyy();
     for (;;) {

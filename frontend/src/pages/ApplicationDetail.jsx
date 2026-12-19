@@ -77,6 +77,7 @@ export default function ApplicationDetail() {
                     <p className="mono text-lg font-semibold text-ink">{a.reference_no}</p>
                     <p className="mt-1 text-[11px] uppercase tracking-wide text-slate-400">Priority number</p>
                     <p className="mono text-sm font-semibold text-ink">{a.priority_number ?? 'Generated when the clerk approves'}</p>
+                    {a.legacy_request_no && <p className="mt-1 text-xs text-slate-500">Old request no. <span className="mono">{a.legacy_request_no}</span> (linked by PF number)</p>}
                     <p className="mt-1 text-sm text-slate-500">{quarterTypeLabel(a.preferred_quarter_type)} · {a.station ?? '—'} · applied {fmtDate(a.applied_at)}</p>
                   </div>
                   <div className="flex items-center gap-2">

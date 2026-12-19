@@ -14,7 +14,7 @@ import { useAction, useApi } from '../lib/hooks.js';
 const EMPTY = {
   name: '', email: '', mobile: '', father_name: '', date_of_birth: '',
   address_type: '', current_address: '', private_ownership: '', quarter_type: '', quarter_colony: '', quarter_number: '',
-  employee_id: '', hrms_id: '', designation: '', department: '', station: '',
+  employee_id: '', pf_number: '', hrms_id: '', designation: '', department: '', station: '',
   category: '', grade_pay: '', pay_level: '', date_of_appointment: '', date_of_joining: '', retirement_date: '',
 };
 // stored on the employee profile (name / email / mobile live on the login account)
@@ -182,7 +182,7 @@ export default function ProfileEdit() {
     if (ok) {
       await refresh();
       navigate(firstTime ? '/dashboard' : '/profile', {
-        state: { flash: firstTime ? 'Profile completed. You can now apply for a quarter.' : 'Profile saved.' },
+        state: { flash: ok?.message?.includes('old request') ? ok.message : firstTime ? 'Profile completed. You can now apply for a quarter.' : 'Profile saved.' },
       });
     }
   };
@@ -241,6 +241,11 @@ export default function ProfileEdit() {
           <Card title="Service details" subtitle="Used for the priority score">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Text label="Employee ID" name="employee_id" f={f} set={set} mono maxLength={50} optional />
+              <div>
+                <label className="lbl" htmlFor="pf_number">PF number <span className="font-normal text-slate-400">(optional)</span></label>
+                <input id="pf_number" name="pf_number" className="input mono uppercase" maxLength={25} value={f.pf_number ?? ''} onChange={(e) => setF((s) => ({ ...s, pf_number: e.target.value.replace(/[^A-Za-z0-9/-]/g, '') }))} />
+                <p className="mt-1 text-[11px] text-slate-400">If you already had a quarter request before this system, enter your PF number: that request (and its date of priority) is linked to your profile automatically.</p>
+              </div>
               <div>
                 <label className="lbl" htmlFor="hrms_id">HRMS ID<Required /></label>
                 <input id="hrms_id" name="hrms_id" required className={`input mono uppercase ${lockedHrms ? 'cursor-not-allowed bg-canvas text-slate-500' : ''}`} maxLength={6} minLength={6} pattern="[A-Za-z0-9]{6}"

@@ -34,6 +34,7 @@ export default function Notifications() {
                         </div>
                         <p className="mt-0.5 text-sm text-slate-600">{n.message}</p>
                         <p className="mt-1 text-[11px] text-slate-400">{fmtDateTime(n.sent_at ?? n.created_at)} · {titleCase(n.status ?? 'queued')}</p>
+                        {n.response && <p className="mt-0.5 break-all font-mono text-[11px] text-slate-400">Gateway: {n.response}</p>}
                       </div>
                     </li>
                   ))}

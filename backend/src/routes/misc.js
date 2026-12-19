@@ -18,7 +18,7 @@ notifications.get('/', async (req, res) => {
 
   const result = await paginate(req, {
     perPage: 20,
-    select: 'n.id, n.channel, n.event, n.title, n.message, n.status, n.sent_at, n.created_at, u.name AS user_name',
+    select: `n.id, n.channel, n.event, n.title, n.message, n.status, n.sent_at, n.created_at, u.name AS user_name${isAdmin ? ', n.response' : ''}`,
     from: 'notification_logs n LEFT JOIN users u ON u.id = n.user_id',
     where,
     params,

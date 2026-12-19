@@ -37,7 +37,7 @@ export async function notify(user, event, message, title = null, channels = ['em
     });
     try {
       const sent = await (senders[channel] ?? senders.email)(user, title, message, event, extra);
-      await update('notification_logs', id, sent === false ? { status: 'skipped' } : { status: 'sent', sent_at: nowStr() });
+      await update('notification_logs', id, sent === false ? { status: 'skipped' } : { status: 'sent', sent_at: nowStr(), ...(typeof sent === 'string' ? { response: sent } : {}) });
     } catch (err) {
       await update('notification_logs', id, { status: 'failed', response: String(err.message) });
     }

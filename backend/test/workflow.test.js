@@ -2192,7 +2192,7 @@ describe('SMS helper', () => {
     globalThis.fetch = async (url, init) => { calls.push({ url, body: String(init.body) }); return new Response(reply, { status: 200 }); };
     process.env.NODE_ENV = 'production';
     try {
-      assert.equal(await sendSms({ mobile: '9876543210', event: 'application_forwarded_employee', vars: ['APP-1', 'P-9'], text: 'x' }), true);
+      assert.ok(await sendSms({ mobile: '9876543210', event: 'application_forwarded_employee', vars: ['APP-1', 'P-9'], text: 'x' }));
       const sent = new URLSearchParams(calls[0].body);
       assert.deepEqual([sent.get('username'), sent.get('source'), sent.get('dmobile'), sent.get('dlttempid'), sent.get('message')], ['user1', 'TGURUS', '919876543210', '1707000000000000001', 'App APP-1 priority P-9']);
       reply = '1703|failed|Template mismatch or not approved';
@@ -2206,5 +2206,29 @@ describe('SMS helper', () => {
     const { fillText, fillUrl } = await import('../src/services/sms.js');
     assert.equal(fillText('App {1}, priority {2}.', ['APP-00001', '1-FR']), 'App APP-00001, priority 1-FR.');
     assert.equal(fillUrl('https://x/api?u={username}&p={password}&to={mobile}&m={message}', { username: 'a b', password: 'p&1', mobile: '9876543210', message: 'Hi there' }), 'https://x/api?u=a%20b&p=p%261&to=9876543210&m=Hi%20there');
+  });
+});
+
+describe('TextGuru reply parsing', () => {
+  const run = async (reply) => {
+    const { config } = await import('../src/config/index.js');
+    const { sendSms } = await import('../src/services/sms.js');
+    const real = globalThis.fetch; const env = process.env.NODE_ENV;
+    Object.assign(config.sms, { provider: 'textguru', username: 'u', password: 'p', senderId: 'S', textPriority: '{2}' });
+    config.sms.templates.priority = '1';
+    globalThis.fetch = async () => new Response(reply, { status: 200 });
+    process.env.NODE_ENV = 'production';
+    try { return await sendSms({ mobile: '9876543210', event: 'application_forwarded_employee', vars: ['a', 'b'], text: 'x' }); } finally {
+      globalThis.fetch = real; process.env.NODE_ENV = env;
+      Object.assign(config.sms, { provider: '', username: '', password: '', senderId: '', textPriority: '' }); config.sms.templates.priority = '';
+    }
+  };
+  test('success in any shape is sent, failures are not', async () => {
+    assert.equal(await run('1701|success|919876543210:success'), '1701|success|919876543210:success');
+    assert.ok(await run('{"status":"success","code":1701}'));
+    assert.ok(await run('OK 1701 \n'));
+    await assert.rejects(run('1703|failed|Template mismatch or not approved'), /1703/);
+    await assert.rejects(run('1702|failed|Invalid credentials'), /1702/);
+    await assert.rejects(run('{"status":"failed"}'), /failed/);
   });
 });

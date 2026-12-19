@@ -22,7 +22,7 @@ export const fillUrl = (url, values) => String(url).replace(/\{(username|passwor
 /**
  * Send one SMS through the configured gateway (SMS_PROVIDER = fast2sms | msg91). Indian DLT rules: the text must match an
  * approved template, so the template id and its variables (in order) are sent, not free text.
- * Resolves true when the gateway accepted it, false when nothing was sent (no gateway / no template / no valid number).
+ * Resolves true (or the gateway's reply text) when the gateway accepted it, false when nothing was sent (no gateway / no template / no valid number).
  */
 export async function sendSms({ mobile, event, vars = [], text }) {
   const to = indianMobile(mobile);
@@ -45,8 +45,10 @@ export async function sendSms({ mobile, event, vars = [], text }) {
       body: new URLSearchParams({ username: config.sms.username, password: config.sms.password, source: senderId, dmobile: `91${to}`, dlttempid: template, message }),
     });
     const reply = (await res.text()).trim();
-    if (!res.ok || !reply.startsWith('1701')) throw new Error(`TextGuru: ${reply.slice(0, 200) || res.status}`);
-    return true;
+    // documented: 1701|success|... ; failures are 1702-1707 (or say "failed"). Any other 200 reply is accepted, and kept in the log as it came.
+    const failed = !res.ok || /^\s*["{\[]?\s*(?:\W*code\W*)?170[2-7]\b/i.test(reply) || /\bfailed\b/i.test(reply);
+    if (failed) throw new Error(`TextGuru: ${reply.slice(0, 300) || res.status}`);
+    return reply.slice(0, 500) || true;
   }
   if (provider === 'http') {
     const message = config.sms.textPriority ? fillText(config.sms.textPriority, vars) : text;

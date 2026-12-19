@@ -3,7 +3,6 @@ import { query } from '../db.js';
 /** The documents a gazetted employee attaches to the profile. */
 export const OFFICER_DOCS = [
   { field: 'posting_order', category: 'posting_order', label: 'Posting order' },
-  { field: 'charge_assumption', category: 'charge_assumption', label: 'Charge assumption' },
   { field: 'handover_takeover', category: 'handover_takeover', label: 'Handing over - taking over' },
   { field: 'payslip', category: 'payslip', label: 'Pay slip' },
 ];

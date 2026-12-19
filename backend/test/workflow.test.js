@@ -1891,7 +1891,7 @@ describe('officers: their own form, their own line in the approval queue', () =>
   const officerFd = (o, skip = []) => {
     const fd = new FormData();
     for (const [k, v] of Object.entries(o)) fd.append(k, String(v));
-    for (const n of ['posting_order', 'charge_assumption', 'handover_takeover', 'payslip']) if (!skip.includes(n)) fd.append(n, new Blob(['%PDF-1.1 doc'], { type: 'application/pdf' }), `${n}.pdf`);
+    for (const n of ['posting_order', 'handover_takeover', 'payslip']) if (!skip.includes(n)) fd.append(n, new Blob(['%PDF-1.1 doc'], { type: 'application/pdf' }), `${n}.pdf`);
     return fd;
   };
   // the profile: service / posting details + the four documents
@@ -1944,7 +1944,7 @@ describe('officers: their own form, their own line in the approval queue', () =>
       await bad({ reported_within_year: true }, 'previous_registration_no', 'a previous registration is asked for');
       await bad({ has_house: true }, 'house_locality', 'a house declared needs its details');
       await bad({ agrees_to_rules: false }, 'agrees_to_rules', 'the declaration must be accepted');
-      for (const n of ['posting_order', 'charge_assumption', 'handover_takeover', 'payslip']) {
+      for (const n of ['posting_order', 'handover_takeover', 'payslip']) {
         const r = await c.form('/api/officer-profile', officerFd(profileForm(), [n]));
         assert.equal(r.status, 422, `${n} is required`);
         assert.ok(r.json.errors[n]);
@@ -1955,7 +1955,7 @@ describe('officers: their own form, their own line in the approval queue', () =>
       assert.equal(saved.status, 200, saved.text);
       assert.equal((await c.get('/api/auth/me')).json.user.profile_complete, true);
       // a later edit does not need the documents again
-      assert.equal((await c.form('/api/officer-profile', officerFd(profileForm({ designation: 'Sr. DEN/Coord' }), ['posting_order', 'charge_assumption', 'handover_takeover', 'payslip']))).status, 200);
+      assert.equal((await c.form('/api/officer-profile', officerFd(profileForm({ designation: 'Sr. DEN/Coord' }), ['posting_order', 'handover_takeover', 'payslip']))).status, 200);
       const prof = (await c.get('/api/officer-profile')).json;
       assert.equal(prof.profile.designation, 'Sr. DEN/Coord');
       assert.equal(prof.profile.last_pay_drawn, 144200);

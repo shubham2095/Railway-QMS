@@ -18,7 +18,6 @@ const EMPTY = {
 
 const DOCS = [
   ['posting_order', 'Posting order'],
-  ['charge_assumption', 'Charge assumption'],
   ['handover_takeover', 'Handing over - taking over'],
   ['payslip', 'Pay slip'],
 ];

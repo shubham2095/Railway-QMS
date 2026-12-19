@@ -30,12 +30,24 @@ export async function sendSms({ mobile, event, vars = [], text }) {
   const template = templateOf(event);
   if (process.env.NODE_ENV === 'test') { smsOutbox.push({ to, event, vars, text }); return true; }
   const { provider, apiKey, senderId } = config.sms;
-  const configured = provider === 'http' ? !!(config.sms.httpUrl && config.sms.username) : !!(provider && apiKey && template);
+  const configured = provider === 'textguru' ? !!(config.sms.username && config.sms.password && senderId && template) : provider === 'http' ? !!(config.sms.httpUrl && config.sms.username) : !!(provider && apiKey && template);
   if (!configured) {
     if (process.env.NODE_ENV !== 'production') console.log(`[sms] (not configured) to ${to}: ${text}`);
     return false;
   }
   let res;
+  if (provider === 'textguru') {
+    // TextGuru API v22: the reply is HTTP 200 either way; the body starts with 1701|success or 17xx|failed|reason
+    const message = fillText(config.sms.textPriority || text, vars);
+    res = await fetch(config.sms.textguruUrl, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ username: config.sms.username, password: config.sms.password, source: senderId, dmobile: `91${to}`, dlttempid: template, message }),
+    });
+    const reply = (await res.text()).trim();
+    if (!res.ok || !reply.startsWith('1701')) throw new Error(`TextGuru: ${reply.slice(0, 200) || res.status}`);
+    return true;
+  }
   if (provider === 'http') {
     const message = config.sms.textPriority ? fillText(config.sms.textPriority, vars) : text;
     const url = fillUrl(config.sms.httpUrl, { username: config.sms.username, password: config.sms.password, sender: senderId, mobile: to, message, template });
@@ -53,7 +65,7 @@ export async function sendSms({ mobile, event, vars = [], text }) {
       body: JSON.stringify({ template_id: template, short_url: '0', recipients: [{ mobiles: `91${to}`, ...Object.fromEntries(vars.map((v, i) => [`var${i + 1}`, v])) }] }),
     });
   } else {
-    throw new Error(`Unknown SMS_PROVIDER "${provider}" (use http, fast2sms or msg91).`);
+    throw new Error(`Unknown SMS_PROVIDER "${provider}" (use textguru, http, fast2sms or msg91).`);
   }
   const body = await res.text();
   if (!res.ok) throw new Error(`SMS gateway ${res.status}: ${body.slice(0, 200)}`);

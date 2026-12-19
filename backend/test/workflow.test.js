@@ -2181,6 +2181,27 @@ describe('SMS helper', () => {
     assert.equal(indianMobile('09876543210'), '9876543210');
     assert.equal(indianMobile('12345'), null);
   });
+  test('TextGuru: posts the v22 parameters and treats anything but 1701 as a failure', async () => {
+    const { config } = await import('../src/config/index.js');
+    const { sendSms } = await import('../src/services/sms.js');
+    const calls = [];
+    const real = globalThis.fetch; const env = process.env.NODE_ENV;
+    Object.assign(config.sms, { provider: 'textguru', username: 'user1', password: 'pw1', senderId: 'TGURUS', textPriority: 'App {1} priority {2}', textguruUrl: 'https://tg.test/api/' });
+    config.sms.templates.priority = '1707000000000000001';
+    let reply = '1701|success|919876543210:success';
+    globalThis.fetch = async (url, init) => { calls.push({ url, body: String(init.body) }); return new Response(reply, { status: 200 }); };
+    process.env.NODE_ENV = 'production';
+    try {
+      assert.equal(await sendSms({ mobile: '9876543210', event: 'application_forwarded_employee', vars: ['APP-1', 'P-9'], text: 'x' }), true);
+      const sent = new URLSearchParams(calls[0].body);
+      assert.deepEqual([sent.get('username'), sent.get('source'), sent.get('dmobile'), sent.get('dlttempid'), sent.get('message')], ['user1', 'TGURUS', '919876543210', '1707000000000000001', 'App APP-1 priority P-9']);
+      reply = '1703|failed|Template mismatch or not approved';
+      await assert.rejects(sendSms({ mobile: '9876543210', event: 'application_forwarded_employee', vars: ['A', 'B'], text: 'x' }), /1703/);
+    } finally {
+      globalThis.fetch = real; process.env.NODE_ENV = env;
+      Object.assign(config.sms, { provider: '', username: '', password: '', senderId: '', textPriority: '' }); config.sms.templates.priority = '';
+    }
+  });
   test('the HTTP gateway URL and text are filled in', async () => {
     const { fillText, fillUrl } = await import('../src/services/sms.js');
     assert.equal(fillText('App {1}, priority {2}.', ['APP-00001', '1-FR']), 'App APP-00001, priority 1-FR.');

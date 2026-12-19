@@ -81,6 +81,7 @@ export const config = {
     // {username} {password} {sender} {mobile} {message} {template} where the values go, e.g. https://host/api?user={username}&pass={password}&to={mobile}&text={message}
     username: process.env.SMS_USERNAME || '',
     password: process.env.SMS_PASSWORD || '',
+    textguruUrl: process.env.SMS_TEXTGURU_URL || 'https://www.textguru.in/api/v22.0/',
     httpUrl: process.env.SMS_HTTP_URL || '',
     httpMethod: (process.env.SMS_HTTP_METHOD || 'GET').toUpperCase(),
     // the approved DLT text with {1} {2} for the variables, e.g. "Your RQMS quarter application {1} is approved by the clerk. Your priority number is {2}."

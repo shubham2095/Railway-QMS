@@ -2150,3 +2150,18 @@ describe('name matching for the old list', () => {
     assert.ok(!sameName('Rajesh', ''));
   });
 });
+
+describe('old list: one Type-V line', () => {
+  test('staff, gazetted and Safdarjung Type-V are merged', async () => {
+    const { canonicalListName } = await import('../src/services/quarterImport.js');
+    for (const n of ['Type-V', 'Gazetted Type-V', 'Gazetted Type-V Safdarjung']) assert.equal(canonicalListName(n), 'Type-V');
+    assert.equal(canonicalListName('Gazetted Type-VI'), 'Gazetted Type-VI');
+    assert.equal(canonicalListName('Type-IV'), 'Type-IV');
+    await pool.query("INSERT INTO legacy_waiting_list (request_no, request_date, quarter_type, list_name, staff_kind) VALUES ('T5-A', '2017-01-01', 'V', 'Gazetted Type-V', 'gazetted'), ('T5-B', '2017-01-02', 'V', 'Gazetted Type-V Safdarjung', 'gazetted'), ('T5-C', '2017-01-03', 'V', 'Type-V', 'staff')");
+    const { runMigrations } = await import('../src/migrations.js');
+    await runMigrations();
+    const lists = (await as.clerk.get('/api/legacy-waiting-list')).json.lists.filter((l) => /^(Gazetted )?Type-V\b/.test(l.list_name));
+    assert.deepEqual(lists.map((l) => [l.list_name, Number(l.total)]), [['Type-V', 3]]);
+    await pool.query("DELETE FROM legacy_waiting_list WHERE request_no LIKE 'T5-%'");
+  });
+});

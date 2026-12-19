@@ -34,8 +34,8 @@ router.get('/', async (req, res) => {
     orderBy: 'w.list_name, COALESCE(w.list_order, 0), w.request_date, w.id',
   });
   const lists = await query(
-    `SELECT list_name, staff_kind, COUNT(*) AS total FROM legacy_waiting_list WHERE linked_profile_id IS NULL GROUP BY list_name, staff_kind
-      ORDER BY staff_kind DESC, list_name`,
+    `SELECT list_name, MAX(staff_kind) AS staff_kind, COUNT(*) AS total FROM legacy_waiting_list WHERE linked_profile_id IS NULL GROUP BY list_name
+      ORDER BY MAX(staff_kind) DESC, list_name`,
   );
   // the issuing unit is the middle part of the request number: DRM/HP/..., DRM/BTHP/...
   const units = await query(

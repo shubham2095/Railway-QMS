@@ -39,6 +39,9 @@ export async function importAllQuarterMasterData() {
   return results;
 }
 
+/** The old list keeps one "Type-V" line: staff Type-V, Gazetted Type-V and Gazetted Type-V Safdarjung are merged. */
+export const canonicalListName = (name) => (/^(gazetted )?type-v( safdarjung)?$/i.test(String(name ?? '').trim()) ? 'Type-V' : name);
+
 /** Waiting-list requests made before this system (database/data/waitlist-*.json). Idempotent on the request number. */
 export async function importWaitingListData(dir = config.rqms.masterData.dir) {
   const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /^waitlist-.*\.json$/.test(f)).sort() : [];
@@ -49,7 +52,7 @@ export async function importWaitingListData(dir = config.rqms.masterData.dir) {
     for (let i = 0; i < rows.length; i += 500) {
       const values = rows.slice(i, i + 500).map((r) => [
         r.request_no, r.request_date, r.name, r.designation, r.quarter_type, r.category, r.pay_scale, r.pf_number, r.unit,
-        r.list_name ?? `Type-${r.quarter_type}`, r.staff_kind ?? 'staff', r.present_accommodation ?? null, r.preferred_colonies ?? null,
+        canonicalListName(r.list_name ?? `Type-${r.quarter_type}`), r.staff_kind ?? 'staff', r.present_accommodation ?? null, r.preferred_colonies ?? null,
         r.contact_no ?? null, r.remarks ?? null, r.sheet_no ?? null, now, now,
       ]);
       await query(

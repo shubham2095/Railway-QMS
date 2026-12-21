@@ -12,6 +12,8 @@ import { VACATION_TRIGGER_LABELS } from '../lib/constants.js';
 import { fmtDate, fmtDateTime, inr, titleCase } from '../lib/format.js';
 import { useAction, useApi } from '../lib/hooks.js';
 
+const ROLE_LABELS = { sse_works: 'SSE/Works', sse_power: 'SSE/Power', super_admin: 'SSE/Estate' };
+
 export default function VacationDetail() {
   const { id } = useParams();
   const q = useApi(`/vacations/${id}`);
@@ -81,7 +83,7 @@ export default function VacationDetail() {
                             <div>
                               <p className="text-sm font-semibold text-ink">{c.label}</p>
                               <p className="text-[11px] text-slate-400">
-                                {c.acted_at ? `${c.handler_name ?? ''} · ${fmtDateTime(c.acted_at)}` : `Awaiting ${titleCase(c.authorised_role)}`}
+                                {c.acted_at ? `${c.handler_name ?? ''} · ${fmtDateTime(c.acted_at)}` : `Awaiting ${ROLE_LABELS[c.authorised_role] ?? titleCase(c.authorised_role)}`}
                               </p>
                             </div>
                           </div>

@@ -932,6 +932,7 @@ describe('allotment -> occupancy -> vacation -> clearance (the full chain)', () 
     assert.equal(after.data.bill_unit_no, 'BU-78');
     assert.equal(after.data.quarter.quarter_type, 'III');
     assert.equal(after.editable, false, 'the clerk only reads');
+    assert.equal((await as.clerk.get(`/api/allotments/${allotmentId}`)).json.possession_form_submitted, true);
     const ppdf = await as.clerk.raw(`${slipUrl}/pdf`);
     assert.equal(ppdf.status, 200);
     const pbuf = Buffer.from(await ppdf.arrayBuffer());

@@ -63,6 +63,7 @@ router.get('/allotments/:id', async (req, res) => {
     [a.id],
   );
   const vacation = await first('SELECT id, reference_no, status FROM vacation_requests WHERE allotment_id = ?', [a.id]);
+  const possessionForm = await first('SELECT id FROM possession_slips WHERE allotment_id = ?', [a.id]);
 
   res.json({
     allotment: { ...a, employee_name: owner?.name ?? null, employee_id: owner?.employee_id ?? null },
@@ -71,6 +72,7 @@ router.get('/allotments/:id', async (req, res) => {
     occupancy: occupancy && { ...occupancy, is_current: !!occupancy.is_current },
     certificates: certificates.map((c) => ({ ...c, is_signed: !!c.is_signed })),
     vacation_request: vacation,
+    possession_form_submitted: !!possessionForm,
     is_owner: isOwner,
   });
 });

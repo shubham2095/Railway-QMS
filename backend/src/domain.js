@@ -102,14 +102,16 @@ export const INVENTORY_ITEMS = [
 ];
 export const INVENTORY_CONDITIONS = ['good', 'damaged', 'missing'];
 
+// The vacation procedure: the employee submits the form -> SSE/Works (inspection + Inventory Form) -> SSE/Power (final meter reading + bill)
+// -> the employee hands the keys in at the Quarter Section -> SSE/Estate (super admin level) signs the form and receives the keys.
 export const CLEARANCE_STEPS = {
-  clerk_inspection: { label: 'Quarter Inspection', role: 'super_admin' },
-  electrical: { label: 'Electrical Clearance', role: 'electrical_dept' },
-  water: { label: 'Water Clearance', role: 'water_dept' },
-  accounts: { label: 'Accounts Clearance', role: 'accounts_dept' },
-  estate_officer: { label: 'Estate Officer Approval', role: 'estate_officer' },
+  works: { label: 'SSE/Works - Quarter Inspection', role: 'sse_works' },
+  power: { label: 'SSE/Power - Meter Reading & Bill', role: 'sse_power' },
+  estate: { label: 'SSE/Estate - Sign Form & Receive Keys', role: 'super_admin' },
 };
-export const stepLabel = (s) => CLEARANCE_STEPS[s]?.label ?? titleCase(s);
+// labels of the steps of the older, five-level chain (kept for requests that were already cleared that way)
+const OLD_STEP_LABELS = { clerk_inspection: 'Quarter Inspection', electrical: 'Electrical Clearance', water: 'Water Clearance', accounts: 'Accounts Clearance', estate_officer: 'Estate Officer Approval' };
+export const stepLabel = (s) => CLEARANCE_STEPS[s]?.label ?? OLD_STEP_LABELS[s] ?? titleCase(s);
 
 export const CERTIFICATE_TYPES = {
   allotment_order: 'AO',
@@ -127,14 +129,12 @@ export const RETENTION_STATUSES = ['notice', 'retained', 'expiring', 'overstayin
 
 // Roles
 export const STAFF_ROLES = ['quarter_clerk', 'estate_officer', 'super_admin'];
-export const DEPT_ROLES = ['electrical_dept', 'water_dept', 'accounts_dept'];
+export const DEPT_ROLES = ['sse_works', 'sse_power'];
 export const ALL_STAFF_ROLES = [...STAFF_ROLES, ...DEPT_ROLES];
 
 // role -> clearance step owned by that department
 export const STEP_FOR_ROLE = {
-  super_admin: 'clerk_inspection', // the inspection step is no longer the clerk's
-  electrical_dept: 'electrical',
-  water_dept: 'water',
-  accounts_dept: 'accounts',
-  estate_officer: 'estate_officer',
+  sse_works: 'works',
+  sse_power: 'power',
+  super_admin: 'estate', // SSE/Estate is at the super admin's level
 };

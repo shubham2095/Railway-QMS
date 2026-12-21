@@ -144,6 +144,6 @@ export const config = {
       expiryAlertDaysBefore: num('RQMS_RETENTION_ALERT_DAYS', 15),
     },
     // Module 9 - ordered vacation clearance steps
-    vacationClearanceSteps: ['clerk_inspection', 'electrical', 'water', 'accounts', 'estate_officer'],
+    vacationClearanceSteps: ['works', 'power', 'estate'],
   },
 };

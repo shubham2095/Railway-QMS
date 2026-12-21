@@ -60,7 +60,7 @@ export function actOnClearance(vacation, step, actor, approve, data = {}) {
 
     // The Inventory Form is part of the inspection: it has to be filled in before the inspection can be approved.
     let hasDamage = data.has_damage ?? null;
-    if (step === 'clerk_inspection') {
+    if (step === 'works') {
       const inv = data.inventory;
       if (approve && !inv?.items?.length) {
         throw new DomainError('Fill in the Inventory Form (fittings and fixtures) before approving the inspection.', 'inventory');
@@ -71,6 +71,16 @@ export function actOnClearance(vacation, step, actor, approve, data = {}) {
           inventory: JSON.stringify({ ...inv, filled_by: actor.name, filled_at: nowStr() }),
         });
       }
+    }
+
+    // SSE/Power fills in the final meter reading (the bill)
+    if (step === 'power' && approve && (data.meter_reading === null || data.meter_reading === undefined)) {
+      throw new DomainError('Enter the final meter reading before submitting the bill.', 'meter_reading');
+    }
+    // SSE/Estate signs the form and receives the keys the employee handed in at the Quarter Section
+    if (step === 'estate' && approve) {
+      if (!data.keys_received) throw new DomainError('Confirm that the keys have been received before signing the form.', 'keys_received');
+      await update('vacation_requests', vacation.id, { keys_received_on: todayStr() });
     }
 
     await update('vacation_clearances', clearance.id, {
@@ -90,7 +100,7 @@ export function actOnClearance(vacation, step, actor, approve, data = {}) {
     }
 
     // Issue step-specific certificate where applicable.
-    const certType = { electrical: 'electrical_clearance', water: 'water_clearance' }[step];
+    const certType = { power: 'electrical_clearance' }[step];
     if (certType) {
       await generateCertificate(
         subject('vacation_request', vacation.id),

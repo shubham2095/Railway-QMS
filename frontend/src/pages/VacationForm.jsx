@@ -160,7 +160,7 @@ export default function VacationForm() {
             <div className="rounded-lg bg-canvas px-4 py-3 text-xs text-rail">
               <p className="font-semibold">NOTE</p>
               <p>Please ensure that no un-authorized construction exists in this unit. Also ensure that no malba (debris) is kept/stored in or around the quarter. If such a thing is found, the SSE/Estate or a representative will re-inspect after ten days of the first inspection and the delay cost will be deducted from the vacatee.</p>
-              <p className="mt-2">After you submit, the clearance runs: Quarter inspection (with the Inventory Form) → Electrical → Water → Accounts → Estate Officer approval.</p>
+              <p className="mt-2">After you submit, the clearance runs: SSE/Works inspection (with the Inventory Form) → SSE/Power (meter reading and bill) → you hand the keys in at the Quarter Section → SSE/Estate signs the form and receives the keys.</p>
             </div>
 
             <div className="flex justify-end gap-2 border-t border-edge pt-4">

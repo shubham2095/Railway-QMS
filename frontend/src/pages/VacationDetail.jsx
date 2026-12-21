@@ -4,7 +4,7 @@ import CertificateList from '../components/CertificateList.jsx';
 import InventoryForm, { blankInventory } from '../components/InventoryForm.jsx';
 import VacationFormView from '../components/VacationFormView.jsx';
 import { useHeader } from '../components/Layout.jsx';
-import { Async, Card, ErrorBanner, Icon, Pill } from '../components/ui.jsx';
+import { Async, Card, ErrorBanner, Icon, Pill, Required } from '../components/ui.jsx';
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
 import { useFlash } from '../lib/flash.jsx';
@@ -18,7 +18,7 @@ export default function VacationDetail() {
   const { hasPermission, refresh } = useAuth();
   const flash = useFlash();
   const act = useAction();
-  const [form, setForm] = useState({ meter_reading: '', dues_amount: '0', has_damage: false, remarks: '' });
+  const [form, setForm] = useState({ meter_reading: '', dues_amount: '0', has_damage: false, keys_received: false, remarks: '' });
   const [inv, setInv] = useState(blankInventory()); // the Inventory Form, filled in at the inspection
   const [printing, setPrinting] = useState('form'); // which form the Print button prints
   const set = (k) => (e) => setForm((s) => ({ ...s, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
@@ -26,11 +26,11 @@ export default function VacationDetail() {
 
   const decide = (step, decision) => async () => {
     // the Inventory Form goes with the approval of the inspection
-    const body = { step, decision, ...form, ...(step === 'clerk_inspection' && decision === 'approve' ? { inventory: inv } : {}) };
+    const body = { step, decision, ...form, ...(step === 'works' && decision === 'approve' ? { inventory: inv } : {}) };
     const res = await act.run(() => api.post(`/vacations/${id}/act`, body));
     if (res) {
       flash.success(res.message);
-      setForm({ meter_reading: '', dues_amount: '0', has_damage: false, remarks: '' });
+      setForm({ meter_reading: '', dues_amount: '0', has_damage: false, keys_received: false, remarks: '' });
       setInv(blankInventory());
       q.reload();
       refresh(); // sidebar "awaiting me" badge
@@ -110,7 +110,7 @@ export default function VacationDetail() {
                 </Card>
               )}
 
-              {(inventory || (canAct && current === 'clerk_inspection')) && (
+              {(inventory || (canAct && current === 'works')) && (
                 <Card title="Inventory Form" subtitle="List of fittings and fixtures at the time of vacation — filled in at the inspection"
                   actions={inventory ? <button type="button" className="btn-ghost btn-xs no-print" onClick={() => { setPrinting('inventory'); setTimeout(() => window.print(), 50); }}>Print form</button> : null}>
                   {inventory
@@ -126,17 +126,25 @@ export default function VacationDetail() {
             </div>
 
             <div className="space-y-6">
+              {v.status === 'in_clearance' && v.current_step === 'estate' && !canAct && (
+                <Card title="Submit your keys">
+                  <p className="text-sm text-slate-600">SSE/Works and SSE/Power have finished. Hand your quarter keys in at the <b>Quarter Section</b>; SSE/Estate then signs the form and receives the keys.</p>
+                </Card>
+              )}
               {canAct ? (
                 <Card title={`Act on: ${v.current_step_label}`}>
                   <ErrorBanner error={act.error} />
                   <div className="space-y-3">
-                    {['electrical', 'water'].includes(current) && (
-                      <div><label className="lbl">Final meter reading</label><input type="number" step="0.01" min="0" className="input" value={form.meter_reading} onChange={set('meter_reading')} /></div>
+                    {current === 'power' && (<>
+                      <div><label className="lbl">Final meter reading<Required /></label><input type="number" step="0.01" min="0" className="input" value={form.meter_reading} onChange={set('meter_reading')} /></div>
+                      <div><label className="lbl">Bill amount / outstanding dues (₹)</label><input type="number" step="0.01" min="0" className="input" value={form.dues_amount} onChange={set('dues_amount')} /></div>
+                    </>)}
+                    {current === 'estate' && (
+                      <label className="flex items-start gap-2 text-sm text-rail">
+                        <input type="checkbox" checked={form.keys_received} onChange={set('keys_received')} className="mt-1 rounded border-edge text-rail focus:ring-rail" /> The employee has submitted the keys at the Quarter Section and they are received; I sign the form.<Required />
+                      </label>
                     )}
-                    {current === 'accounts' && (
-                      <div><label className="lbl">Outstanding dues (₹)</label><input type="number" step="0.01" min="0" className="input" value={form.dues_amount} onChange={set('dues_amount')} /></div>
-                    )}
-                    {current === 'clerk_inspection' && (
+                    {current === 'works' && (
                       <label className="flex items-center gap-2 text-sm text-rail">
                         <input type="checkbox" checked={form.has_damage} onChange={set('has_damage')} className="rounded border-edge text-rail focus:ring-rail" /> Damage to quarter noted
                       </label>
@@ -161,6 +169,7 @@ export default function VacationDetail() {
                 <dl className="space-y-3 text-sm">
                   <div className="flex justify-between"><dt className="text-slate-400">Allottee</dt><dd className="text-ink">{v.employee_name}</dd></div>
                   <div className="flex justify-between"><dt className="text-slate-400">Allotment</dt><dd>{allotment ? <Link to={`/allotments/${allotment.id}`} className="mono text-rail hover:underline">{allotment.allotment_order_no}</Link> : '—'}</dd></div>
+                  {v.keys_received_on && <div className="flex justify-between"><dt className="text-slate-400">Keys received</dt><dd className="text-ink">{fmtDate(v.keys_received_on)}</dd></div>}
                   <div className="flex justify-between"><dt className="text-slate-400">Current step</dt><dd className="text-ink">{v.current_step_label ?? '—'}</dd></div>
                 </dl>
               </Card>

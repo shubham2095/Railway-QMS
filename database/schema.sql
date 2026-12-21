@@ -326,6 +326,7 @@ CREATE TABLE vacation_requests (
   inventory               LONGTEXT NULL,                -- JSON: the Inventory Form (fittings and fixtures) filled in at the inspection
   status                  VARCHAR(255) NOT NULL DEFAULT 'submitted',  -- submitted|in_clearance|completed|rejected
   current_step            VARCHAR(255) NULL,
+  keys_received_on        DATE NULL,                    -- the day SSE/Estate received the keys (last step)
   completed_at            DATETIME NULL,
   created_at              DATETIME NULL,
   updated_at              DATETIME NULL,

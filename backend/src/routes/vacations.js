@@ -50,6 +50,7 @@ const actSchema = z.object({
   meter_reading: optNum('meter reading', { min: 0 }),
   dues_amount: optNum('dues amount', { min: 0 }),
   has_damage: bool,
+  keys_received: bool,
   remarks: optStr('remarks', 1000),
   // The Inventory Form of the inspection (fittings and fixtures at vacation, with the damage charges)
   inventory: z.preprocess(
@@ -234,6 +235,7 @@ router.post('/:id/act', async (req, res) => {
     meter_reading: data.meter_reading ?? null,
     dues_amount: data.dues_amount ?? null,
     has_damage: data.has_damage,
+    keys_received: data.keys_received,
     remarks: data.remarks ?? null,
     inventory: data.inventory ?? null,
   });

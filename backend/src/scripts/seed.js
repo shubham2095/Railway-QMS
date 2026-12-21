@@ -23,9 +23,8 @@ const ROLES = {
   officer: 'Gazetted Employee',
   quarter_clerk: 'Quarter Clerk',
   estate_officer: 'Estate Officer',
-  electrical_dept: 'Electrical Department',
-  water_dept: 'Water Department',
-  accounts_dept: 'Accounts Department',
+  sse_works: 'SSE/Works',
+  sse_power: 'SSE/Power',
   super_admin: 'Super Administrator',
 };
 
@@ -40,11 +39,9 @@ const PERMISSIONS = {
     'allotment.possession': 'Record possession',
   },
   vacation: {
-    'vacation.clerk_inspection': 'Act on clerk inspection step',
-    'vacation.electrical': 'Act on electrical clearance step',
-    'vacation.water': 'Act on water clearance step',
-    'vacation.accounts': 'Act on accounts clearance step',
-    'vacation.estate_officer': 'Act on estate officer step',
+    'vacation.works': 'Act on the SSE/Works step (quarter inspection and Inventory Form)',
+    'vacation.power': 'Act on the SSE/Power step (final meter reading and bill)',
+    'vacation.estate': 'Act on the SSE/Estate step (sign the form, receive the keys)',
   },
   reports: { 'reports.view': 'View dashboards & MIS reports' },
   admin: {
@@ -59,10 +56,10 @@ const ROLE_PERMISSIONS = {
   officer: [], // officers apply with their own form; they decide nothing
   // The clerk checks applications and records possession; quarter master changes, retirements and the vacation inspection step are not the clerk's.
   quarter_clerk: ['application.verify', 'allotment.possession'],
-  estate_officer: ['application.decide', 'allotment.possession', 'vacation.estate_officer', 'reports.view'],
-  electrical_dept: ['vacation.electrical'],
-  water_dept: ['vacation.water'],
-  accounts_dept: ['vacation.accounts'],
+  estate_officer: ['application.decide', 'allotment.possession', 'reports.view'],
+  // SSE/Works and SSE/Power do for the vacation what the clerk does for an allotment: they check their part of it
+  sse_works: ['vacation.works'],
+  sse_power: ['vacation.power'],
   // The Super Admin decides who gets a quarter (approving an application allots a quarter; there is no separate offer)
   // and also holds users & roles, quarter master changes, reports and the audit trail. There is no separate admin role.
   super_admin: Object.values(PERMISSIONS).flatMap((g) => Object.keys(g)),
@@ -103,9 +100,8 @@ export async function seedDemo(roleIds) {
     ['employee', 'Ravi Kumar', 'emp@rqms.test', 'EMP1001'],
     ['quarter_clerk', 'Sunita Devi', 'clerk@rqms.test', 'CLK2001'],
     ['estate_officer', 'A. K. Sharma', 'estate@rqms.test', 'EST3001'],
-    ['electrical_dept', 'Electrical Desk', 'electrical@rqms.test', 'ELE4001'],
-    ['water_dept', 'Water Desk', 'water@rqms.test', 'WAT5001'],
-    ['accounts_dept', 'Accounts Desk', 'accounts@rqms.test', 'ACC6001'],
+    ['sse_works', 'SSE Works Desk', 'works@rqms.test', 'WRK4001'],
+    ['sse_power', 'SSE Power Desk', 'power@rqms.test', 'PWR5001'],
     ['super_admin', 'Super Admin', 'super@rqms.test', 'SUP8001'],
   ];
 

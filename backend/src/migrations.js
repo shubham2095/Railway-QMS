@@ -338,6 +338,43 @@ const MIGRATIONS = [
       return res.affectedRows > 0;
     },
   },
+  addColumn('vacation_requests', 'keys_received_on', 'DATE NULL AFTER current_step'),
+  {
+    // The vacation procedure is SSE/Works -> SSE/Power -> SSE/Estate (replaces the five-level chain): the Electrical and Water
+    // departments become SSE/Power and SSE/Works, the Accounts department goes.
+    name: 'vacation procedure: SSE/Works, SSE/Power, SSE/Estate',
+    async run() {
+      let changed = false;
+      for (const [from, to, name] of [['electrical_dept', 'sse_power', 'SSE/Power'], ['water_dept', 'sse_works', 'SSE/Works']]) {
+        const old = await first('SELECT id FROM roles WHERE slug = ?', [from]);
+        if (!old) continue;
+        if (await first('SELECT id FROM roles WHERE slug = ?', [to])) {
+          await query('INSERT IGNORE INTO role_user (role_id, user_id) SELECT (SELECT id FROM roles WHERE slug = ?), user_id FROM role_user WHERE role_id = ?', [to, old.id]);
+          await query('DELETE FROM roles WHERE id = ?', [old.id]);
+        } else {
+          await query('UPDATE roles SET slug = ?, name = ? WHERE id = ?', [to, name, old.id]);
+        }
+        changed = true;
+      }
+      const acc = await first("SELECT id FROM roles WHERE slug = 'accounts_dept'");
+      if (acc) { await query('DELETE FROM roles WHERE id = ?', [acc.id]); changed = true; }
+
+      // requests still in the old chain: drop the Water / Accounts steps that were not done, rename the others
+      const dropped = await query("DELETE FROM vacation_clearances WHERE step IN ('water', 'accounts') AND status = 'pending'");
+      for (const [from, to] of [['clerk_inspection', 'works'], ['electrical', 'power'], ['estate_officer', 'estate']]) {
+        const a = await query('UPDATE vacation_clearances SET step = ? WHERE step = ?', [to, from]);
+        const b = await query('UPDATE vacation_requests SET current_step = ? WHERE current_step = ?', [to, from]);
+        if (a.affectedRows || b.affectedRows) changed = true;
+      }
+      const stuck = await query("SELECT id FROM vacation_requests WHERE status = 'in_clearance' AND current_step IN ('water', 'accounts')");
+      for (const r of stuck) {
+        const next = await first("SELECT step FROM vacation_clearances WHERE vacation_request_id = ? AND status = 'pending' ORDER BY sequence ASC LIMIT 1", [r.id]);
+        await query('UPDATE vacation_requests SET current_step = ? WHERE id = ?', [next?.step ?? null, r.id]);
+        changed = true;
+      }
+      return changed || dropped.affectedRows > 0;
+    },
+  },
 ];
 
 /** Returns the names of the migrations that actually changed something. */

@@ -20,8 +20,8 @@ const T = {
 
 const DEMO = [
   ['super@rqms.test', 'Super Admin'], ['estate@rqms.test', 'Estate Officer'],
-  ['clerk@rqms.test', 'Quarter Clerk'], ['electrical@rqms.test', 'Electrical'], ['water@rqms.test', 'Water'],
-  ['accounts@rqms.test', 'Accounts'], ['emp@rqms.test', 'Employee'],
+  ['clerk@rqms.test', 'Quarter Clerk'], ['power@rqms.test', 'SSE/Power'], ['works@rqms.test', 'SSE/Works'],
+  ['emp@rqms.test', 'Employee'],
 ];
 
 // Demo logins are shown in development only. Enable on a public build with VITE_SHOW_DEMO=true.

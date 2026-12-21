@@ -114,7 +114,7 @@ before(async () => {
   base = `http://127.0.0.1:${server.address().port}`;
   for (const [key, email] of Object.entries({
     employee: 'emp@rqms.test', employee2: 'emp2@rqms.test', clerk: 'clerk@rqms.test', estate: 'estate@rqms.test',
-    electrical: 'electrical@rqms.test', water: 'water@rqms.test', accounts: 'accounts@rqms.test', admin: 'super@rqms.test', super: 'super@rqms.test',
+    works: 'works@rqms.test', power: 'power@rqms.test', admin: 'super@rqms.test', super: 'super@rqms.test',
   })) {
     as[key] = client();
     await as[key].login(email);
@@ -892,8 +892,8 @@ describe('allotment -> occupancy -> vacation -> clearance (the full chain)', () 
 
     assert.equal((await as.clerk.get(`/api/quarters/${quarterId}`)).json.quarter.status, 'vacation_pending');
     const v = (await as.employee.get(`/api/vacations/${vacationId}`)).json;
-    assert.deepEqual(v.clearances.map((c) => c.step), ['clerk_inspection', 'electrical', 'water', 'accounts', 'estate_officer']);
-    assert.equal(v.vacation.current_step, 'clerk_inspection');
+    assert.deepEqual(v.clearances.map((c) => c.step), ['works', 'power', 'estate']);
+    assert.equal(v.vacation.current_step, 'works');
     assert.equal((await as.employee2.get(`/api/vacations/${vacationId}`)).status, 403);
 
     // the Quarter Vacation Form + Inventory Form as a PDF: the owner and staff only
@@ -938,54 +938,63 @@ describe('allotment -> occupancy -> vacation -> clearance (the full chain)', () 
     assert.equal(pbuf.subarray(0, 4).toString(), '%PDF');
     assert.equal((await as.employee2.raw(`${slipUrl}/pdf`)).status, 403);
 
-    // the inspection step is the super admin's now, not the clerk's
-    assert.equal((await as.super.get('/api/auth/me')).json.badges.clearances_for_me, 1);
+    // the first step is SSE/Works' (a clerk-level desk), not the clerk's and not yet SSE/Estate's
+    assert.equal((await as.works.get('/api/auth/me')).json.badges.clearances_for_me, 1);
     assert.equal((await as.clerk.get('/api/auth/me')).json.badges.clearances_for_me, 0);
-    assert.equal((await as.clerk.post(`/api/vacations/${vacationId}/act`, { step: 'clerk_inspection', decision: 'approve' })).status, 403, 'the clerk no longer does the inspection');
+    assert.equal((await as.super.get('/api/auth/me')).json.badges.clearances_for_me, 0, 'SSE/Estate comes last');
+    assert.equal((await as.clerk.post(`/api/vacations/${vacationId}/act`, { step: 'works', decision: 'approve' })).status, 403, 'the clerk does not do the inspection');
 
     // the Inventory Form is part of the inspection
-    const noInv = await as.super.post(`/api/vacations/${vacationId}/act`, { step: 'clerk_inspection', decision: 'approve' });
+    const noInv = await as.works.post(`/api/vacations/${vacationId}/act`, { step: 'works', decision: 'approve' });
     assert.equal(noInv.status, 422);
     assert.match(noInv.json.message, /Inventory Form/);
-    assert.equal((await as.super.post(`/api/vacations/${vacationId}/act`, { step: 'clerk_inspection', decision: 'approve', inventory: { items: [{ name: 'SPACESHIP', quantity: 1, condition: 'good' }] } })).status, 422, 'items come from the printed list');
-    assert.equal((await as.super.post(`/api/vacations/${vacationId}/act`, { step: 'clerk_inspection', decision: 'approve', inventory: { items: [{ name: 'FAN', quantity: 1, condition: 'broken' }] } })).status, 422, 'good / damaged / missing');
-    assert.equal((await as.super.post(`/api/vacations/${vacationId}/act`, { step: 'clerk_inspection', decision: 'approve', inventory: { items: [{ name: 'FAN', quantity: -1, condition: 'good' }] } })).status, 422);
+    assert.equal((await as.works.post(`/api/vacations/${vacationId}/act`, { step: 'works', decision: 'approve', inventory: { items: [{ name: 'SPACESHIP', quantity: 1, condition: 'good' }] } })).status, 422, 'items come from the printed list');
+    assert.equal((await as.works.post(`/api/vacations/${vacationId}/act`, { step: 'works', decision: 'approve', inventory: { items: [{ name: 'FAN', quantity: 1, condition: 'broken' }] } })).status, 422, 'good / damaged / missing');
+    assert.equal((await as.works.post(`/api/vacations/${vacationId}/act`, { step: 'works', decision: 'approve', inventory: { items: [{ name: 'FAN', quantity: -1, condition: 'good' }] } })).status, 422);
     assert.equal((await as.employee.get(`/api/vacations/${vacationId}`)).json.inventory, null, 'nothing saved by the refused attempts');
-    assert.equal((await as.electrical.get('/api/auth/me')).json.badges.clearances_for_me, 0);
+    assert.equal((await as.power.get('/api/auth/me')).json.badges.clearances_for_me, 0);
 
     // wrong department / wrong order
-    assert.equal((await as.electrical.post(`/api/vacations/${vacationId}/act`, { step: 'clerk_inspection', decision: 'approve' })).status, 403);
-    assert.equal((await as.electrical.post(`/api/vacations/${vacationId}/act`, { step: 'electrical', decision: 'approve', meter_reading: 100 })).status, 422, 'not the current step');
-    assert.equal((await as.employee.post(`/api/vacations/${vacationId}/act`, { step: 'clerk_inspection', decision: 'approve' })).status, 403);
-    assert.equal((await as.super.get(`/api/vacations?mine_to_action=1`)).json.data.length, 1);
-    assert.equal((await as.electrical.get(`/api/vacations?mine_to_action=1`)).json.data.length, 0);
+    assert.equal((await as.power.post(`/api/vacations/${vacationId}/act`, { step: 'works', decision: 'approve' })).status, 403);
+    assert.equal((await as.power.post(`/api/vacations/${vacationId}/act`, { step: 'power', decision: 'approve', meter_reading: 100 })).status, 422, 'not the current step');
+    assert.equal((await as.employee.post(`/api/vacations/${vacationId}/act`, { step: 'works', decision: 'approve' })).status, 403);
+    assert.equal((await as.works.get(`/api/vacations?mine_to_action=1`)).json.data.length, 1);
+    assert.equal((await as.power.get(`/api/vacations?mine_to_action=1`)).json.data.length, 0);
   });
 
-  test('five-level clearance completes: NOC set issued, quarter vacant, occupancy closed', async () => {
+  test('three-step clearance completes: NOC set issued, quarter vacant, occupancy closed', async () => {
     const act = (who, step, extra = {}) => as[who].post(`/api/vacations/${vacationId}/act`, { step, decision: 'approve', ...extra });
-    assert.equal((await act('super', 'clerk_inspection', { has_damage: true, remarks: 'Minor', inventory: inventoryOk() })).status, 200);
-    assert.equal((await act('electrical', 'electrical', { meter_reading: 1234.5, dues_amount: 0 })).status, 200);
-    assert.equal((await act('water', 'water', { meter_reading: 77 })).status, 200);
-    assert.equal((await act('accounts', 'accounts', { dues_amount: 0 })).status, 200);
+    assert.equal((await act('works', 'works', { has_damage: true, remarks: 'Minor', inventory: inventoryOk() })).status, 200);
+    const noMeter = await act('power', 'power', { dues_amount: 0 });
+    assert.equal(noMeter.status, 422, 'the bill needs the meter reading');
+    assert.ok(noMeter.json.errors.meter_reading);
+    assert.equal((await act('power', 'power', { meter_reading: 1234.5, dues_amount: 0 })).status, 200);
 
     let v = (await as.employee.get(`/api/vacations/${vacationId}`)).json;
     assert.equal(v.inventory.items.length, INVENTORY_ITEMS.length, 'the whole Inventory Form is kept');
-    assert.equal(v.inventory.filled_by, 'Super Admin');
-    assert.equal(v.clearances.find((c) => c.step === 'clerk_inspection').has_damage, true);
+    assert.equal(v.inventory.filled_by, 'SSE Works Desk');
+    assert.equal(v.clearances.find((c) => c.step === 'works').has_damage, true);
     assert.equal(v.vacation.status, 'in_clearance');
-    assert.equal(v.vacation.current_step, 'estate_officer');
-    assert.equal(v.certificates.length, 2); // electrical + water clearance
-    const clerkStep = v.clearances.find((c) => c.step === 'clerk_inspection');
+    assert.equal(v.vacation.current_step, 'estate');
+    assert.equal(v.certificates.length, 1); // the electrical clearance of SSE/Power
+    const clerkStep = v.clearances.find((c) => c.step === 'works');
     assert.equal(clerkStep.has_damage, true);
-    assert.equal(clerkStep.handler_name, 'Super Admin');
+    assert.equal(clerkStep.handler_name, 'SSE Works Desk');
 
-    assert.equal((await act('estate', 'estate_officer', { remarks: 'Handed over' })).status, 200);
+    // SSE/Estate (super admin level) signs and receives the keys; nobody else, and not without the keys
+    assert.equal((await act('estate', 'estate', { keys_received: true })).status, 403, 'the estate officer role is not SSE/Estate');
+    assert.equal((await act('power', 'estate', { keys_received: true })).status, 403);
+    const noKeys = await act('super', 'estate', { remarks: 'Handed over' });
+    assert.equal(noKeys.status, 422);
+    assert.ok(noKeys.json.errors.keys_received);
+    assert.equal((await act('super', 'estate', { remarks: 'Handed over', keys_received: true })).status, 200);
 
     v = (await as.employee.get(`/api/vacations/${vacationId}`)).json;
     assert.equal(v.vacation.status, 'completed');
     assert.equal(v.vacation.current_step, null);
     assert.deepEqual(v.certificates.map((c) => c.type).sort(),
-      ['electrical_clearance', 'handover_certificate', 'no_due_certificate', 'vacation_noc', 'water_clearance']);
+      ['electrical_clearance', 'handover_certificate', 'no_due_certificate', 'vacation_noc']);
+    assert.ok(v.vacation.keys_received_on, 'the day the keys were received is kept');
 
     const q = (await as.clerk.get(`/api/quarters/${quarterId}`)).json;
     assert.equal(q.quarter.status, 'vacant');
@@ -996,11 +1005,11 @@ describe('allotment -> occupancy -> vacation -> clearance (the full chain)', () 
     assert.equal((await as.employee.get(`/api/allotments/${allotmentId}`)).json.allotment.status, 'vacated');
 
     // can't act again on a completed request
-    assert.equal((await act('estate', 'estate_officer')).status, 422);
+    assert.equal((await act('super', 'estate', { keys_received: true })).status, 422);
 
-    // employee sees all 8 certificates of the chain; another employee sees none
+    // employee sees all 7 certificates of the chain; another employee sees none
     const certs = await as.employee.get('/api/certificates');
-    assert.equal(certs.json.meta.total, 8);
+    assert.equal(certs.json.meta.total, 7);
     // Meena has no quarter yet, so she has no certificates - none of Ravi's leak to her
     const meenaCerts = (await as.employee2.get('/api/certificates')).json;
     assert.equal(meenaCerts.meta.total, 0);
@@ -1035,7 +1044,7 @@ describe('allotment -> occupancy -> vacation -> clearance (the full chain)', () 
     assert.equal(vac.status, 201, vac.text);
 
     // ... and the clerk rejects at inspection.
-    const rej = await as.super.post(`/api/vacations/${vac.json.id}/act`, { step: 'clerk_inspection', decision: 'reject', remarks: 'Heavy damage' });
+    const rej = await as.works.post(`/api/vacations/${vac.json.id}/act`, { step: 'works', decision: 'reject', remarks: 'Heavy damage' });
     assert.equal(rej.status, 200);
     const v = (await nu.get(`/api/vacations/${vac.json.id}`)).json;
     assert.equal(v.vacation.status, 'rejected');
@@ -1043,7 +1052,7 @@ describe('allotment -> occupancy -> vacation -> clearance (the full chain)', () 
     assert.equal(v.clearances[1].status, 'pending');
     assert.equal(v.certificates.length, 0);
     // nothing further can be done, and the quarter is not freed
-    assert.equal((await as.electrical.post(`/api/vacations/${vac.json.id}/act`, { step: 'electrical', decision: 'approve' })).status, 422);
+    assert.equal((await as.power.post(`/api/vacations/${vac.json.id}/act`, { step: 'power', decision: 'approve', meter_reading: 1 })).status, 422);
     assert.equal((await as.clerk.get(`/api/quarters/${approve.json.allotments[0].quarter_id}`)).json.quarter.status, 'vacation_pending');
   });
 });
@@ -1111,17 +1120,17 @@ describe('retirement, reports, audit, notifications', () => {
 
   test('logout invalidates the session; deactivated users are locked out', async () => {
     const c = client();
-    await c.login('water@rqms.test');
+    await c.login('works@rqms.test');
     assert.equal((await c.get('/api/dashboard')).status, 200);
     assert.equal((await c.post('/api/auth/logout')).status, 200);
     assert.equal((await c.get('/api/dashboard')).status, 401);
 
-    const users = (await as.super.get('/api/admin/users?q=Water')).json.data;
+    const users = (await as.super.get('/api/admin/users?q=Works')).json.data;
     const water = users[0];
     const upd = await as.super.put(`/api/admin/users/${water.id}`, { name: water.name, email: water.email, is_active: false, roles: water.roles.map((x) => x.id) });
     assert.equal(upd.status, 200, upd.text);
-    assert.equal((await as.water.get('/api/dashboard')).status, 401, 'existing session is revoked');
-    const attempt = await client().post('/api/auth/login', { email: 'water@rqms.test', password: 'password' });
+    assert.equal((await as.works.get('/api/dashboard')).status, 401, 'existing session is revoked');
+    const attempt = await client().post('/api/auth/login', { email: 'works@rqms.test', password: 'password' });
     assert.equal(attempt.status, 422);
     assert.match(attempt.json.errors.email[0], /inactive/);
   });

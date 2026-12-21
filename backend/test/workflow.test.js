@@ -896,6 +896,48 @@ describe('allotment -> occupancy -> vacation -> clearance (the full chain)', () 
     assert.equal(v.vacation.current_step, 'clerk_inspection');
     assert.equal((await as.employee2.get(`/api/vacations/${vacationId}`)).status, 403);
 
+    // the Quarter Vacation Form + Inventory Form as a PDF: the owner and staff only
+    const vpdf = await as.employee.raw(`/api/vacations/${vacationId}/pdf`);
+    assert.equal(vpdf.status, 200);
+    assert.match(vpdf.headers.get('content-type'), /application\/pdf/);
+    assert.equal(Buffer.from(await vpdf.arrayBuffer()).subarray(0, 4).toString(), '%PDF');
+    assert.equal((await as.clerk.raw(`/api/vacations/${vacationId}/pdf`)).status, 200);
+    assert.equal((await as.employee2.raw(`/api/vacations/${vacationId}/pdf`)).status, 403);
+
+    // the forms of taking possession: Possession Slip + Identity Slip + Undertaking
+    const slipBody = (over = {}) => ({
+      possession_from: '2029-11-01', no_other_quarter: true, no_own_house: true, working_since: '2015-04-01', office_address: 'DRM Office, New Delhi',
+      bill_preparing_authority: 'SSE/Elect/NDLS', bill_unit_no: 'BU-77', pf_no: 'PF778899', aadhaar_no: '234567890124', relation: 'son',
+      hra_status: 'no_quarter', sub_incharge_name: 'Sh. R. K. Meena', undertaking_accepted: true, ...over,
+    });
+    const slipUrl = `/api/allotments/${allotmentId}/possession-form`;
+    const blank = (await as.employee.get(slipUrl)).json;
+    assert.equal(blank.submitted, false);
+    assert.equal(blank.editable, true);
+    assert.equal(blank.employee.name, 'Ravi Kumar');
+    assert.equal((await as.employee.raw(`${slipUrl}/pdf`)).status, 404, 'nothing to print before it is filled');
+    for (const [over, field] of [[{ no_own_house: false }, 'no_own_house'], [{ undertaking_accepted: false }, 'undertaking_accepted'], [{ aadhaar_no: '123' }, 'aadhaar_no'], [{ pf_no: '' }, 'pf_no'],
+      [{ hra_status: 'in_quarter' }, 'held_quarter_type'], [{ garage_no: 'G-5' }, 'garage_at'], [{ sub_incharge_name: '' }, 'sub_incharge_name']]) {
+      const r = await as.employee.put(slipUrl, slipBody(over));
+      assert.equal(r.status, 422, field);
+      assert.ok(r.json.errors[field], field);
+    }
+    assert.equal((await as.employee2.put(slipUrl, slipBody())).status, 403, 'only the allottee fills them');
+    assert.equal((await as.clerk.put(slipUrl, slipBody())).status, 403);
+    const saved = await as.employee.put(slipUrl, slipBody());
+    assert.equal(saved.status, 200, saved.text);
+    assert.equal((await as.employee.put(slipUrl, slipBody({ bill_unit_no: 'BU-78' }))).status, 200, 'can be corrected');
+    const after = (await as.clerk.get(slipUrl)).json;
+    assert.equal(after.submitted, true);
+    assert.equal(after.data.bill_unit_no, 'BU-78');
+    assert.equal(after.data.quarter.quarter_type, 'III');
+    assert.equal(after.editable, false, 'the clerk only reads');
+    const ppdf = await as.clerk.raw(`${slipUrl}/pdf`);
+    assert.equal(ppdf.status, 200);
+    const pbuf = Buffer.from(await ppdf.arrayBuffer());
+    assert.equal(pbuf.subarray(0, 4).toString(), '%PDF');
+    assert.equal((await as.employee2.raw(`${slipUrl}/pdf`)).status, 403);
+
     // the inspection step is the super admin's now, not the clerk's
     assert.equal((await as.super.get('/api/auth/me')).json.badges.clearances_for_me, 1);
     assert.equal((await as.clerk.get('/api/auth/me')).json.badges.clearances_for_me, 0);

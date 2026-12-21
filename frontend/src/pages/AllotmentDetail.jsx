@@ -72,6 +72,15 @@ export default function AllotmentDetail() {
                 <button className="btn-primary w-full" disabled={act.busy} onClick={run(() => api.post(`/allotments/${id}/possession`), 'Possession recorded; occupancy started.')}>Record possession</button>
               </Card>
             )}
+            {['accepted', 'possession_taken'].includes(a.status) && (isOwner || hasPermission('allotment.possession')) && (
+              <Card title="Possession forms" subtitle="Possession Slip · Identity Slip · Undertaking">
+                <p className="mb-3 text-sm text-slate-500">{isOwner ? 'Fill these forms, then print the PDF and submit it with your signatures.' : 'The forms filled in by the allottee.'}</p>
+                <div className="flex gap-2">
+                  <Link to={`/allotments/${id}/possession-form`} className="btn-ghost flex-1 text-center">{isOwner ? 'Fill / edit forms' : 'View forms'}</Link>
+                  <a href={`/api/allotments/${id}/possession-form/pdf`} target="_blank" rel="noreferrer" className="btn-ghost">PDF</a>
+                </div>
+              </Card>
+            )}
             <Card title="Vacation">
               {vac ? (
                 <Link to={`/vacations/${vac.id}`} className="flex items-center justify-between rounded-lg border border-edge px-3 py-2.5 text-sm hover:bg-canvas">

@@ -54,7 +54,10 @@ export default function VacationDetail() {
                       {' '}· {VACATION_TRIGGER_LABELS[v.trigger] ?? titleCase(v.trigger)} · vacate by {fmtDate(v.requested_vacation_date)}
                     </p>
                   </div>
-                  <Pill status={v.status} />
+                  <div className="flex items-center gap-2">
+                    <a href={`/api/vacations/${id}/pdf`} target="_blank" rel="noreferrer" className="btn-ghost btn-xs no-print" title="Vacation form and Inventory form as a PDF">PDF (2 forms)</a>
+                    <Pill status={v.status} />
+                  </div>
                 </div>
                 {v.reason && (
                   <div className="mt-4 rounded-lg bg-canvas px-4 py-3 text-sm text-rail">

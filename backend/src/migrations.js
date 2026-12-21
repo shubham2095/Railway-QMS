@@ -93,6 +93,17 @@ const LEGACY_WAITING_LIST_DDL = `CREATE TABLE legacy_waiting_list (
   KEY lwl_pf_index (pf_number)
 ) ENGINE=InnoDB`;
 
+const POSSESSION_SLIPS_DDL = `CREATE TABLE possession_slips (
+  id           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  allotment_id BIGINT UNSIGNED NOT NULL,
+  data         LONGTEXT NOT NULL,                 -- the Possession Slip + Identity Slip + Undertaking as submitted (JSON)
+  submitted_by BIGINT UNSIGNED NULL,
+  created_at   DATETIME NULL,
+  updated_at   DATETIME NULL,
+  UNIQUE KEY possession_slips_allotment_unique (allotment_id),
+  CONSTRAINT possession_slips_allotment_fk FOREIGN KEY (allotment_id) REFERENCES allotments (id) ON DELETE CASCADE
+) ENGINE=InnoDB`;
+
 const COLONY_PREFERENCES_DDL = `CREATE TABLE application_colony_preferences (
   id                     BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   quarter_application_id BIGINT UNSIGNED NOT NULL,
@@ -275,6 +286,7 @@ const MIGRATIONS = [
   createTable('application_colony_preferences', COLONY_PREFERENCES_DDL),
   createTable('legacy_waiting_list', LEGACY_WAITING_LIST_DDL),
   createTable('password_resets', PASSWORD_RESETS_DDL),
+  createTable('possession_slips', POSSESSION_SLIPS_DDL),
   addColumn('legacy_waiting_list', 'list_name', 'VARCHAR(60) NULL AFTER unit'),
   addColumn('legacy_waiting_list', 'staff_kind', 'VARCHAR(20) NULL AFTER list_name'),
   addColumn('legacy_waiting_list', 'present_accommodation', 'VARCHAR(255) NULL AFTER staff_kind'),

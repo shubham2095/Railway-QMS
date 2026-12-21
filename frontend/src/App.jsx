@@ -28,6 +28,7 @@ import Quarters from './pages/Quarters.jsx';
 import Reports from './pages/Reports.jsx';
 import Retirements from './pages/Retirements.jsx';
 import VacationDetail from './pages/VacationDetail.jsx';
+import PossessionForm from './pages/PossessionForm.jsx';
 import VacationForm from './pages/VacationForm.jsx';
 import Vacations from './pages/Vacations.jsx';
 import ApprovalQueue from './pages/ApprovalQueue.jsx';
@@ -108,6 +109,7 @@ export default function App() {
 
         <Route path="/allotments" element={<Allotments />} />
         <Route path="/allotments/:id" element={<AllotmentDetail />} />
+        <Route path="/allotments/:id/possession-form" element={<PossessionForm />} />
 
         <Route path="/vacations" element={<Vacations />} />
         <Route path="/vacations/new" element={<VacationForm />} />

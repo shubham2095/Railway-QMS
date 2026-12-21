@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { find, first, query } from '../db.js';
 import { ALL_STAFF_ROLES, CLEARANCE_STEPS, INVENTORY_CONDITIONS, INVENTORY_ITEMS, LEGACY_VACATION_TRIGGERS, STEP_FOR_ROLE, VACATION_TRIGGERS, VACATION_TRIGGER_LABELS, stepLabel } from '../domain.js';
 import { initiateVacation, actOnClearance } from '../services/vacations.js';
+import { buildVacationFormPdf } from '../services/formPdfs.js';
 import { DomainError, HttpError, aadhaarField, abortUnless, bool, idParam, optDate, optNum, optStr, reqDate, reqEnum, reqStr, validate } from '../utils/http.js';
 import { paginate } from '../utils/paginate.js';
 
@@ -163,6 +164,16 @@ router.post('/', async (req, res) => {
     id: vacation.id,
     message: `Vacation request ${vacation.reference_no} started. Clearance workflow initiated.`,
   });
+});
+
+// GET /api/vacations/:id/pdf - the Quarter Vacation Form + the Inventory Form as a PDF
+router.get('/:id/pdf', async (req, res) => {
+  const v = await loadVacation(req.params.id);
+  abortUnless(v.employee_profile_id === req.user.profile?.id || req.user.hasRole(...ALL_STAFF_ROLES));
+  const pdf = await buildVacationFormPdf({ vacation: v, form: v.form_data ? JSON.parse(v.form_data) : null, inventory: v.inventory ? JSON.parse(v.inventory) : null });
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `inline; filename="${v.reference_no}.pdf"`);
+  res.send(pdf);
 });
 
 // GET /api/vacations/:id

@@ -13,7 +13,7 @@ DROP TABLE IF EXISTS audit_logs, notification_logs, certificates, documents, app
     retirement_records, vacation_clearances, vacation_requests, occupancies,
     allotments, waiting_list_entries, quarter_applications, quarters,
     family_members, employee_profiles, permission_role, role_user,
-    permissions, roles, users, legacy_waiting_list, password_resets;
+    permissions, roles, users, legacy_waiting_list, password_resets, possession_slips;
 SET FOREIGN_KEY_CHECKS = 1;
 
 -- ---------------------------------------------------------------- users / RBAC
@@ -298,6 +298,18 @@ CREATE TABLE occupancies (
   CONSTRAINT occupancies_quarter_fk   FOREIGN KEY (quarter_id) REFERENCES quarters (id) ON DELETE CASCADE,
   CONSTRAINT occupancies_allotment_fk FOREIGN KEY (allotment_id) REFERENCES allotments (id) ON DELETE SET NULL,
   CONSTRAINT occupancies_profile_fk   FOREIGN KEY (employee_profile_id) REFERENCES employee_profiles (id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- ------------------------------------------------- Module 7: the forms of taking possession
+CREATE TABLE possession_slips (
+  id           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  allotment_id BIGINT UNSIGNED NOT NULL,
+  data         LONGTEXT NOT NULL,                 -- the Possession Slip + Identity Slip + Undertaking as submitted (JSON)
+  submitted_by BIGINT UNSIGNED NULL,
+  created_at   DATETIME NULL,
+  updated_at   DATETIME NULL,
+  UNIQUE KEY possession_slips_allotment_unique (allotment_id),
+  CONSTRAINT possession_slips_allotment_fk FOREIGN KEY (allotment_id) REFERENCES allotments (id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 -- ------------------------------------------------- Modules 8-9: vacation + clearance

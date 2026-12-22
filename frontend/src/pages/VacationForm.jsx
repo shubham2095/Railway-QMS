@@ -3,13 +3,13 @@ import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { useHeader } from '../components/Layout.jsx';
 import { Async, Card, ErrorBanner, Required } from '../components/ui.jsx';
 import { api } from '../lib/api.js';
-import { quarterTypeLabel } from '../lib/constants.js';
+import { QUARTER_TYPES, quarterTypeLabel } from '../lib/constants.js';
 import { fmtDate, todayIso } from '../lib/format.js';
 import { useAction, useApi } from '../lib/hooks.js';
 import { AADHAAR_MESSAGE, isValidAadhaar } from '../lib/validators.js';
 
 const EMPTY = {
-  allotment_id: '', trigger: '', requested_vacation_date: todayIso(), reason: '', allotted_on_account_of: '',
+  allotment_id: '', own_type: '', own_colony: '', own_number: '', trigger: '', requested_vacation_date: todayIso(), reason: '', allotted_on_account_of: '',
   no_unauthorized_construction: false, electric_checked_by: '', electric_checked_on: '',
   transfer_status: 'never', transferred_on: '', relieved_on: '', relieved_shift: '', retirement_date: '',
   office_address: '', bill_unit_no: '', bill_preparing_authority: '', pf_account_no: '', aadhaar_no: '', igl_noc: '', postal_address: '',
@@ -33,7 +33,10 @@ export default function VacationForm() {
     if (!q.data) return;
     setF((s) => ({
       ...s,
-      allotment_id: s.allotment_id || q.data.allotments[0]?.id || '',
+      allotment_id: s.allotment_id || q.data.allotments[0]?.id || (q.data.own_quarter ? 'own' : ''),
+      own_type: s.own_type || q.data.own_quarter?.quarter_type || '',
+      own_colony: s.own_colony || q.data.own_quarter?.colony_name || '',
+      own_number: s.own_number || q.data.own_quarter?.quarter_number || '',
       trigger: s.trigger || q.data.triggers[0]?.value || '',
       postal_address: s.postal_address || q.data.employee?.current_address || '',
     }));
@@ -45,35 +48,49 @@ export default function VacationForm() {
     if (!isValidAadhaar(f.aadhaar_no)) bad.aadhaar_no = [AADHAAR_MESSAGE];
     setLocalErr(Object.keys(bad).length ? { errors: bad } : null);
     if (Object.keys(bad).length) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
-    const res = await save.run(() => api.post('/vacations', f));
+    const { own_type, own_colony, own_number, ...rest } = f;
+    const body = f.allotment_id === 'own'
+      ? { ...rest, allotment_id: '', own_quarter: { quarter_type: own_type, colony_name: own_colony.trim(), quarter_number: own_number.trim() } }
+      : rest;
+    const res = await save.run(() => api.post('/vacations', body));
     if (res) navigate(`/vacations/${res.id}`, { state: { flash: res.message } });
   };
 
   return (
     <Async q={q}>
-      {({ allotments, triggers, employee }) => {
-        if (allotments.length === 0) {
-          return <Navigate to="/vacations" replace state={{ flash: 'You have no active allotment that can be vacated.' }} />;
+      {({ allotments, triggers, employee, own_quarter: ownQuarter }) => {
+        if (allotments.length === 0 && !ownQuarter) {
+          return <Navigate to="/vacations" replace state={{ flash: 'You have no quarter that can be vacated (no active allotment, and your profile does not name a government quarter).' }} />;
         }
-        const al = allotments.find((a) => String(a.id) === String(f.allotment_id)) ?? allotments[0];
+        const isOwn = f.allotment_id === 'own' || (allotments.length === 0 && !!ownQuarter);
+        const al = isOwn ? {} : (allotments.find((a) => String(a.id) === String(f.allotment_id)) ?? allotments[0]);
         return (
           <form onSubmit={submit} className="mx-auto max-w-3xl space-y-6">
             <ErrorBanner error={localErr ?? save.error} />
 
             <Card title="Quarter being vacated" subtitle="I have vacated Railway quarter ... which was allotted to me on account of ...">
               <div className="grid gap-4 sm:grid-cols-2">
-                {allotments.length > 1 && (
+                {allotments.length + (ownQuarter ? 1 : 0) > 1 && (
                   <div className="sm:col-span-2">
                     <label className="lbl">Quarter to vacate<Required /></label>
                     <select className="input" required value={f.allotment_id} onChange={set('allotment_id')}>
                       {allotments.map((a) => <option key={a.id} value={a.id}>{a.quarter_number} — {a.colony_name} ({a.allotment_order_no})</option>)}
+                      {ownQuarter && <option value="own">My present government quarter (from my profile)</option>}
                     </select>
                   </div>
                 )}
-                <Fixed label="Quarter No.">{al.quarter_number}</Fixed>
-                <Fixed label="Type">{al.quarter_type ? quarterTypeLabel(al.quarter_type) : ''}</Fixed>
-                <Fixed label="Railway Colony">{al.colony_name}</Fixed>
-                <Fixed label="Allotted on">{al.possession_date ? fmtDate(al.possession_date) : ''}</Fixed>
+                {isOwn ? (<>
+                  <div className="sm:col-span-2 rounded-lg bg-canvas px-4 py-3 text-xs text-rail">You named this government quarter in your profile. Check the details; the same clearance applies as for an allotted quarter.</div>
+                  <div><label className="lbl" htmlFor="own_number">Quarter No.<Required /></label><input id="own_number" className="input" required maxLength={50} value={f.own_number} onChange={set('own_number')} /></div>
+                  <div><label className="lbl" htmlFor="own_type">Type<Required /></label>
+                    <select id="own_type" className="input" required value={f.own_type} onChange={set('own_type')}><option value="">Select…</option>{QUARTER_TYPES.map((t) => <option key={t} value={t}>{quarterTypeLabel(t)}</option>)}</select></div>
+                  <div className="sm:col-span-2"><label className="lbl" htmlFor="own_colony">Railway Colony<Required /></label><input id="own_colony" className="input" required maxLength={255} value={f.own_colony} onChange={set('own_colony')} /></div>
+                </>) : (<>
+                  <Fixed label="Quarter No.">{al.quarter_number}</Fixed>
+                  <Fixed label="Type">{al.quarter_type ? quarterTypeLabel(al.quarter_type) : ''}</Fixed>
+                  <Fixed label="Railway Colony">{al.colony_name}</Fixed>
+                  <Fixed label="Allotted on">{al.possession_date ? fmtDate(al.possession_date) : ''}</Fixed>
+                </>)}
                 <div className="sm:col-span-2">
                   <label className="lbl" htmlFor="allotted_on_account_of">Allotted to me on account of<Required /></label>
                   <input id="allotted_on_account_of" className="input" required maxLength={255} value={f.allotted_on_account_of} onChange={set('allotted_on_account_of')} placeholder="e.g. regular allotment, medical ground, transfer" />

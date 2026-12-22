@@ -1058,6 +1058,61 @@ describe('allotment -> occupancy -> vacation -> clearance (the full chain)', () 
   });
 });
 
+describe('vacating the government quarter named in the profile', () => {
+  test('an employee who lives in a government quarter (no allotment in the system) vacates it through the same clearance', async () => {
+    const e2 = as.employee2;
+    const profile = async (set) => pool.query(`UPDATE employee_profiles SET ${set} WHERE employee_id = 'EMP1002'`);
+    const own = (over = {}) => ({ quarter_type: 'II', colony_name: 'Railway Colony Z', quarter_number: 'Z-9', ...over });
+    try {
+      // a private address: nothing to vacate
+      assert.equal((await e2.get('/api/vacations/options')).json.own_quarter, null);
+      assert.equal((await e2.post('/api/vacations', { ...vacationForm(), own_quarter: own() })).status, 403);
+
+      await profile("address_type = 'govt_quarter', quarter_type = 'II', quarter_colony = 'Railway Colony Z', quarter_number = 'Z-9'");
+      const opts = (await e2.get('/api/vacations/options')).json;
+      assert.deepEqual(opts.own_quarter, { quarter_type: 'II', colony_name: 'Railway Colony Z', quarter_number: 'Z-9' });
+      assert.equal((await e2.post('/api/vacations', vacationForm())).status, 422, 'a quarter has to be chosen');
+      assert.equal((await e2.post('/api/vacations', { ...vacationForm(), own_quarter: own({ quarter_type: 'IX' }) })).status, 422);
+      const made = await e2.post('/api/vacations', { ...vacationForm(), own_quarter: own() });
+      assert.equal(made.status, 201, made.text);
+      assert.equal((await e2.post('/api/vacations', { ...vacationForm(), own_quarter: own() })).status, 422, 'one open request for it');
+      assert.equal((await e2.get('/api/vacations/options')).json.own_quarter, null);
+
+      const v = (await e2.get(`/api/vacations/${made.json.id}`)).json;
+      assert.equal(v.quarter.quarter_number, 'Z-9');
+      assert.equal(v.quarter.id, null, 'not in the quarter master');
+      assert.equal(v.allotment, null);
+      assert.equal(v.form.colony_name, 'Railway Colony Z');
+      assert.equal(v.form.declared_in_profile, true);
+      assert.deepEqual(v.clearances.map((c) => c.step), ['works', 'power', 'estate']);
+      assert.equal((await e2.raw(`/api/vacations/${made.json.id}/pdf`)).status, 200);
+      assert.ok((await as.works.get('/api/vacations?mine_to_action=1')).json.data.some((r) => r.id === made.json.id && r.quarter_number === 'Z-9'));
+
+      // rejected at the inspection: she may apply again, this time for a quarter that is in the quarter master
+      assert.equal((await as.works.post(`/api/vacations/${made.json.id}/act`, { step: 'works', decision: 'reject', remarks: 'x' })).status, 200);
+      const [[qm]] = await pool.query("SELECT id, quarter_number, colony_name, quarter_type FROM quarters WHERE status = 'vacant' ORDER BY id DESC LIMIT 1");
+      await pool.query("UPDATE quarters SET status = 'occupied' WHERE id = ?", [qm.id]);
+      await profile(`quarter_type = '${qm.quarter_type}', quarter_colony = '${qm.colony_name}', quarter_number = '${qm.quarter_number}'`);
+      const again = await e2.post('/api/vacations', { ...vacationForm(), own_quarter: { quarter_type: qm.quarter_type, colony_name: qm.colony_name, quarter_number: qm.quarter_number } });
+      assert.equal(again.status, 201, again.text);
+      assert.equal((await e2.get(`/api/vacations/${again.json.id}`)).json.quarter.id, qm.id, 'linked to the quarter master');
+      assert.equal((await pool.query('SELECT status FROM quarters WHERE id = ?', [qm.id]))[0][0].status, 'vacation_pending');
+
+      const act = (who, step, extra = {}) => as[who].post(`/api/vacations/${again.json.id}/act`, { step, decision: 'approve', ...extra });
+      assert.equal((await act('works', 'works', { inventory: inventoryOk() })).status, 200);
+      assert.equal((await act('power', 'power', { meter_reading: 10, dues_amount: 0 })).status, 200);
+      assert.equal((await act('super', 'estate', { keys_received: true })).status, 200);
+      const done = (await e2.get(`/api/vacations/${again.json.id}`)).json;
+      assert.equal(done.vacation.status, 'completed');
+      assert.equal(done.certificates.length, 4);
+      assert.equal((await pool.query('SELECT status FROM quarters WHERE id = ?', [qm.id]))[0][0].status, 'vacant', 'the quarter is free again');
+    } finally {
+      await pool.query("DELETE FROM vacation_requests WHERE employee_profile_id = (SELECT id FROM employee_profiles WHERE employee_id = 'EMP1002') AND allotment_id IS NULL");
+      await profile("address_type = 'private', quarter_type = NULL, quarter_colony = NULL, quarter_number = NULL");
+    }
+  });
+});
+
 describe('retirement, reports, audit, notifications', () => {
   test('upcoming retirees, record retirement, retention cycle accrues overstay penalty', async () => {
     // make Meena retire 10 days ago, with a 5-day retention so she is overstaying

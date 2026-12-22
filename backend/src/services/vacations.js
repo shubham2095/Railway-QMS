@@ -8,16 +8,30 @@ import { audit, subject } from './audit.js';
 import { generateCertificate } from './certificates.js';
 import { notify } from './notifications.js';
 
-/** Module 8 - raise a vacation request and initialise the clearance workflow. */
+/**
+ * The government quarter an employee named in the profile (Govt. Quarter in Delhi), or null. A gazetted employee only names the type.
+ * Such a quarter is not an allotment of this system, but its holder vacates it through the same clearance.
+ */
+export function govtQuarterOfProfile(profile) {
+  if (profile.address_type === 'govt_quarter') {
+    return { quarter_type: profile.quarter_type ?? '', colony_name: profile.quarter_colony ?? '', quarter_number: profile.quarter_number ?? '' };
+  }
+  let od = null;
+  try { od = profile.officer_data ? JSON.parse(profile.officer_data) : null; } catch { od = null; }
+  if (od?.residence === 'govt_quarter') return { quarter_type: od.current_quarter_type ?? '', colony_name: '', quarter_number: '' };
+  return null;
+}
+
+/** Module 8 - raise a vacation request and initialise the clearance workflow. allotment is null for the quarter named in the profile. */
 export function initiateVacation(allotment, data) {
   return transaction(async () => {
     const steps = config.rqms.vacationClearanceSteps;
 
     const id = await insert('vacation_requests', {
       reference_no: `VAC-${compactDate()}-${randomUpper(4)}`,
-      allotment_id: allotment.id,
-      quarter_id: allotment.quarter_id,
-      employee_profile_id: allotment.employee_profile_id,
+      allotment_id: allotment?.id ?? null,
+      quarter_id: allotment?.quarter_id ?? data.quarter_id ?? null,
+      employee_profile_id: allotment?.employee_profile_id ?? data.employee_profile_id,
       trigger: data.trigger,
       requested_vacation_date: data.requested_vacation_date,
       reason: data.reason ?? null,
@@ -35,7 +49,9 @@ export function initiateVacation(allotment, data) {
       });
     }
 
-    await update('quarters', allotment.quarter_id, { status: 'vacation_pending' });
+    const quarterId = allotment?.quarter_id ?? data.quarter_id;
+    // a quarter of the master that was occupied outside the system is marked as being vacated too
+    if (quarterId && (allotment || (await find('quarters', quarterId))?.status === 'occupied')) await update('quarters', quarterId, { status: 'vacation_pending' });
     await audit('vacation.initiate', subject('vacation_request', id), 'Vacation workflow started');
     return find('vacation_requests', id);
   });
@@ -135,12 +151,16 @@ export function actOnClearance(vacation, step, actor, approve, data = {}) {
 async function completeVacation(vacation, actor) {
   const today = todayStr();
   await update('vacation_requests', vacation.id, { status: 'completed', current_step: null, completed_at: nowStr() });
-  await update('allotments', vacation.allotment_id, { status: 'vacated', vacated_on: today });
-  await update('quarters', vacation.quarter_id, { status: 'vacant', current_occupant_id: null });
-  await update('employee_profiles', vacation.employee_profile_id, { has_active_allotment: 0 });
-
-  const occupancies = await query('SELECT id FROM occupancies WHERE allotment_id = ?', [vacation.allotment_id]);
-  for (const occ of occupancies) await update('occupancies', occ.id, { is_current: 0, end_date: today });
+  if (vacation.allotment_id) {
+    await update('allotments', vacation.allotment_id, { status: 'vacated', vacated_on: today });
+    await update('quarters', vacation.quarter_id, { status: 'vacant', current_occupant_id: null });
+    await update('employee_profiles', vacation.employee_profile_id, { has_active_allotment: 0 });
+    const occupancies = await query('SELECT id FROM occupancies WHERE allotment_id = ?', [vacation.allotment_id]);
+    for (const occ of occupancies) await update('occupancies', occ.id, { is_current: 0, end_date: today });
+  } else if (vacation.quarter_id && (await find('quarters', vacation.quarter_id))?.status === 'vacation_pending') {
+    // the quarter named in the profile (found in the quarter master): it is free again
+    await update('quarters', vacation.quarter_id, { status: 'vacant', current_occupant_id: null });
+  }
 
   // Module 11 - auto-generate clearance documents.
   for (const type of ['vacation_noc', 'no_due_certificate', 'handover_certificate']) {

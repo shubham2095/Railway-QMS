@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { find, first, query } from '../db.js';
-import { ALL_STAFF_ROLES, CLEARANCE_STEPS, INVENTORY_CONDITIONS, INVENTORY_ITEMS, LEGACY_VACATION_TRIGGERS, STEP_FOR_ROLE, VACATION_TRIGGERS, VACATION_TRIGGER_LABELS, stepLabel } from '../domain.js';
+import { govtQuarterOfProfile } from '../services/vacations.js';
+import { ALL_STAFF_ROLES, CLEARANCE_STEPS, QUARTER_TYPES, INVENTORY_CONDITIONS, INVENTORY_ITEMS, LEGACY_VACATION_TRIGGERS, STEP_FOR_ROLE, VACATION_TRIGGERS, VACATION_TRIGGER_LABELS, stepLabel } from '../domain.js';
 import { initiateVacation, actOnClearance } from '../services/vacations.js';
 import { buildVacationFormPdf } from '../services/formPdfs.js';
 import { DomainError, HttpError, aadhaarField, abortUnless, bool, idParam, optDate, optNum, optStr, reqDate, reqEnum, reqStr, validate } from '../utils/http.js';
@@ -9,13 +10,22 @@ import { paginate } from '../utils/paginate.js';
 
 const router = Router();
 
+const norm = (x) => String(x ?? '').trim().toLowerCase();
+const sameQuarter = (a, b) => norm(a.quarter_number) === norm(b.quarter_number) && norm(a.colony_name) === norm(b.colony_name);
+
 const myStepOf = (u) => Object.entries(STEP_FOR_ROLE).find(([role]) => u.hasRole(role))?.[1] ?? null;
 
 // The Quarter Vacation Form (Delhi Area Allotment Committee). The employee's own details (name, designation, pay, dates, HRMS ID,
 // mobile, e-mail) are taken from the profile and kept with the request as they were on the day.
 const createSchema = z
   .object({
-    allotment_id: z.coerce.number({ error: 'The allotment id field is required.' }).int().min(1),
+    // either an allotment of the system ... or the government quarter the employee named in the profile (not in the system's allotments)
+    allotment_id: z.preprocess((v) => (v === '' || v === null ? undefined : v), z.coerce.number().int().min(1).optional()),
+    own_quarter: z.preprocess((v) => (v === '' || v === null ? undefined : v), z.object({
+      quarter_type: reqEnum('quarter type', QUARTER_TYPES),
+      colony_name: reqStr('colony', 255),
+      quarter_number: reqStr('quarter number', 50),
+    }).optional()),
     trigger: reqEnum('reason of vacation', [...VACATION_TRIGGERS, ...LEGACY_VACATION_TRIGGERS]),
     requested_vacation_date: reqDate('date of vacation'),
     reason: optStr('reason', 1000),
@@ -38,6 +48,8 @@ const createSchema = z
   })
   .superRefine((d, ctx) => {
     const need = (field, label) => { if (!d[field]) ctx.addIssue({ code: 'custom', path: [field], message: `The ${label} field is required.` }); };
+    if (!d.allotment_id && !d.own_quarter) ctx.addIssue({ code: 'custom', path: ['allotment_id'], message: 'Choose the quarter you are vacating.' });
+    if (d.allotment_id && d.own_quarter) ctx.addIssue({ code: 'custom', path: ['allotment_id'], message: 'Choose one quarter only.' });
     if (!d.no_unauthorized_construction) ctx.addIssue({ code: 'custom', path: ['no_unauthorized_construction'], message: 'Certify that no un-authorized construction was made in, around or adjoining the quarter.' });
     if (d.transfer_status === 'transferred') { need('transferred_on', 'date of transfer'); need('relieved_on', 'date of relief'); need('relieved_shift', 'FN / AN'); }
     if (d.trigger === 'eviction') need('reason', 'reason of vacation');
@@ -91,9 +103,9 @@ router.get('/', async (req, res) => {
   const result = await paginate(req, {
     perPage: 15,
     select: `v.id, v.reference_no, v.trigger, v.requested_vacation_date, v.status, v.current_step,
-             q.quarter_number, u.name AS employee_name`,
+             COALESCE(q.quarter_number, JSON_UNQUOTE(JSON_EXTRACT(v.form_data, '$.quarter_number'))) AS quarter_number, u.name AS employee_name`,
     from: `vacation_requests v
-           JOIN quarters q ON q.id = v.quarter_id
+           LEFT JOIN quarters q ON q.id = v.quarter_id
            JOIN employee_profiles p ON p.id = v.employee_profile_id
            JOIN users u ON u.id = p.user_id`,
     where,
@@ -117,8 +129,17 @@ router.get('/options', async (req, res) => {
         [profile.id],
       )
     : [];
+  // the government quarter named in the profile, when the system has no allotment for it (the employee already lived there)
+  let ownQuarter = null;
+  const declared = profile ? govtQuarterOfProfile(profile) : null;
+  if (declared) {
+    const clash = declared.quarter_number && allotments.some((a) => sameQuarter(a, declared));
+    const open = await first('SELECT id FROM vacation_requests WHERE employee_profile_id = ? AND allotment_id IS NULL AND status <> ?', [profile.id, 'rejected']);
+    if (!clash && !open) ownQuarter = declared;
+  }
   res.json({
     allotments,
+    own_quarter: ownQuarter,
     triggers: VACATION_TRIGGERS.map((t) => ({ value: t, label: VACATION_TRIGGER_LABELS[t] })),
     employee: profile && {
       name: req.user.name, father_name: profile.father_name, designation: profile.designation, department: profile.department,
@@ -133,26 +154,46 @@ router.post('/', async (req, res) => {
   const profile = req.user.profile;
   const data = validate(createSchema, req.body);
 
-  const allotment = await find('allotments', data.allotment_id);
-  if (!allotment) throw new DomainError('The selected allotment is invalid.', 'allotment_id');
-  abortUnless(allotment.employee_profile_id === profile?.id);
-  if (!['possession_taken', 'accepted'].includes(allotment.status)) {
-    throw new DomainError('This allotment cannot be vacated.', 'allotment_id');
-  }
-  if (await first('SELECT id FROM vacation_requests WHERE allotment_id = ?', [allotment.id])) {
-    throw new DomainError('A vacation request already exists for this allotment.', 'allotment_id');
+  let allotment = null;
+  let quarter = null;
+  if (data.allotment_id) {
+    allotment = await find('allotments', data.allotment_id);
+    if (!allotment) throw new DomainError('The selected allotment is invalid.', 'allotment_id');
+    abortUnless(allotment.employee_profile_id === profile?.id);
+    if (!['possession_taken', 'accepted'].includes(allotment.status)) {
+      throw new DomainError('This allotment cannot be vacated.', 'allotment_id');
+    }
+    if (await first('SELECT id FROM vacation_requests WHERE allotment_id = ?', [allotment.id])) {
+      throw new DomainError('A vacation request already exists for this allotment.', 'allotment_id');
+    }
+    quarter = await find('quarters', allotment.quarter_id);
+  } else {
+    // a government quarter the employee named in the profile
+    abortUnless(profile && govtQuarterOfProfile(profile), 403, 'Your profile does not say that you live in a government quarter.');
+    if (await first('SELECT id FROM vacation_requests WHERE employee_profile_id = ? AND allotment_id IS NULL AND status <> ?', [profile.id, 'rejected'])) {
+      throw new DomainError('A vacation request for your present quarter already exists.', 'own_quarter');
+    }
+    const oq = data.own_quarter;
+    // the same quarter in the quarter master (when it is there) is the one that is freed at the end
+    quarter = await first('SELECT * FROM quarters WHERE quarter_number = ? AND colony_name = ? AND quarter_type = ? LIMIT 1', [oq.quarter_number, oq.colony_name, oq.quarter_type]);
+    if (quarter) {
+      const held = await first("SELECT employee_profile_id FROM allotments WHERE quarter_id = ? AND status IN ('accepted', 'possession_taken')", [quarter.id]);
+      if (held) {
+        throw new DomainError(held.employee_profile_id === profile.id ? 'This quarter was allotted to you through the system: vacate it from your allotment.' : 'This quarter is allotted to somebody else in the system. Please meet the Quarter Clerk.', 'own_quarter');
+      }
+    }
   }
 
   // the form as submitted: what the employee typed + their details from the profile as they are today
-  const quarter = await find('quarters', allotment.quarter_id);
-  const { allotment_id, trigger, requested_vacation_date, reason, ...entered } = data;
+  const { allotment_id, own_quarter, trigger, requested_vacation_date, reason, ...entered } = data;
   const formData = {
     ...entered,
-    quarter_number: quarter?.quarter_number ?? null,
-    quarter_type: quarter?.quarter_type ?? null,
-    colony_name: quarter?.colony_name ?? null,
-    allotment_order_no: allotment.allotment_order_no,
-    allotted_on: allotment.possession_date ?? null,
+    quarter_number: quarter?.quarter_number ?? own_quarter?.quarter_number ?? null,
+    quarter_type: quarter?.quarter_type ?? own_quarter?.quarter_type ?? null,
+    colony_name: quarter?.colony_name ?? own_quarter?.colony_name ?? null,
+    allotment_order_no: allotment?.allotment_order_no ?? null,
+    allotted_on: allotment?.possession_date ?? null,
+    declared_in_profile: !allotment,
     employee: {
       name: req.user.name, father_name: profile.father_name, designation: profile.designation, department: profile.department,
       grade_pay: profile.grade_pay, pay_level: profile.pay_level, date_of_birth: profile.date_of_birth,
@@ -160,7 +201,7 @@ router.post('/', async (req, res) => {
       hrms_id: profile.hrms_id, mobile: req.user.mobile, email: req.user.email,
     },
   };
-  const vacation = await initiateVacation(allotment, { trigger, requested_vacation_date, reason, form_data: formData });
+  const vacation = await initiateVacation(allotment, { trigger, requested_vacation_date, reason, form_data: formData, employee_profile_id: profile.id, quarter_id: quarter?.id ?? null });
   res.status(201).json({
     id: vacation.id,
     message: `Vacation request ${vacation.reference_no} started. Clearance workflow initiated.`,
@@ -183,9 +224,9 @@ router.get('/:id', async (req, res) => {
   const isOwner = v.employee_profile_id === req.user.profile?.id;
   abortUnless(isOwner || req.user.hasRole(...ALL_STAFF_ROLES));
 
-  const quarter = await find('quarters', v.quarter_id);
+  const quarter = v.quarter_id ? await find('quarters', v.quarter_id) : null;
   const owner = await first('SELECT u.name FROM employee_profiles p JOIN users u ON u.id = p.user_id WHERE p.id = ?', [v.employee_profile_id]);
-  const allotment = await first('SELECT id, allotment_order_no FROM allotments WHERE id = ?', [v.allotment_id]);
+  const allotment = v.allotment_id ? await first('SELECT id, allotment_order_no FROM allotments WHERE id = ?', [v.allotment_id]) : null;
   const clearances = await query(
     `SELECT c.*, u.name AS handler_name FROM vacation_clearances c
        LEFT JOIN users u ON u.id = c.handled_by WHERE c.vacation_request_id = ? ORDER BY c.sequence`,
@@ -207,7 +248,7 @@ router.get('/:id', async (req, res) => {
     },
     form: v.form_data ? JSON.parse(v.form_data) : null, // the Quarter Vacation Form as submitted
     inventory: v.inventory ? JSON.parse(v.inventory) : null, // the Inventory Form (once the quarter is inspected)
-    quarter: quarter && { id: quarter.id, quarter_number: quarter.quarter_number },
+    quarter: quarter ? { id: quarter.id, quarter_number: quarter.quarter_number } : { id: null, quarter_number: v.form_data ? JSON.parse(v.form_data).quarter_number ?? null : null },
     allotment,
     clearances: clearances.map((c) => ({
       ...c,

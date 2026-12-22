@@ -316,8 +316,8 @@ CREATE TABLE possession_slips (
 CREATE TABLE vacation_requests (
   id                      BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   reference_no            VARCHAR(255) NOT NULL,
-  allotment_id            BIGINT UNSIGNED NOT NULL,
-  quarter_id              BIGINT UNSIGNED NOT NULL,
+  allotment_id            BIGINT UNSIGNED NULL,         -- NULL: the quarter the employee named in the profile (not an allotment of the system)
+  quarter_id              BIGINT UNSIGNED NULL,         -- NULL: that quarter is not in the quarter master
   employee_profile_id     BIGINT UNSIGNED NOT NULL,
   `trigger`               VARCHAR(255) NOT NULL,       -- retirement|transfer|death|eviction (older: resignation|voluntary)
   requested_vacation_date DATE NOT NULL,

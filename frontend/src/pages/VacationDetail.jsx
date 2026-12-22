@@ -52,7 +52,7 @@ export default function VacationDetail() {
                   <div>
                     <p className="mono text-lg font-semibold text-ink">{v.reference_no}</p>
                     <p className="mt-1 text-sm text-slate-500">
-                      Quarter <Link to={`/quarters/${quarter.id}`} className="mono text-rail hover:underline">{quarter.quarter_number}</Link>
+                      Quarter {quarter.id ? <Link to={`/quarters/${quarter.id}`} className="mono text-rail hover:underline">{quarter.quarter_number}</Link> : <span className="mono text-ink">{quarter.quarter_number}</span>}
                       {' '}· {VACATION_TRIGGER_LABELS[v.trigger] ?? titleCase(v.trigger)} · vacate by {fmtDate(v.requested_vacation_date)}
                     </p>
                   </div>
@@ -170,7 +170,7 @@ export default function VacationDetail() {
               <Card title="Summary">
                 <dl className="space-y-3 text-sm">
                   <div className="flex justify-between"><dt className="text-slate-400">Allottee</dt><dd className="text-ink">{v.employee_name}</dd></div>
-                  <div className="flex justify-between"><dt className="text-slate-400">Allotment</dt><dd>{allotment ? <Link to={`/allotments/${allotment.id}`} className="mono text-rail hover:underline">{allotment.allotment_order_no}</Link> : '—'}</dd></div>
+                  <div className="flex justify-between"><dt className="text-slate-400">Allotment</dt><dd>{allotment ? <Link to={`/allotments/${allotment.id}`} className="mono text-rail hover:underline">{allotment.allotment_order_no}</Link> : <span className="text-slate-500">Quarter named in profile</span>}</dd></div>
                   {v.keys_received_on && <div className="flex justify-between"><dt className="text-slate-400">Keys received</dt><dd className="text-ink">{fmtDate(v.keys_received_on)}</dd></div>}
                   <div className="flex justify-between"><dt className="text-slate-400">Current step</dt><dd className="text-ink">{v.current_step_label ?? '—'}</dd></div>
                 </dl>

@@ -338,6 +338,18 @@ const MIGRATIONS = [
       return res.affectedRows > 0;
     },
   },
+  {
+    // a government quarter named in the profile can be vacated too: no allotment (and perhaps no quarter master row) behind the request
+    name: 'vacation_requests: allotment_id and quarter_id may be empty',
+    async run() {
+      let changed = false;
+      for (const col of ['allotment_id', 'quarter_id']) {
+        const nullable = await scalar("SELECT IS_NULLABLE FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'vacation_requests' AND column_name = ?", [col]);
+        if (nullable === 'NO') { await query(`ALTER TABLE vacation_requests MODIFY ${col} BIGINT UNSIGNED NULL`); changed = true; }
+      }
+      return changed;
+    },
+  },
   addColumn('vacation_requests', 'keys_received_on', 'DATE NULL AFTER current_step'),
   {
     // The vacation procedure is SSE/Works -> SSE/Power -> SSE/Estate (replaces the five-level chain): the Electrical and Water

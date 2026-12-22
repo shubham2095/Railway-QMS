@@ -28,11 +28,18 @@ function para(doc, parts, opts = {}) {
   parts.forEach((p, i) => {
     const last = i === parts.length - 1;
     const o = { continued: !last, underline: false, ...(i === 0 ? { lineGap: 3, ...opts } : {}) };
-    if (typeof p === 'string') doc.fillColor(INK).font('Helvetica').fontSize(opts.size ?? 10.5).text(p, o);
-    else doc.fillColor(INK).font('Helvetica-Bold').fontSize(opts.size ?? 10.5).text(String(p.v ?? '').trim() || '______________', { ...o, underline: true });
+    if (typeof p === 'string') {
+      doc.fillColor(INK).font('Helvetica').fontSize(opts.size ?? 10.5);
+      // pdfkit drops the blank that starts a piece of text after an underlined value: print the blank on its own
+      if (i > 0 && typeof parts[i - 1] !== 'string' && /^[ A-Za-z0-9(]/.test(p)) { doc.text(' ', { continued: true, underline: false }); doc.text(p.replace(/^ /, ''), o); } else doc.text(p, o);
+    } else doc.fillColor(INK).font('Helvetica-Bold').fontSize(opts.size ?? 10.5).text(String(p.v ?? '').trim() || '______________', { ...o, underline: true });
   });
 }
 /** "1. Label: value" line. */
+/** " at Railway Colony " unless the colony's own name already says so ("Railway Colony A"). */
+const atColony = (name) => (/colony/i.test(String(name ?? '')) ? ' at ' : ' at Railway Colony ');
+/** " Railway colony" after a colony name, unless the name already says colony. */
+const rc = (name) => (/colony/i.test(String(name ?? '')) ? '' : ' Railway colony');
 const field = (doc, label, value, extra) => para(doc, [`${label} `, { v: value }, ...(extra ?? [])], { lineGap: 5 });
 
 function letterhead(doc, title, subtitle) {
@@ -61,13 +68,13 @@ export function buildVacationFormPdf({ vacation, form, inventory }) {
   letterhead(doc, 'QUARTER VACATION FORM', `Request ${vacation.reference_no}`);
   doc.fillColor(INK).font('Helvetica').fontSize(10.5).text('To,\nThe Secretary\nDelhi Area Allotment Committee, DRM\'s Office, New Delhi.\n\nSir,', { lineGap: 2 });
   doc.moveDown(0.6);
-  para(doc, ['I have vacated Railway quarter No. ', { v: f.quarter_number }, ', type- ', { v: typeText(f.quarter_type) }, ' at Railway Colony ', { v: f.colony_name },
+  para(doc, ['I have vacated Railway quarter No. ', { v: f.quarter_number }, ', type- ', { v: typeText(f.quarter_type) }, atColony(f.colony_name), { v: f.colony_name },
     ' on ', { v: dmy(vacation.requested_vacation_date) }, ' which was allotted to me on account of ', { v: f.allotted_on_account_of }, ' and now I am vacating this Railway quarter due to Retirement / Transfer / Death / Eviction court cases. Please give your reason of vacation as mentioned above ',
     { v: `${VACATION_TRIGGER_LABELS[vacation.trigger] ?? vacation.trigger}${vacation.reason ? ` - ${vacation.reason}` : ''}` }, '.'], { align: 'justify' });
   doc.moveDown(0.4);
   doc.fillColor(INK).font('Helvetica-Oblique').fontSize(10.5).text(`"I certify that I have not made any un-authorized construction in/around or adjoining the quarter."${f.no_unauthorized_construction ? '  [certified]' : ''}`);
   doc.moveDown(0.4);
-  para(doc, ['Please arrange to take vacant physical possession of above noted Railway Flat/Quarter No. ', { v: f.quarter_number }, ' at Railway Colony ', { v: f.colony_name },
+  para(doc, ['Please arrange to take vacant physical possession of above noted Railway Flat/Quarter No. ', { v: f.quarter_number }, atColony(f.colony_name), { v: f.colony_name },
     '. I have got removed/checked Electric Meter & Electrical fittings & fixtures provided in the Railway Flat/Quarter by the Electric staff of SSE/P.S./N. Railway ', { v: f.electric_checked_by }, ' on ', { v: dmy(f.electric_checked_on) },
     '. ', ...(f.transfer_status === 'transferred'
       ? ['I was transferred out of Delhi Area on ', { v: dmy(f.transferred_on) }, ' and relieved from my office on ', { v: dmy(f.relieved_on) }, ` ${f.relieved_shift ?? ''}.`]
@@ -90,7 +97,7 @@ export function buildVacationFormPdf({ vacation, form, inventory }) {
   // ---- page 2: the Inventory Form
   doc.addPage();
   letterhead(doc, 'INVENTORY FORM', 'DELHI AREA HOUSING COMMITTEE, NEW DELHI');
-  para(doc, ['List of Fittings and Fixtures at the time of Occupation / Vacation of Railway Quarter Number ', { v: f.quarter_number }, ' at Railway Colony ', { v: f.colony_name }, ' by Sh./Smt./Km. ', { v: upper(e.name) }, ' S/o, D/o, W/o ', { v: upper(e.father_name) }, ' Designation ', { v: e.designation }], { size: 9.5 });
+  para(doc, ['List of Fittings and Fixtures at the time of Occupation / Vacation of Railway Quarter Number ', { v: f.quarter_number }, atColony(f.colony_name), { v: f.colony_name }, ' by Sh./Smt./Km. ', { v: upper(e.name) }, ' S/o, D/o, W/o ', { v: upper(e.father_name) }, ' Designation ', { v: e.designation }], { size: 9.5 });
   doc.moveDown(0.3);
   doc.fillColor(INK).font('Helvetica').fontSize(8.5).text('(i) No unauthorized construction/structure and addition / alteration / modification has been built in the above said Railway Quarter.   (ii) Quarter is in good condition and there is no danger to the structure.   (iii) NOC from IGL for disconnection of GAS is duly attached.');
   doc.moveDown(0.5);
@@ -142,7 +149,7 @@ export function buildPossessionPdf({ slip, allotment }) {
   doc.moveDown(0.5);
   para(doc, ['Sub: ', { v: 'Permanent allotment of Railway Quarter in Delhi Area.' }]);
   doc.moveDown(0.3);
-  para(doc, ['I have taken over physical possession of Railway Quarter / Flat No. ', { v: q.quarter_number }, ' type- ', { v: typeText(q.quarter_type) }, ' at Railway colony ', { v: q.colony_name },
+  para(doc, ['I have taken over physical possession of Railway Quarter / Flat No. ', { v: q.quarter_number }, ' type- ', { v: typeText(q.quarter_type) }, /colony/i.test(q.colony_name ?? '') ? ' at ' : ' at Railway colony ', { v: q.colony_name },
     ' from ', { v: dmy(s.possession_from) }, ' with complete fittings & fixtures as allotted to me vide Delhi Area Allotment Committee, Northern Railway New Delhi vide Letter No. ', { v: s.letter_no }, ' dated ', { v: dmy(s.letter_date) }, '.'], { align: 'justify' });
   doc.moveDown(0.3);
   doc.font('Helvetica-Bold').fontSize(10.5).text("It's CERTIFIED THAT:-", { underline: true });
@@ -150,7 +157,7 @@ export function buildPossessionPdf({ slip, allotment }) {
   para(doc, ['(i)   I am not in occupation of any Railway Quarter and have not built any unauthorized hut / construction on any Railway land in Delhi area and its adjoining municipalities.', s.no_other_quarter ? '  [certified]' : ''], { align: 'justify' });
   para(doc, ['(ii)  I am in occupation of Motor Garage/Scooter Garage No. ', { v: s.garage_no }, ' at ', { v: s.garage_at }, ' w.e.f. ', { v: dmy(s.garage_since) }, '.']);
   para(doc, ['(iii) I have no own house in my name within Delhi Area or its adjoining Municipalities as per Railway Board Circular / letter No. 289-W/C/III dated 04-10-1975 and DRM / DLI letter dated 10-10-1975.', s.no_own_house ? '  [certified]' : ''], { align: 'justify' });
-  para(doc, ['(iv)  I will vacate Railway Quarter No. ', { v: s.vacate_quarter_no }, ' at ', { v: s.vacate_colony }, ' Railway colony and make over its vacant physical possession to your office and obtain "VACATION CERTIFICATE" from your Office.'], { align: 'justify' });
+  para(doc, ['(iv)  I will vacate Railway Quarter No. ', { v: s.vacate_quarter_no }, ' at ', { v: s.vacate_colony }, `${rc(s.vacate_colony)} and make over its vacant physical possession to your office and obtain "VACATION CERTIFICATE" from your Office.`], { align: 'justify' });
   para(doc, ['(v)   I have been working in Railways within Delhi Area continuously since ', { v: dmy(s.working_since) }, '.']);
   doc.moveDown(0.3);
   field(doc, '1. Signature of the allottee:', '');
@@ -177,12 +184,12 @@ export function buildPossessionPdf({ slip, allotment }) {
   doc.moveDown(0.3);
   const rel = { son: 'Son', wife: 'Wife', daughter: 'Daughter' }[s.relation] ?? 'Son/Wife/Daughter';
   para(doc, ['Sh./Smt./Km. ', { v: upper(e.name) }, ` ${rel} of Sh. `, { v: e.father_name }, ' who has been allotted Railway Quarter No. ', { v: q.quarter_number }, ' at ', { v: q.colony_name },
-    ' Railway colony vide Chairman of Delhi Area Housing Committee / Head Quarter Housing Committee Baroda House New Delhi Letter No. ', { v: s.letter_no }, ' Dated ', { v: dmy(s.letter_date) }, ' working as ', { v: e.designation },
+    `${rc(q.colony_name)} vide Chairman of Delhi Area Housing Committee / Head Quarter Housing Committee Baroda House New Delhi Letter No. `, { v: s.letter_no }, ' Dated ', { v: dmy(s.letter_date) }, ' working as ', { v: e.designation },
     '. Under this Unit / office, I am not in occupation of Railway quarter or unauthorized hut / construction built on Railway land in Delhi Area or its adjoining area / municipalities.'], { align: 'justify' });
   doc.moveDown(0.4);
   const inQuarter = s.hra_status === 'in_quarter';
   para(doc, ['1. He / She is hereby permitted to take over physical possession of the above noted Railway Quarter from Sr. Section Engineer / Estate, N. Railway DRM Office New Delhi.'], { align: 'justify' });
-  para(doc, ['2. He / She is already in possession of type ', { v: inQuarter ? typeText(s.held_quarter_type) : '' }, ' Railway Quarter No. ', { v: inQuarter ? s.held_quarter_no : '' }, ' at ', { v: inQuarter ? s.held_colony : '' }, ' Railway colony and is not being paid HRA.']);
+  para(doc, ['2. He / She is already in possession of type ', { v: inQuarter ? typeText(s.held_quarter_type) : '' }, ' Railway Quarter No. ', { v: inQuarter ? s.held_quarter_no : '' }, ' at ', { v: inQuarter ? s.held_colony : '' }, `${rc(inQuarter ? s.held_colony : '')} and is not being paid HRA.`]);
   para(doc, [`3. He is not in possession of any Railway Quarter and is being paid HRA.${!inQuarter ? '  [applicable]' : ''}`]);
   field(doc, '4. His / her salary bill prepared by:', s.bill_preparing_authority);
   field(doc, '5. His / her salary / wages are paid on', s.salary_day ? `${s.salary_day}` : '', [' day of every month in ', { v: s.salary_tour }, ' tour.']);

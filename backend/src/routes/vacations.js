@@ -144,7 +144,9 @@ router.get('/options', async (req, res) => {
     employee: profile && {
       name: req.user.name, father_name: profile.father_name, designation: profile.designation, department: profile.department,
       grade_pay: profile.grade_pay, pay_level: profile.pay_level, date_of_birth: profile.date_of_birth, date_of_appointment: profile.date_of_appointment,
-      retirement_date: profile.retirement_date, hrms_id: profile.hrms_id, mobile: req.user.mobile, email: req.user.email, current_address: profile.current_address,
+      retirement_date: profile.retirement_date, hrms_id: profile.hrms_id, mobile: req.user.mobile, email: req.user.email,
+      // a gazetted employee has no address in the profile: the government quarter they live in is their postal address
+      current_address: profile.current_address || (declared?.quarter_number ? `Quarter ${declared.quarter_number}, ${declared.colony_name} (Type ${declared.quarter_type}) - Govt. Quarter` : ''),
     },
   });
 });

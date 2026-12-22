@@ -23,7 +23,7 @@ export default function VacationFormView({ vacation, form, printable = true }) {
       <p className="mb-1">To,<br />The Secretary<br />Delhi Area Allotment Committee, DRM&rsquo;s Office, New Delhi.</p>
       <p className="mb-3">Sir,</p>
       <p>
-        I have vacated Railway quarter No. <V>{form.quarter_number}</V>, type <V>{form.quarter_type}</V> at Railway Colony <V>{form.colony_name}</V> on{' '}
+        I have vacated Railway quarter No. <V>{form.quarter_number}</V>, type <V>{form.quarter_type}</V> at {/colony/i.test(form.colony_name ?? '') ? '' : 'Railway Colony '}<V>{form.colony_name}</V> on{' '}
         <V>{fmtDate(vacation.requested_vacation_date)}</V> which was allotted to me on account of <V>{form.allotted_on_account_of}</V> and now I am vacating this
         Railway quarter due to <V>{reasonLabel}</V>. Please give your reason of vacation as mentioned above: <V>{vacation.reason}</V>.
       </p>
@@ -32,7 +32,7 @@ export default function VacationFormView({ vacation, form, printable = true }) {
         <span className="not-italic font-semibold text-emerald-700">{form.no_unauthorized_construction ? '✓ certified' : ''}</span>
       </p>
       <p>
-        Please arrange to take vacant physical possession of above noted Railway Flat/Quarter No. <V>{form.quarter_number}</V> at Railway Colony <V>{form.colony_name}</V>.
+        Please arrange to take vacant physical possession of above noted Railway Flat/Quarter No. <V>{form.quarter_number}</V> at {/colony/i.test(form.colony_name ?? '') ? '' : 'Railway Colony '}<V>{form.colony_name}</V>.
         I have got removed/checked Electric Meter &amp; Electrical fittings &amp; fixtures provided in the Railway Flat/Quarter by the Electric staff of SSE/P.S./N. Railway{' '}
         <V>{form.electric_checked_by}</V> on <V>{form.electric_checked_on ? fmtDate(form.electric_checked_on) : ''}</V>.{' '}
         {form.transfer_status === 'transferred'

@@ -12,7 +12,7 @@ import ProfileShow from './ProfileShow.jsx';
 
 const EMPTY = {
   designation: '', grade_pay: '', pay_level: '', pay_index: '', pf_account_no: '', attached_with: '', tele_no: '', date_of_reporting: '', posting_letter_no: '', posting_letter_date: '',
-  residence: '', current_quarter_type: '', private_ownership: '', accommodation_details: '', reported_within_year: false, previous_registration_no: '',
+  residence: '', current_quarter_type: '', current_quarter_colony: '', current_quarter_number: '', private_ownership: '', accommodation_details: '', reported_within_year: false, previous_registration_no: '',
   has_house: false, house_locality: '', house_plot_size: '', house_floor_area: '', house_monthly_rent: '', agrees_to_rules: false,
 };
 
@@ -27,6 +27,41 @@ const Fixed = ({ label, children }) => (
 );
 
 /** A gazetted employee completes this before anything else: the service / posting part of the Delhi Area form + the documents. */
+/** Colony and quarter number of the government quarter the officer lives in: drop-downs from the quarter master (typed when the master has none). */
+function PresentQuarter({ f, set, setF }) {
+  const colonies = useApi('/colonies', { type: f.current_quarter_type }, { enabled: !!f.current_quarter_type });
+  const list = colonies.data?.data ?? [];
+  const numbersQ = useApi('/colonies/quarters', { type: f.current_quarter_type, colony: f.current_quarter_colony }, { enabled: !!f.current_quarter_type && !!f.current_quarter_colony });
+  const numbers = numbersQ.data?.data ?? [];
+  return (
+    <>
+      <div>
+        <label className="lbl" htmlFor="current_quarter_colony">Colony of that quarter<Required /></label>
+        {list.length > 0 || !f.current_quarter_type ? (
+          <select id="current_quarter_colony" className="input" required disabled={!f.current_quarter_type} value={f.current_quarter_colony}
+            onChange={(e) => setF((s) => ({ ...s, current_quarter_colony: e.target.value, current_quarter_number: '' }))}>
+            <option value="" disabled>{f.current_quarter_type ? 'Select colony…' : 'Choose the quarter type first'}</option>
+            {list.map((c) => <option key={c.colony_name} value={c.colony_name}>{c.colony_name}</option>)}
+          </select>
+        ) : (
+          <input id="current_quarter_colony" className="input" required maxLength={255} value={f.current_quarter_colony} onChange={set('current_quarter_colony')} placeholder={colonies.loading ? 'Loading…' : 'No colony is listed for this type - type its name'} />
+        )}
+      </div>
+      <div>
+        <label className="lbl" htmlFor="current_quarter_number">Quarter No.<Required /></label>
+        {numbers.length > 0 || !f.current_quarter_colony ? (
+          <select id="current_quarter_number" className="input mono" required disabled={!f.current_quarter_colony} value={f.current_quarter_number} onChange={set('current_quarter_number')}>
+            <option value="" disabled>{f.current_quarter_colony ? 'Select quarter number…' : 'Choose the colony first'}</option>
+            {numbers.map((n) => <option key={n} value={n}>{n}</option>)}
+          </select>
+        ) : (
+          <input id="current_quarter_number" className="input mono" required maxLength={50} value={f.current_quarter_number} onChange={set('current_quarter_number')} placeholder={numbersQ.loading ? 'Loading…' : 'No quarter is listed - type the number'} />
+        )}
+      </div>
+    </>
+  );
+}
+
 function OfficerProfileEdit() {
   const { user: me, refresh } = useAuth();
   const firstTime = !me.profile_complete;
@@ -107,16 +142,17 @@ function OfficerProfileEdit() {
                     <option value="govt_quarter">Government quarter</option>
                   </select>
                 </div>
-                {f.residence === 'govt_quarter' && (
+                {f.residence === 'govt_quarter' && (<>
                   <div className="sm:col-span-2">
                     <label className="lbl" htmlFor="current_quarter_type">Type of the quarter you live in now<Required /></label>
-                    <select id="current_quarter_type" className="input sm:max-w-xs" required value={f.current_quarter_type} onChange={set('current_quarter_type')}>
+                    <select id="current_quarter_type" className="input sm:max-w-xs" required value={f.current_quarter_type} onChange={(e) => setF((s) => ({ ...s, current_quarter_type: e.target.value, current_quarter_colony: '', current_quarter_number: '' }))}>
                       <option value="">Select</option>
                       {QUARTER_TYPES.map((t) => <option key={t} value={t}>{quarterTypeLabel(t)}</option>)}
                     </select>
                     <p className="mt-1 text-[11px] text-slate-400">You can apply only for the type just below or just above it, not the same type.</p>
                   </div>
-                )}
+                  <PresentQuarter f={f} set={set} setF={setF} />
+                </>)}
                 {f.residence === 'private' && (
                   <div className="sm:col-span-2">
                     <label className="lbl" htmlFor="private_ownership">Is this house your own or rented?<Required /></label>
@@ -223,7 +259,7 @@ function OfficerProfileShow() {
                   <Dl label="CUG no.">{p.tele_no}</Dl>
                   <Dl label="Date of reporting in Delhi Area">{fmtDate(p.date_of_reporting)}</Dl>
                   <Dl label="Posting orders letter">{p.posting_letter_no} · {fmtDate(p.posting_letter_date)}</Dl>
-                  <Dl label="Lives now in">{p.residence === 'private' ? `Private house (${p.private_ownership === 'own' ? 'own' : p.private_ownership === 'rented' ? 'rented' : 'own / rented not stated'})` : 'Government quarter'}</Dl>
+                  <Dl label="Lives now in">{p.residence === 'private' ? `Private house (${p.private_ownership === 'own' ? 'own' : p.private_ownership === 'rented' ? 'rented' : 'own / rented not stated'})` : `Government quarter${[p.current_quarter_type && quarterTypeLabel(p.current_quarter_type), p.current_quarter_number, p.current_quarter_colony].filter(Boolean).length ? ` (${[p.current_quarter_type && quarterTypeLabel(p.current_quarter_type), p.current_quarter_number && `No. ${p.current_quarter_number}`, p.current_quarter_colony].filter(Boolean).join(', ')})` : ''}`}</Dl>
                   <Dl label="Railway accommodation in occupation / outside Delhi" className="sm:col-span-2">{p.accommodation_details}</Dl>
                   <Dl label="Reported in DLI Area within one year">{p.reported_within_year ? `Yes — previous registration / house no. ${p.previous_registration_no}` : 'No'}</Dl>
                   <Dl label="House in own / family's name">{p.has_house ? `Yes — ${p.house_locality}; plot ${p.house_plot_size}; floor area ${p.house_floor_area} sqm; monthly rental value ${inr(p.house_monthly_rent)}` : 'No house'}</Dl>

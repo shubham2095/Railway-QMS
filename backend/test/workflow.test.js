@@ -2076,6 +2076,16 @@ describe('officers: their own form, their own line in the approval queue', () =>
       assert.equal(prof.profile.last_pay_drawn, 144200);
       assert.deepEqual(prof.missing, []);
 
+      // living in a government quarter: its type, colony and number are asked, and they feed the vacation form
+      await bad({ residence: 'govt_quarter', current_quarter_type: 'IV' }, 'current_quarter_colony', 'the colony of the present quarter');
+      await bad({ residence: 'govt_quarter', current_quarter_type: 'IV', current_quarter_colony: 'Railway Colony B' }, 'current_quarter_number', 'the number of the present quarter');
+      assert.equal((await c.form('/api/officer-profile', officerFd(profileForm({ residence: 'govt_quarter', current_quarter_type: 'IV', current_quarter_colony: 'Railway Colony B', current_quarter_number: 'B-7', private_ownership: '' })))).status, 200);
+      const gq = (await c.get('/api/officer-profile')).json.profile;
+      assert.deepEqual([gq.current_quarter_type, gq.current_quarter_colony, gq.current_quarter_number], ['IV', 'Railway Colony B', 'B-7']);
+      assert.deepEqual((await c.get('/api/vacations/options')).json.own_quarter, { quarter_type: 'IV', colony_name: 'Railway Colony B', quarter_number: 'B-7' }, 'the officer can vacate it');
+      assert.equal((await c.form('/api/officer-profile', officerFd(profileForm({ designation: 'Sr. DEN/Coord' })))).status, 200, 'back to the private house');
+      assert.equal((await c.get('/api/vacations/options')).json.own_quarter, null);
+
       // every field of the application is checked
       const badApp = async (over, field, why) => {
         const r = await c.post('/api/officer-applications', officerForm(over));

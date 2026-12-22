@@ -9,7 +9,7 @@ import { generateCertificate } from './certificates.js';
 import { notify } from './notifications.js';
 
 /**
- * The government quarter an employee named in the profile (Govt. Quarter in Delhi), or null. A gazetted employee only names the type.
+ * The government quarter an employee named in the profile (Govt. Quarter in Delhi), or null. A gazetted employee names type, colony and number in the officer profile (older profiles only the type).
  * Such a quarter is not an allotment of this system, but its holder vacates it through the same clearance.
  */
 export function govtQuarterOfProfile(profile) {
@@ -18,7 +18,7 @@ export function govtQuarterOfProfile(profile) {
   }
   let od = null;
   try { od = profile.officer_data ? JSON.parse(profile.officer_data) : null; } catch { od = null; }
-  if (od?.residence === 'govt_quarter') return { quarter_type: od.current_quarter_type ?? '', colony_name: '', quarter_number: '' };
+  if (od?.residence === 'govt_quarter') return { quarter_type: od.current_quarter_type ?? '', colony_name: od.current_quarter_colony ?? '', quarter_number: od.current_quarter_number ?? '' };
   return null;
 }
 

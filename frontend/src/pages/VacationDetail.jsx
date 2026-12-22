@@ -23,11 +23,15 @@ export default function VacationDetail() {
   const [form, setForm] = useState({ meter_reading: '', dues_amount: '0', has_damage: false, keys_received: false, remarks: '' });
   const [inv, setInv] = useState(blankInventory()); // the Inventory Form, filled in at the inspection
   const [printing, setPrinting] = useState('form'); // which form the Print button prints
-  const set = (k) => (e) => setForm((s) => ({ ...s, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
+  const set = (k) => (e) => { act.clearError(); setForm((s) => ({ ...s, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value })); };
   useHeader(q.data ? `Vacation ${q.data.vacation.reference_no}` : 'Vacation', q.data ? `Quarter ${q.data.quarter.quarter_number} · Module 9 clearance` : '');
 
   const decide = (step, decision) => async () => {
     // the Inventory Form goes with the approval of the inspection
+    if (decision === 'reject') {
+      if (!form.remarks.trim()) { act.run(async () => { throw new Error('Write the reason for rejecting in Remarks first.'); }); return; }
+      if (!window.confirm('Reject this vacation request? The employee will see your reason.')) return;
+    }
     const body = { step, decision, ...form, ...(step === 'works' && decision === 'approve' ? { inventory: inv } : {}) };
     const res = await act.run(() => api.post(`/vacations/${id}/act`, body));
     if (res) {
@@ -41,7 +45,7 @@ export default function VacationDetail() {
 
   return (
     <Async q={q}>
-      {({ vacation: v, quarter, allotment, clearances, certificates, form: vform, inventory }) => {
+      {({ vacation: v, quarter, allotment, clearances, certificates, form: vform, inventory, is_owner: isOwner }) => {
         const current = v.current_step;
         const canAct = v.status === 'in_clearance' && current && hasPermission(`vacation.${current}`);
         return (
@@ -83,12 +87,12 @@ export default function VacationDetail() {
                             <div>
                               <p className="text-sm font-semibold text-ink">{c.label}</p>
                               <p className="text-[11px] text-slate-400">
-                                {c.acted_at ? `${c.handler_name ?? ''} · ${fmtDateTime(c.acted_at)}` : `Awaiting ${ROLE_LABELS[c.authorised_role] ?? titleCase(c.authorised_role)}`}
+                                {c.acted_at ? `${c.handler_name ?? ''} · ${fmtDateTime(c.acted_at)}` : (v.status === 'rejected' ? 'Not reached - the request was rejected' : `Awaiting ${ROLE_LABELS[c.authorised_role] ?? titleCase(c.authorised_role)}`)}
                               </p>
                             </div>
                           </div>
                           <span className={`inline-flex items-center gap-1.5 text-xs font-medium ${text}`}>
-                            <span className={`h-2 w-2 rounded-full ${dot}`} />{titleCase(c.status)}
+                            <span className={`h-2 w-2 rounded-full ${dot}`} />{v.status === 'rejected' && c.status === 'pending' ? 'Not reached' : titleCase(c.status)}
                           </span>
                         </div>
                         {(c.meter_reading || c.dues_amount || c.has_damage || c.remarks) && (
@@ -128,7 +132,7 @@ export default function VacationDetail() {
             </div>
 
             <div className="space-y-6">
-              {v.status === 'in_clearance' && v.current_step === 'estate' && !canAct && (
+              {isOwner && v.status === 'in_clearance' && v.current_step === 'estate' && (
                 <Card title="Submit your keys">
                   <p className="text-sm text-slate-600">SSE/Works and SSE/Power have finished. Hand your quarter keys in at the <b>Quarter Section</b>; SSE/Estate then signs the form and receives the keys.</p>
                 </Card>

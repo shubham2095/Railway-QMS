@@ -13,6 +13,8 @@ const router = Router();
 const norm = (x) => String(x ?? '').trim().toLowerCase();
 const sameQuarter = (a, b) => norm(a.quarter_number) === norm(b.quarter_number) && norm(a.colony_name) === norm(b.colony_name);
 
+const officerDataOf = (profile) => { try { return profile.officer_data ? JSON.parse(profile.officer_data) : null; } catch { return null; } };
+
 const myStepOf = (u) => Object.entries(STEP_FOR_ROLE).find(([role]) => u.hasRole(role))?.[1] ?? null;
 
 // The Quarter Vacation Form (Delhi Area Allotment Committee). The employee's own details (name, designation, pay, dates, HRMS ID,
@@ -140,10 +142,11 @@ router.get('/options', async (req, res) => {
   res.json({
     allotments,
     own_quarter: ownQuarter,
+    has_open_own_request: !!(declared && !ownQuarter && !(declared.quarter_number && allotments.some((a) => sameQuarter(a, declared)))),
     triggers: VACATION_TRIGGERS.map((t) => ({ value: t, label: VACATION_TRIGGER_LABELS[t] })),
     employee: profile && {
       name: req.user.name, father_name: profile.father_name, designation: profile.designation, department: profile.department,
-      grade_pay: profile.grade_pay, pay_level: profile.pay_level, date_of_birth: profile.date_of_birth, date_of_appointment: profile.date_of_appointment,
+      grade_pay: profile.grade_pay ?? officerDataOf(profile)?.grade_pay ?? null, pay_level: profile.pay_level ?? officerDataOf(profile)?.pay_level ?? null, date_of_birth: profile.date_of_birth, date_of_appointment: profile.date_of_appointment,
       retirement_date: profile.retirement_date, hrms_id: profile.hrms_id, mobile: req.user.mobile, email: req.user.email,
       // a gazetted employee has no address in the profile: the government quarter they live in is their postal address
       current_address: profile.current_address || (declared?.quarter_number ? `Quarter ${declared.quarter_number}, ${declared.colony_name} (Type ${declared.quarter_type}) - Govt. Quarter` : ''),
@@ -198,7 +201,7 @@ router.post('/', async (req, res) => {
     declared_in_profile: !allotment,
     employee: {
       name: req.user.name, father_name: profile.father_name, designation: profile.designation, department: profile.department,
-      grade_pay: profile.grade_pay, pay_level: profile.pay_level, date_of_birth: profile.date_of_birth,
+      grade_pay: profile.grade_pay ?? officerDataOf(profile)?.grade_pay ?? null, pay_level: profile.pay_level ?? officerDataOf(profile)?.pay_level ?? null, date_of_birth: profile.date_of_birth,
       date_of_appointment: profile.date_of_appointment, date_of_retirement: data.retirement_date ?? profile.retirement_date ?? null,
       hrms_id: profile.hrms_id, mobile: req.user.mobile, email: req.user.email,
     },
@@ -241,6 +244,7 @@ router.get('/:id', async (req, res) => {
   );
 
   res.json({
+    is_owner: isOwner,
     vacation: {
       ...v,
       form_data: undefined,
@@ -273,6 +277,9 @@ router.post('/:id/act', async (req, res) => {
     403,
     `You are not authorised to act on the ${stepLabel(data.step)} step.`,
   );
+
+  // a rejection always gives its reason (the employee reads it)
+  if (data.decision === 'reject' && !data.remarks) throw new DomainError('Give the reason for rejecting this request.', 'remarks');
 
   await actOnClearance(v, data.step, req.user, data.decision === 'approve', {
     meter_reading: data.meter_reading ?? null,

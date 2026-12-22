@@ -67,6 +67,9 @@ export function createApp() {
     res.status(state.ready ? 200 : 503).json({ status: state.ready ? 'ok' : state.error ? 'error' : 'starting', ready: state.ready, ...(state.error ? { error: state.error } : {}) }),
   );
 
+  // API answers are never cached (a proxy or the browser must not show the state from before an action)
+  app.use('/api', (_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
+
   // While the database check / first-run bootstrap is still running (or failed) the API is unavailable.
   app.use('/api', (_req, res, next) => {
     if (state.ready) return next();

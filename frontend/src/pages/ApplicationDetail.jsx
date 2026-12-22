@@ -20,6 +20,7 @@ export default function ApplicationDetail() {
   const flash = useFlash();
   const act = useAction();
   const [remarks, setRemarks] = useState('');
+  const isStaffView = hasRole('quarter_clerk', 'estate_officer', 'super_admin'); // the employee does not see the Super Admin step
   useHeader(q.data ? `Application ${q.data.application.reference_no}` : 'Application', 'Module 3, 4 & 5 — priority and decision');
 
   const run = (fn, message) => async () => {
@@ -223,12 +224,12 @@ export default function ApplicationDetail() {
                 <ol className="space-y-3 text-sm">
                   <li className="flex gap-3"><span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-rail" /><div><p className="text-ink">Submitted by employee</p><p className="text-[11px] text-slate-400">{fmtDateTime(a.applied_at)}</p></div></li>
                   {a.verified_at && <li className="flex gap-3"><span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-rail" /><div><p className="text-ink">Verified by clerk{a.verified_by_name ? ` (${a.verified_by_name})` : ''}</p><p className="text-[11px] text-slate-400">{fmtDateTime(a.verified_at)}</p></div></li>}
-                  {a.forwarded_at && <li className="flex gap-3"><span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-amber-500" /><div><p className="text-ink">Forwarded to Super Admin{a.forwarded_by_name ? ` by ${a.forwarded_by_name}` : ''}</p><p className="text-[11px] text-slate-400">{fmtDateTime(a.forwarded_at)}</p></div></li>}
+                  {a.forwarded_at && isStaffView && <li className="flex gap-3"><span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-amber-500" /><div><p className="text-ink">Forwarded to Super Admin{a.forwarded_by_name ? ` by ${a.forwarded_by_name}` : ''}</p><p className="text-[11px] text-slate-400">{fmtDateTime(a.forwarded_at)}</p></div></li>}
                   {a.decided_at && (
                     <li className="flex gap-3">
                       <span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${a.status === 'rejected' ? 'bg-signal' : 'bg-emerald-500'}`} />
                       <div>
-                        <p className="text-ink">{a.status === 'rejected' ? 'Rejected' : 'Approved'}{a.decided_by_name ? ` by ${a.decided_by_name}` : ''}</p>
+                        <p className="text-ink">{a.status === 'rejected' ? 'Rejected' : 'Approved'}{a.decided_by_name && isStaffView ? ` by ${a.decided_by_name}` : ''}</p>
                         <p className="text-[11px] text-slate-400">{fmtDateTime(a.decided_at)}</p>
                       </div>
                     </li>

@@ -167,9 +167,9 @@ router.post('/', requireApplicant, upload.array('documents', 10), async (req, re
       throw new HttpError(422, msg, { application: [msg] });
     }
     // living in a government quarter: only the type just below or above it, never the same type
-    const moveBlock = ['govt_quarter', 'govt_quarter_outside_delhi'].includes(profile.address_type) ? quarterMoveMessage(profile.quarter_type, data.preferred_quarter_type) : null;
-    if (moveBlock) throw new HttpError(422, moveBlock, { preferred_quarter_type: [moveBlock] });
     const entitled = entitledQuarterTypes(profile.grade_pay);
+    const moveBlock = ['govt_quarter', 'govt_quarter_outside_delhi'].includes(profile.address_type) ? quarterMoveMessage(profile.quarter_type, data.preferred_quarter_type, entitled) : null;
+    if (moveBlock) throw new HttpError(422, moveBlock, { preferred_quarter_type: [moveBlock] });
     if (!entitled.includes(data.preferred_quarter_type)) {
       const msg = `With grade pay ${profile.grade_pay} you are entitled to ${quarterTypeLabel(maxQuarterTypeForGradePay(profile.grade_pay))} or lower quarters; ${quarterTypeLabel(data.preferred_quarter_type)} is not allowed.`;
       throw new HttpError(422, msg, { preferred_quarter_type: [msg] });

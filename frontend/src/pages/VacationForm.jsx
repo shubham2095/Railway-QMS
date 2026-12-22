@@ -37,7 +37,6 @@ export default function VacationForm() {
       own_type: s.own_type || q.data.own_quarter?.quarter_type || '',
       own_colony: s.own_colony || q.data.own_quarter?.colony_name || '',
       own_number: s.own_number || q.data.own_quarter?.quarter_number || '',
-      trigger: s.trigger || q.data.triggers[0]?.value || '',
       postal_address: s.postal_address || q.data.employee?.current_address || '',
     }));
   }, [q.data]);
@@ -58,9 +57,9 @@ export default function VacationForm() {
 
   return (
     <Async q={q}>
-      {({ allotments, triggers, employee, own_quarter: ownQuarter }) => {
+      {({ allotments, triggers, employee, own_quarter: ownQuarter, has_open_own_request: openOwn }) => {
         if (allotments.length === 0 && !ownQuarter) {
-          return <Navigate to="/vacations" replace state={{ flash: 'You have no quarter that can be vacated (no active allotment, and your profile does not name a government quarter).' }} />;
+          return <Navigate to="/vacations" replace state={{ flash: openOwn ? 'A vacation request for your present quarter is already open.' : 'You have no quarter that can be vacated (no active allotment, and your profile does not name a government quarter).' }} />;
         }
         const isOwn = f.allotment_id === 'own' || (allotments.length === 0 && !!ownQuarter);
         const al = isOwn ? {} : (allotments.find((a) => String(a.id) === String(f.allotment_id)) ?? allotments[0]);
@@ -98,6 +97,7 @@ export default function VacationForm() {
                 <div>
                   <label className="lbl" htmlFor="trigger">Vacating due to<Required /></label>
                   <select id="trigger" className="input" required value={f.trigger} onChange={set('trigger')}>
+                    <option value="" disabled>Select the reason…</option>
                     {triggers.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
                   </select>
                 </div>

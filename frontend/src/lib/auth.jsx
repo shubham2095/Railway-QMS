@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { api, setUnauthorizedHandler } from './api.js';
 
 const AuthContext = createContext(null);
@@ -29,9 +29,13 @@ export function AuthProvider({ children }) {
   // Public employee self-registration. It does NOT sign in: the employee logs in afterwards.
   const register = useCallback((form) => api.post('/auth/register', form), []);
 
+  const signingOut = useRef(false);
   const logout = useCallback(async () => {
+    if (signingOut.current) return; // a double click signs out (and is logged) once
+    signingOut.current = true;
     try { await api.post('/auth/logout'); } catch { /* already signed out */ }
     setState({ user: null, badges: {}, ready: true, signedOut: true }); // explicit sign-out (vs. an expired session)
+    signingOut.current = false;
   }, []);
 
   const value = useMemo(() => {

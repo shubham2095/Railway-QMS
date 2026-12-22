@@ -44,7 +44,7 @@ export const CERTIFICATE_LABELS = {
   allotment_order: 'Allotment Order',
   possession_letter: 'Possession Letter',
   occupancy_certificate: 'Occupancy Certificate',
-  vacation_noc: 'Vacation Noc',
+  vacation_noc: 'Vacation NOC',
   no_due_certificate: 'No Due Certificate',
   electrical_clearance: 'Electrical Clearance',
   water_clearance: 'Water Clearance',

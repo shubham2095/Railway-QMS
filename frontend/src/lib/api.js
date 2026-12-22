@@ -19,7 +19,7 @@ function toQuery(params) {
 }
 
 async function request(method, path, { params, body, form } = {}) {
-  const init = { method, credentials: 'same-origin', headers: { Accept: 'application/json' } };
+  const init = { method, credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } };
   if (form) {
     init.body = form; // multipart - the browser sets the boundary
   } else if (body !== undefined) {

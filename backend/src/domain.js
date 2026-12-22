@@ -32,10 +32,13 @@ export const allowedFromCurrentType = (current) => {
   const i = QUARTER_TYPES.indexOf(current);
   return i < 0 ? null : [QUARTER_TYPES[i - 1], QUARTER_TYPES[i + 1]].filter(Boolean);
 };
-export const quarterMoveMessage = (current, wanted) => {
+export const quarterMoveMessage = (current, wanted, entitled = null) => {
   const allowed = allowedFromCurrentType(current);
   if (!allowed || allowed.includes(wanted)) return null;
-  const names = allowed.map(quarterTypeLabel).join(' or ');
+  // only the types the applicant may apply for at all (grade pay / entitlement) are named
+  const offered = entitled ? allowed.filter((t) => entitled.includes(t)) : allowed;
+  if (offered.length === 0) return `You live in a ${quarterTypeLabel(current)} quarter and there is no other quarter type you can move to with your entitlement.`;
+  const names = offered.map(quarterTypeLabel).join(' or ');
   return wanted === current
     ? `You already live in a ${quarterTypeLabel(current)} quarter, so you cannot apply for the same type. You can apply only for ${names}.`
     : `You live in a ${quarterTypeLabel(current)} quarter, so you can apply only for ${names}; ${quarterTypeLabel(wanted)} is not allowed.`;

@@ -82,6 +82,7 @@ export function actOnClearance(vacation, step, actor, approve, data = {}) {
         throw new DomainError('Fill in the Inventory Form (fittings and fixtures) before approving the inspection.', 'inventory');
       }
       if (inv) {
+        inv.all_complete = !!inv.all_complete && !inv.items.some((i) => i.condition === 'missing'); // a missing fitting means the list is not complete
         hasDamage = hasDamage || inv.items.some((i) => i.condition !== 'good');
         await update('vacation_requests', vacation.id, {
           inventory: JSON.stringify({ ...inv, filled_by: actor.name, filled_at: nowStr() }),
@@ -151,6 +152,7 @@ export function actOnClearance(vacation, step, actor, approve, data = {}) {
 async function completeVacation(vacation, actor) {
   const today = todayStr();
   await update('vacation_requests', vacation.id, { status: 'completed', current_step: null, completed_at: nowStr() });
+  await audit('vacation.complete', subject('vacation_request', vacation.id), `Vacation ${vacation.reference_no} completed; the keys were received`);
   if (vacation.allotment_id) {
     await update('allotments', vacation.allotment_id, { status: 'vacated', vacated_on: today });
     await update('quarters', vacation.quarter_id, { status: 'vacant', current_occupant_id: null });

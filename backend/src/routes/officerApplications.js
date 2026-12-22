@@ -57,7 +57,7 @@ router.post('/', async (req, res) => {
     const msg = `With grade pay ${od.grade_pay} you are entitled to ${quarterTypeLabel(entitledTypes.at(-1))} or lower quarters; ${quarterTypeLabel(type)} is not allowed.`;
     throw new HttpError(422, msg, { application: [msg] });
   }
-  const moveBlock = od?.residence === 'govt_quarter' ? quarterMoveMessage(od.current_quarter_type, type) : null; // old profiles without the type are not blocked
+  const moveBlock = od?.residence === 'govt_quarter' ? quarterMoveMessage(od.current_quarter_type, type, entitledTypes) : null; // old profiles without the type are not blocked
   if (moveBlock) throw new HttpError(422, moveBlock, { application: [moveBlock] });
 
   // Localities come from the quarter master, like the staff form: colonies that have quarters of this type.

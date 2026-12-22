@@ -1089,7 +1089,10 @@ describe('vacating the government quarter named in the profile', () => {
       assert.ok((await as.works.get('/api/vacations?mine_to_action=1')).json.data.some((r) => r.id === made.json.id && r.quarter_number === 'Z-9'));
 
       // rejected at the inspection: she may apply again, this time for a quarter that is in the quarter master
-      assert.equal((await as.works.post(`/api/vacations/${made.json.id}/act`, { step: 'works', decision: 'reject', remarks: 'x' })).status, 200);
+      const noReason = await as.works.post(`/api/vacations/${made.json.id}/act`, { step: 'works', decision: 'reject' });
+      assert.equal(noReason.status, 422, 'a rejection gives its reason');
+      assert.ok(noReason.json.errors.remarks);
+      assert.equal((await as.works.post(`/api/vacations/${made.json.id}/act`, { step: 'works', decision: 'reject', remarks: 'Not as described' })).status, 200);
       const [[qm]] = await pool.query("SELECT id, quarter_number, colony_name, quarter_type FROM quarters WHERE status = 'vacant' ORDER BY id DESC LIMIT 1");
       await pool.query("UPDATE quarters SET status = 'occupied' WHERE id = ?", [qm.id]);
       await profile(`quarter_type = '${qm.quarter_type}', quarter_colony = '${qm.colony_name}', quarter_number = '${qm.quarter_number}'`);
@@ -1099,7 +1102,12 @@ describe('vacating the government quarter named in the profile', () => {
       assert.equal((await pool.query('SELECT status FROM quarters WHERE id = ?', [qm.id]))[0][0].status, 'vacation_pending');
 
       const act = (who, step, extra = {}) => as[who].post(`/api/vacations/${again.json.id}/act`, { step, decision: 'approve', ...extra });
-      assert.equal((await act('works', 'works', { inventory: inventoryOk() })).status, 200);
+      const inv = inventoryOk();
+      inv.items[1].condition = 'missing'; // REGULATOR is missing, yet the box "all complete" was ticked
+      assert.equal((await act('works', 'works', { inventory: inv })).status, 200);
+      assert.equal((await e2.get(`/api/vacations/${again.json.id}`)).json.inventory.all_complete, false, 'a missing fitting means the list is not complete');
+      assert.equal((await e2.get(`/api/vacations/${again.json.id}`)).json.is_owner, true);
+      assert.equal((await as.power.get(`/api/vacations/${again.json.id}`)).json.is_owner, false);
       assert.equal((await act('power', 'power', { meter_reading: 10, dues_amount: 0 })).status, 200);
       assert.equal((await act('super', 'estate', { keys_received: true })).status, 200);
       const done = (await e2.get(`/api/vacations/${again.json.id}`)).json;

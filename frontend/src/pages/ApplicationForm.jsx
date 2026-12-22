@@ -62,7 +62,7 @@ function StaffApplicationForm() {
       )}
       <Card title="Application details">
         <div className="mb-4 rounded-lg bg-canvas px-4 py-3 text-xs text-rail">
-          Applying as <span className="font-semibold">{user.name}</span> (<span className="mono">{profile.employee_id}</span>) ·{' '}
+          Applying as <span className="font-semibold">{user.name}</span> {(profile.employee_id || profile.hrms_id || user.hrms_id) && <>(<span className="mono">{profile.employee_id || profile.hrms_id || user.hrms_id}</span>) </>}·{' '}
           {CATEGORIES[profile.category]} · {SERVICE_TYPES[profile.service_type]} · These drive your priority score.
         </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

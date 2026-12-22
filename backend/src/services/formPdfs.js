@@ -205,7 +205,7 @@ export function buildPossessionPdf({ slip, allotment }) {
   letterhead(doc, 'UNDERTAKING', '(To be submitted by the allottee at the time of taking possession of Railway Accommodation)');
   para(doc, ['Quarter No.: ', { v: q.quarter_number }, '    Type: ', { v: typeText(q.quarter_type) }, '    Railway Colony: ', { v: q.colony_name }]);
   para(doc, ['Name of Allottee: ', { v: upper(e.name) }, '    Designation: ', { v: e.designation }]);
-  para(doc, ['under ', { v: s.office_address }, '    Employee No.: ', { v: s.pf_no }, '    HRMS ID: ', { v: e.hrms_id }]);
+  para(doc, ['under ', { v: s.office_address }, '    P.F. No.: ', { v: s.pf_no }, '    HRMS ID: ', { v: e.hrms_id }]);
   doc.moveDown(0.6);
   para(doc, ['I, Sh./Smt. ', { v: upper(e.name) }, ', hereby declare and undertake that:-']);
   doc.moveDown(0.3);

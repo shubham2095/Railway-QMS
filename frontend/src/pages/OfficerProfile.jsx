@@ -178,7 +178,7 @@ function OfficerProfileEdit() {
               </div>
             </Card>
 
-            <Card title="Documents to attach" subtitle="PDF, JPG or PNG, up to 5 MB each. All four are required">
+            <Card title="Documents to attach" subtitle="PDF, JPG or PNG, up to 5 MB each. All three are required">
               <div className="grid gap-4 sm:grid-cols-2">
                 {DOCS.map(([k, label]) => (
                   <div key={k}>

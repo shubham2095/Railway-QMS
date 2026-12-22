@@ -2,10 +2,12 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useHeader } from '../components/Layout.jsx';
 import { Async, Card, EmptyRow, Pagination, Pill, useFilters } from '../components/ui.jsx';
 import { fmtDate, titleCase } from '../lib/format.js';
+import { useAuth } from '../lib/auth.jsx';
 import { useApi } from '../lib/hooks.js';
 
 export default function Vacations() {
   useHeader('Vacations', 'Module 8 & 9 — vacation requests and clearance workflow');
+  const { hasRole } = useAuth();
   const filters = useFilters();
   const navigate = useNavigate();
   const q = useApi('/vacations', Object.fromEntries(filters.params));
@@ -22,7 +24,7 @@ export default function Vacations() {
             </>
           )}
         </div>
-        <Link to="/vacations/new" className="btn-signal">New vacation request</Link>
+        {hasRole('employee', 'officer') && <Link to="/vacations/new" className="btn-signal">New vacation request</Link>}
       </div>
 
       <Async q={q}>

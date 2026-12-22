@@ -12,7 +12,11 @@ export const blankInventory = () => ({
  * `edit` shows inputs (the inspection step); otherwise it is the form as it was filled in.
  */
 export default function InventoryForm({ value, onChange, edit = false, printable = false }) {
-  const setItem = (i, patch) => onChange({ ...value, items: value.items.map((it, j) => (j === i ? { ...it, ...patch } : it)) });
+  const setItem = (i, patch) => {
+    const items = value.items.map((it, j) => (j === i ? { ...it, ...patch } : it));
+    // a missing fitting means the list is not complete (the box can still be changed by hand afterwards)
+    onChange({ ...value, items, ...(patch.condition ? { all_complete: !items.some((it) => it.condition === 'missing') } : {}) });
+  };
   const tone = { good: 'text-emerald-700', damaged: 'text-amber-700', missing: 'text-rose-700' };
   return (
     <div className={printable ? 'print-area rounded-xl border border-edge bg-white p-6' : ''}>

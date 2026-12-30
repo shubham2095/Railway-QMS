@@ -10,6 +10,7 @@ import { audit, subject } from '../services/audit.js';
 import { buildPossessionPdf } from '../services/formPdfs.js';
 import { officerProfileMissing } from '../services/officerProfile.js';
 import { buildPossessionSlipPdf } from '../services/possessionSlipPdf.js';
+import { previousDetails } from '../services/previousDetails.js';
 import * as possession from '../services/possession.js';
 import { missingProfileFields } from '../services/profile.js';
 import { todayStr, nowStr } from '../utils/dates.js';
@@ -143,6 +144,7 @@ router.get('/options', async (req, res) => {
     allotments,
     requests,
     employee: possession.employeeSnapshot(profile, req.user),
+    previous: await previousDetails(profile.id),
     letter_issuers: LETTER_ISSUERS,
   });
 });

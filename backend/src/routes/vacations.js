@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { find, first, query } from '../db.js';
+import { previousDetails } from '../services/previousDetails.js';
 import { govtQuarterOfProfile } from '../services/vacations.js';
 import { ALL_STAFF_ROLES, CLEARANCE_STEPS, QUARTER_TYPES, INVENTORY_CONDITIONS, INVENTORY_ITEMS, LEGACY_VACATION_TRIGGERS, STEP_FOR_ROLE, VACATION_TRIGGERS, VACATION_TRIGGER_LABELS, stepLabel } from '../domain.js';
 import { initiateVacation, actOnClearance } from '../services/vacations.js';
@@ -144,6 +145,7 @@ router.get('/options', async (req, res) => {
     allotments,
     own_quarter: ownQuarter,
     has_open_own_request: !!(declared && !ownQuarter && !(declared.quarter_number && allotments.some((a) => sameQuarter(a, declared)))),
+    previous: profile ? await previousDetails(profile.id) : null,
     triggers: VACATION_TRIGGERS.map((t) => ({ value: t, label: VACATION_TRIGGER_LABELS[t] })),
     employee: profile && {
       name: req.user.name, father_name: profile.father_name, designation: profile.designation, department: profile.department,

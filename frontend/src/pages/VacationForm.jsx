@@ -6,7 +6,7 @@ import { api } from '../lib/api.js';
 import { QUARTER_TYPES, quarterTypeLabel } from '../lib/constants.js';
 import { fmtDate, todayIso } from '../lib/format.js';
 import { useAction, useApi } from '../lib/hooks.js';
-import { AADHAAR_MESSAGE, isValidAadhaar } from '../lib/validators.js';
+import { AADHAAR_MESSAGE, formatAadhaar, isValidAadhaar } from '../lib/validators.js';
 
 const EMPTY = {
   allotment_id: '', own_type: '', own_colony: '', own_number: '', trigger: '', requested_vacation_date: todayIso(), reason: '', allotted_on_account_of: '',
@@ -37,7 +37,13 @@ export default function VacationForm() {
       own_type: s.own_type || q.data.own_quarter?.quarter_type || '',
       own_colony: s.own_colony || q.data.own_quarter?.colony_name || '',
       own_number: s.own_number || q.data.own_quarter?.quarter_number || '',
-      postal_address: s.postal_address || q.data.employee?.current_address || '',
+      postal_address: s.postal_address || q.data.employee?.current_address || q.data.previous?.postal_address || '',
+      // what the employee typed in an earlier request (still editable)
+      office_address: s.office_address || q.data.previous?.office_address || '',
+      bill_preparing_authority: s.bill_preparing_authority || q.data.previous?.bill_preparing_authority || '',
+      bill_unit_no: s.bill_unit_no || q.data.previous?.bill_unit_no || '',
+      pf_account_no: s.pf_account_no || q.data.previous?.pf_no || '',
+      aadhaar_no: s.aadhaar_no || formatAadhaar(q.data.previous?.aadhaar_no),
     }));
   }, [q.data]);
 
@@ -165,8 +171,8 @@ export default function VacationForm() {
                 <div><label className="lbl" htmlFor="pf_account_no">P.F. account no.<Required /></label><input id="pf_account_no" className="input mono" required maxLength={25} value={f.pf_account_no} onChange={set('pf_account_no')} /></div>
                 <div>
                   <label className="lbl" htmlFor="aadhaar_no">6. Aadhaar no.<Required /></label>
-                  <input id="aadhaar_no" className={`input mono ${aadhaarError ? 'border-rose-500 ring-1 ring-rose-300' : ''}`} aria-invalid={!!aadhaarError} required inputMode="numeric" maxLength={14} placeholder="12 digits" value={f.aadhaar_no}
-                    onChange={(e) => { setLocalErr(null); setF((s) => ({ ...s, aadhaar_no: e.target.value.replace(/[^\d ]/g, '') })); }} />
+                  <input id="aadhaar_no" className={`input mono ${aadhaarError ? 'border-rose-500 ring-1 ring-rose-300' : ''}`} aria-invalid={!!aadhaarError} required inputMode="numeric" maxLength={40} placeholder="XXXX XXXX XXXX" autoComplete="off" value={f.aadhaar_no}
+                    onChange={(e) => { setLocalErr(null); setF((s) => ({ ...s, aadhaar_no: formatAadhaar(e.target.value) })); }} />
                   {aadhaarError && <p className="mt-1 text-xs text-rose-700">{aadhaarError}</p>}
                 </div>
                 <Fixed label="10. HRMS ID">{employee.hrms_id}</Fixed>

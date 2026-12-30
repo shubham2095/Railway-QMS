@@ -32,3 +32,6 @@ export const isValidAadhaar = (v) => {
   return c === 0;
 };
 export const AADHAAR_MESSAGE = 'This Aadhaar number is not valid. Check all 12 digits: it cannot start with 0 or 1, and made-up numbers such as 1234 5678 9012 are refused.';
+
+/** Types / pastes of an Aadhaar number come out as "2345 6789 0124": digits only, at most 12, in groups of four. */
+export const formatAadhaar = (v) => String(v ?? '').replace(/\D/g, '').slice(0, 12).replace(/(\d{4})(?=\d)/g, '$1 ');

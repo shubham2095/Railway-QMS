@@ -2549,3 +2549,22 @@ describe('possession slip for a quarter allotted outside the system (letter of D
     assert.ok(audit.length >= 1, 'closing the earlier record is on the audit trail');
   });
 });
+
+describe('forms remember what the employee typed before', () => {
+  test('the vacation and possession forms offer the details of the earlier request; the Aadhaar number may carry spaces', async () => {
+    // Ravi has made a possession slip request and a vacation request earlier in this run
+    const vac = (await as.employee.get('/api/vacations/options')).json;
+    assert.equal(vac.previous.aadhaar_no.replace(/\s/g, ''), '234567890124');
+    assert.ok(vac.previous.office_address && vac.previous.bill_unit_no && vac.previous.pf_no);
+    const pos = (await as.employee.get('/api/possession-requests/options')).json;
+    assert.equal(pos.previous.aadhaar_no.replace(/\s/g, ''), '234567890124');
+    assert.equal(pos.previous.pf_no, vac.previous.pf_no);
+    // somebody who never filled a form gets empty values, not an error
+    const none = (await as.power.get('/api/vacations/options')).json.previous;
+    assert.equal(none.aadhaar_no, '');
+    // the number with spaces (as the form shows it) is accepted and kept without them
+    const spaced = await as.employee2.post('/api/vacations', { ...vacationForm({ aadhaar_no: '2345 6789 0124' }), allotment_id: 999999 });
+    assert.notEqual(spaced.json.errors?.aadhaar_no, 'Aadhaar'); // the allotment is wrong, the Aadhaar number is not what fails
+    assert.equal(spaced.json.errors?.aadhaar_no, undefined);
+  });
+});

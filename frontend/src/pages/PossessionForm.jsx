@@ -6,7 +6,7 @@ import { api } from '../lib/api.js';
 import { QUARTER_TYPES, quarterTypeLabel } from '../lib/constants.js';
 import { fmtDate, todayIso } from '../lib/format.js';
 import { useAction, useApi } from '../lib/hooks.js';
-import { AADHAAR_MESSAGE, isValidAadhaar } from '../lib/validators.js';
+import { AADHAAR_MESSAGE, formatAadhaar, isValidAadhaar } from '../lib/validators.js';
 
 const FORM_FIELDS = {
   father_name: '', possession_from: todayIso(), possession_session: 'FN', no_other_quarter: false, no_own_house: false,
@@ -55,7 +55,20 @@ export default function PossessionForm() {
     }
   }, [editing, d]);
   useEffect(() => {
-    if (!editing && o) setF((s) => ({ ...s, father_name: s.father_name || o.employee?.father_name || '' }));
+    if (!editing && o) {
+      const pv = o.previous ?? {};
+      setF((s) => ({
+        ...s,
+        father_name: s.father_name || o.employee?.father_name || '',
+        // what the employee typed in an earlier request (still editable)
+        office_address: s.office_address || pv.office_address || '',
+        bill_preparing_authority: s.bill_preparing_authority || pv.bill_preparing_authority || '',
+        bill_unit_no: s.bill_unit_no || pv.bill_unit_no || '',
+        pf_no: s.pf_no || pv.pf_no || '',
+        id_card_no: s.id_card_no || pv.id_card_no || '',
+        aadhaar_no: s.aadhaar_no || formatAadhaar(pv.aadhaar_no),
+      }));
+    }
   }, [editing, o]);
 
   // which kind of request: a quarter the system allotted, or one allotted by a letter
@@ -66,13 +79,19 @@ export default function PossessionForm() {
   const source = editing ? d?.request.source : allotmentId ? 'system' : 'letter';
   const chosen = freeAllotments.find((a) => String(a.id) === String(allotmentId));
 
+  const aadhaarError = localErr?.errors?.aadhaar_no?.[0] ?? save.error?.errors?.aadhaar_no?.[0] ?? null;
+
   const submit = async (e) => {
     e.preventDefault();
     const bad = {};
     if (!isValidAadhaar(f.aadhaar_no)) bad.aadhaar_no = [AADHAAR_MESSAGE];
     if (source === 'letter' && !file && !(editing && d?.letter_file)) bad.letter = ['Attach the allotment letter (PDF, JPG or PNG).'];
     setLocalErr(Object.keys(bad).length ? { errors: bad } : null);
-    if (Object.keys(bad).length) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+    if (Object.keys(bad).length) {
+      const el = bad.aadhaar_no ? document.getElementById('aadhaar_no') : null;
+      if (el) { el.focus(); el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } else window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
     const fd = new FormData();
     const fields = source === 'letter' ? { ...FORM_FIELDS, ...LETTER_FIELDS } : FORM_FIELDS;
     for (const k of Object.keys(fields)) fd.append(k, typeof f[k] === 'boolean' ? String(f[k]) : f[k] ?? '');
@@ -196,7 +215,12 @@ export default function PossessionForm() {
                 <div><label className="lbl">Bill unit no.<Required /></label><input className="input" required maxLength={50} value={f.bill_unit_no} onChange={set('bill_unit_no')} /></div>
                 <div><label className="lbl">P.F. no.<Required /></label><input className="input" required maxLength={25} value={f.pf_no} onChange={set('pf_no')} /></div>
                 <div><label className="lbl">Identity card no.</label><input className="input" maxLength={50} value={f.id_card_no} onChange={set('id_card_no')} /></div>
-                <div><label className="lbl">Aadhaar card no.<Required /></label><input className="input" required inputMode="numeric" maxLength={14} value={f.aadhaar_no} onChange={set('aadhaar_no')} /></div>
+                <div>
+                  <label className="lbl" htmlFor="aadhaar_no">Aadhaar card no.<Required /></label>
+                  <input id="aadhaar_no" className={`input mono ${aadhaarError ? 'border-rose-500 ring-1 ring-rose-300' : ''}`} aria-invalid={!!aadhaarError} required inputMode="numeric" maxLength={40} placeholder="XXXX XXXX XXXX" autoComplete="off" value={f.aadhaar_no}
+                    onChange={(e) => { setLocalErr(null); setF((s) => ({ ...s, aadhaar_no: formatAadhaar(e.target.value) })); }} />
+                  {aadhaarError && <p className="mt-1 text-xs text-rose-700">{aadhaarError}</p>}
+                </div>
               </div>
             </Card>
 

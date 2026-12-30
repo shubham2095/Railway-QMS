@@ -8,6 +8,16 @@ import { fmtDate, todayIso } from '../lib/format.js';
 import { useAction, useApi } from '../lib/hooks.js';
 import { AADHAAR_MESSAGE, formatAadhaar, isValidAadhaar } from '../lib/validators.js';
 
+
+// the text of the Undertaking form (same as the printed PDF, backend/src/services/formPdfs.js)
+const UNDERTAKING_POINTS = [
+  'I have taken possession of the above Railway quarter after inspecting the premises.',
+  'If any unauthorized construction is found in the above Railway quarter during or after my occupation, I shall be held fully responsible for the same.',
+  'I shall not carry out or permit any unauthorized construction, alteration, addition, modification or encroachment in or around the allotted Railway accommodation without prior approval of the competent Railway authority.',
+  'I shall neither sublet nor allow any unauthorized person to occupy the allotted Railway accommodation. I understand that it is my responsibility to ensure that no subletting or unauthorized occupation takes place during my stay.',
+  'I understand that any violation of this undertaking shall make me liable for disciplinary action under the Railway Servants (Discipline & Appeal) Rules, 1968, besides cancellation of allotment, eviction, recovery of damage rent / penal rent and any other action as per extant Railway rules.',
+];
+
 const FORM_FIELDS = {
   father_name: '', possession_from: todayIso(), possession_session: 'FN', no_other_quarter: false, no_own_house: false,
   garage_no: '', garage_at: '', garage_since: '', vacate_quarter_no: '', vacate_colony: '',
@@ -246,8 +256,17 @@ export default function PossessionForm() {
               <p className="mt-3 text-xs text-slate-400">The passport-size photograph and the specimen signature are put on the printed form by hand.</p>
             </Card>
 
-            <Card title="3 · Undertaking">
-              <Check k="undertaking_accepted">I give the undertaking printed on the Undertaking form and accept its conditions.<Required /></Check>
+            <Card title="3 · Undertaking" subtitle="To be submitted by the allottee at the time of taking possession of Railway Accommodation">
+              <div className="rounded-lg bg-canvas px-4 py-3 text-sm leading-relaxed text-rail">
+                <p className="font-medium">I hereby declare and undertake that:-</p>
+                <ul className="mt-2 list-disc space-y-2 pl-5">
+                  {UNDERTAKING_POINTS.map((t) => <li key={t}>{t}</li>)}
+                </ul>
+                <p className="mt-3">I certify that the above declaration is true and correct to the best of my knowledge and belief.</p>
+              </div>
+              <div className="mt-4">
+                <Check k="undertaking_accepted">I have read the undertaking above, I give it and accept its conditions.<Required /></Check>
+              </div>
             </Card>
 
             <div className="flex flex-wrap items-center gap-3">

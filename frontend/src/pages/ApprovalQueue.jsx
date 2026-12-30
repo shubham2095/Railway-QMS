@@ -63,6 +63,9 @@ function Queue({ data, reload, setType, setList, setRequest, list }) {
       {!officers && <QueueFilters base="/approval-queue" type={type} />}
       {/* two lists, like the old pending list: staff (by quarter type) and officers (their own form and fields) */}
       <div className="space-y-2">
+        <div className="flex justify-end">
+          <a href="/api/approval-queue/dahc-list/export" download className="btn-ghost" title="Every request waiting for a decision, a sheet per kind of request, with the vacant quarters">DAHC meeting list (Excel)</a>
+        </div>
         {!officers && (
           <div className="flex flex-wrap items-center gap-2">
             <span className="w-24 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Request</span>

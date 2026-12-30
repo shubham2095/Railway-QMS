@@ -5,7 +5,10 @@ import { QUARTER_TYPES, REQUEST_CATEGORIES, REQUEST_CATEGORY_LABELS } from '../d
 import { requirePermission } from '../middleware/auth.js';
 import { approveBatch } from '../services/applications.js';
 import * as waitingList from '../services/waitingList.js';
-import { parseQueueFilters, queueWorkbook, sendWorkbook } from '../services/queueExport.js';
+import { dahcWorkbook, parseQueueFilters, queueWorkbook, sendWorkbook } from '../services/queueExport.js';
+import { heldQuarter } from '../services/applications.js';
+import { vacantSummary } from '../services/vacantList.js';
+import { find } from '../db.js';
 import { optStr, validate } from '../utils/http.js';
 
 const router = Router();
@@ -46,6 +49,44 @@ router.get('/', async (req, res) => {
 });
 
 // GET /api/approval-queue/export?type=I&service_type=&category=  - the same (filtered) line as an Excel file
+/** Everything waiting for a decision, by kind of request and quarter type: the list for the DAHC meeting. */
+async function dahcData() {
+  const lines = [];
+  for (const request of REQUEST_CATEGORIES) {
+    const blocks = [];
+    for (const type of QUARTER_TYPES) {
+      const entries = await waitingList.queue(type, { request });
+      if (!entries.length) continue;
+      if (['change', 'alternate'].includes(request)) {
+        for (const e of entries) {
+          const app = await find('quarter_applications', e.application.id);
+          const profile = app ? await find('employee_profiles', app.employee_profile_id) : null;
+          e.held = profile ? await heldQuarter(profile) : null;
+        }
+      }
+      blocks.push({ type, entries });
+    }
+    lines.push({ request, label: REQUEST_CATEGORY_LABELS[request], blocks });
+  }
+  return { lines, officers: await waitingList.officerQueue(), vacant: await vacantSummary() };
+}
+
+// GET /api/approval-queue/dahc-list - the counts of the list for the DAHC meeting (the Excel has the names)
+router.get('/dahc-list', async (_req, res) => {
+  const { lines, officers, vacant } = await dahcData();
+  res.json({
+    requests: lines.map((l) => ({ request_category: l.request, label: l.label, waiting: l.blocks.reduce((n, b) => n + b.entries.length, 0), by_type: l.blocks.map((b) => ({ quarter_type: b.type, waiting: b.entries.length, vacant: vacant.by_type[b.type] ?? 0 })) })),
+    gazetted: officers.length,
+    vacant_total: vacant.total,
+  });
+});
+
+// GET /api/approval-queue/dahc-list/export - the same list as an Excel file (a sheet per kind of request, the gazetted line and the vacant quarters)
+router.get('/dahc-list/export', async (_req, res) => {
+  const data = await dahcData();
+  sendWorkbook(res, await dahcWorkbook(data), 'dahc-meeting-list.xlsx');
+});
+
 router.get('/export', async (req, res) => {
   const type = QUARTER_TYPES.includes(String(req.query.type)) ? String(req.query.type) : QUARTER_TYPES[0];
   const filters = parseQueueFilters(req.query);

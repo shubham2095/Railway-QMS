@@ -73,6 +73,7 @@ export default function Dashboard() {
                         <span>Awaiting approval</span><Badge n={review} />
                       </Link>
                       <Link to="/quarters" className="block rounded-lg border border-edge px-3 py-2.5 hover:bg-canvas">Quarter inventory</Link>
+                      <Link to="/quarters?status=vacant" className="block rounded-lg border border-edge px-3 py-2.5 hover:bg-canvas">Vacant list</Link>
                       {hasOwnPermission('possession.review') && (
                         <Link to="/possession" className="flex items-center justify-between rounded-lg border border-edge px-3 py-2.5 hover:bg-canvas">
                           <span>Possession slips to approve / sign</span><Badge n={badges.possession_to_review ?? 0} />

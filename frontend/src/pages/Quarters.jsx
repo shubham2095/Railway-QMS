@@ -6,6 +6,7 @@ import { QUARTER_STATUSES, QUARTER_TYPES, quarterTypeLabel } from '../lib/consta
 import { titleCase } from '../lib/format.js';
 import { useApi } from '../lib/hooks.js';
 import { useState } from 'react';
+import { fmtDate } from '../lib/format.js';
 
 export default function Quarters() {
   useHeader('Quarter Master', 'Module 2 — quarter inventory');
@@ -13,7 +14,11 @@ export default function Quarters() {
   const navigate = useNavigate();
   const { hasPermission } = useAuth();
   const q = useApi('/quarters', Object.fromEntries(filters.params));
-  const [draft, setDraft] = useState({ q: filters.get('q'), station: filters.get('station'), type: filters.get('type'), status: filters.get('status') });
+  const vacant = useApi('/quarters/vacant-summary'); // the vacant list is always at hand
+  const colonies = useApi('/colonies');
+  const [draft, setDraft] = useState({ q: filters.get('q'), station: filters.get('station'), type: filters.get('type'), colony: filters.get('colony'), status: filters.get('status') });
+  const onlyVacant = filters.get('status') === 'vacant';
+  const exportQuery = new URLSearchParams(Object.fromEntries([...filters.params].filter(([k, v]) => v && ['q', 'station', 'type', 'colony', 'status'].includes(k)))).toString();
   const d = (k) => (e) => setDraft((s) => ({ ...s, [k]: e.target.value }));
 
   return (
@@ -34,13 +39,38 @@ export default function Quarters() {
               <option value="">All</option>{QUARTER_STATUSES.map((s) => <option key={s} value={s}>{titleCase(s)}</option>)}
             </select>
           </div>
+          <div>
+            <label className="lbl-up">Colony</label>
+            <select value={draft.colony} onChange={d('colony')} className="input-sm mt-1 max-w-[12rem]">
+              <option value="">All</option>{(colonies.data?.data ?? []).map((c) => <option key={c.colony_name} value={c.colony_name}>{c.colony_name}</option>)}
+            </select>
+          </div>
           <button className="btn-primary py-1.5">Filter</button>
-          {filters.any('q', 'station', 'type', 'status') && (
-            <button type="button" onClick={() => { setDraft({ q: '', station: '', type: '', status: '' }); filters.clear(); }} className="text-xs font-medium text-slate-500 hover:underline">Clear</button>
+          {filters.any('q', 'station', 'type', 'colony', 'status') && (
+            <button type="button" onClick={() => { setDraft({ q: '', station: '', type: '', colony: '', status: '' }); filters.clear(); }} className="text-xs font-medium text-slate-500 hover:underline">Clear</button>
           )}
         </form>
-        {hasPermission('quarter.manage') && <Link to="/quarters/new" className="btn-signal">Add quarter</Link>}
+        <div className="flex flex-wrap items-center gap-2">
+          <a href={`/api/quarters/export?${exportQuery}`} className="btn-ghost" download>Export to Excel{filters.any('q', 'station', 'type', 'colony', 'status') ? ' (filtered)' : ''}</a>
+          {hasPermission('quarter.manage') && <Link to="/quarters/new" className="btn-signal">Add quarter</Link>}
+        </div>
       </div>
+
+      {/* the vacant list: how many quarters are vacant now, by type; a click shows them */}
+      {vacant.data && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-edge bg-paper px-4 py-3 text-sm">
+          <button type="button" onClick={() => { setDraft((s) => ({ ...s, status: 'vacant', type: '' })); filters.set({ status: 'vacant', type: '' }); }}
+            className={`rounded-lg px-3 py-1.5 font-semibold ${onlyVacant && !filters.get('type') ? 'bg-emerald-600 text-white' : 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200'}`}>
+            Vacant list · {vacant.data.total}
+          </button>
+          {vacant.data.by_type.filter((t) => t.vacant > 0).map((t) => (
+            <button key={t.quarter_type} type="button" onClick={() => { setDraft((s) => ({ ...s, status: 'vacant', type: t.quarter_type })); filters.set({ status: 'vacant', type: t.quarter_type }); }}
+              className={`rounded-lg px-2.5 py-1 text-xs font-medium ${onlyVacant && filters.get('type') === t.quarter_type ? 'bg-rail text-white' : 'bg-canvas text-rail ring-1 ring-edge'}`}>
+              {quarterTypeLabel(t.quarter_type)} <span className="ml-1 font-semibold">{t.vacant}</span>
+            </button>
+          ))}
+        </div>
+      )}
 
       <Async q={q}>
         {({ data, meta }) => (
@@ -50,7 +80,7 @@ export default function Quarters() {
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b border-edge text-left text-[11px] uppercase tracking-wide text-slate-400">
-                      <th className="th">Number</th><th className="th">Type</th><th className="th">Colony</th><th className="th">Station</th><th className="th">Occupant</th><th className="th">Status</th>
+                      <th className="th">Number</th><th className="th">Type</th><th className="th">Colony</th><th className="th">Station</th><th className="th">{onlyVacant ? 'Vacant since' : 'Occupant'}</th><th className="th">Status</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -61,7 +91,7 @@ export default function Quarters() {
                         <td className="td text-slate-600">{quarterTypeLabel(x.quarter_type)}</td>
                         <td className="td text-slate-600">{x.colony_name ?? '—'}</td>
                         <td className="td text-slate-600">{x.station ?? '—'}</td>
-                        <td className="td text-slate-600">{x.occupant_name ?? '—'}</td>
+                        <td className="td text-slate-600">{onlyVacant ? (x.vacant_since ? fmtDate(x.vacant_since) : '—') : (x.occupant_name ?? '—')}</td>
                         <td className="td"><Pill status={x.status} /></td>
                       </tr>
                     ))}

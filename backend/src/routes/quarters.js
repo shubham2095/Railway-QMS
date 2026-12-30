@@ -6,6 +6,9 @@ import { requirePermission, requireRole } from '../middleware/auth.js';
 import { audit, subject } from '../services/audit.js';
 import { DomainError, HttpError, idParam, optStr, reqEnum, reqStr, validate } from '../utils/http.js';
 import { like, paginate } from '../utils/paginate.js';
+import { quarterTypeLabel } from '../domain.js';
+import { quartersWorkbook, sendWorkbook } from '../services/queueExport.js';
+import { vacantSummary } from '../services/vacantList.js';
 
 const router = Router();
 const staff = requireRole('quarter_clerk', 'sse_estate', 'super_admin');
@@ -39,19 +42,27 @@ const fields = (d) => ({
 const duplicate = () =>
   new DomainError('A quarter with this number already exists in the same colony and station.', 'quarter_number');
 
-// GET /api/quarters
-router.get('/', staff, async (req, res) => {
+/** The filters of the Quarter Master (type, status, station, colony, number), shared by the list and its Excel export. */
+function quarterFilters(query) {
   const where = [];
   const params = [];
-  if (req.query.type) { where.push('q.quarter_type = ?'); params.push(String(req.query.type)); }
-  if (req.query.status) { where.push('q.status = ?'); params.push(String(req.query.status)); }
-  if (req.query.station) { where.push('q.station LIKE ?'); params.push(like(req.query.station)); }
-  if (req.query.colony) { where.push('q.colony_name = ?'); params.push(String(req.query.colony)); }
-  if (req.query.q) { where.push('q.quarter_number LIKE ?'); params.push(like(req.query.q)); }
+  if (query.type) { where.push('q.quarter_type = ?'); params.push(String(query.type)); }
+  if (query.status) { where.push('q.status = ?'); params.push(String(query.status)); }
+  if (query.station) { where.push('q.station LIKE ?'); params.push(like(query.station)); }
+  if (query.colony) { where.push('q.colony_name = ?'); params.push(String(query.colony)); }
+  if (query.q) { where.push('q.quarter_number LIKE ?'); params.push(like(query.q)); }
+  return { where, params };
+}
 
+// the day a quarter was last given up (a vacated allotment); empty for a quarter that was never allotted
+const VACANT_SINCE = '(SELECT MAX(al.vacated_on) FROM allotments al WHERE al.quarter_id = q.id)';
+
+// GET /api/quarters
+router.get('/', staff, async (req, res) => {
+  const { where, params } = quarterFilters(req.query);
   const result = await paginate(req, {
     perPage: 15,
-    select: 'q.*, u.name AS occupant_name',
+    select: `q.*, u.name AS occupant_name, ${VACANT_SINCE} AS vacant_since`,
     from: `quarters q
            LEFT JOIN employee_profiles p ON p.id = q.current_occupant_id
            LEFT JOIN users u ON u.id = p.user_id`,
@@ -60,6 +71,25 @@ router.get('/', staff, async (req, res) => {
     orderBy: 'q.station, q.colony_name, q.quarter_number',
   });
   res.json({ ...result, types: QUARTER_TYPES, statuses: QUARTER_STATUSES });
+});
+
+// GET /api/quarters/vacant-summary - how many vacant quarters there are, by type and colony (the vacant list is always available)
+router.get('/vacant-summary', staff, async (_req, res) => {
+  const v = await vacantSummary();
+  res.json({ total: v.total, by_type: v.types, by_colony: v.by_colony });
+});
+
+// GET /api/quarters/export?type=&status=&station=&colony=&q= - the same (filtered) quarters as an Excel file
+router.get('/export', staff, async (req, res) => {
+  const { where, params } = quarterFilters(req.query);
+  const rows = await query(
+    `SELECT q.*, u.name AS occupant_name, ${VACANT_SINCE} AS vacant_since
+       FROM quarters q LEFT JOIN employee_profiles p ON p.id = q.current_occupant_id LEFT JOIN users u ON u.id = p.user_id
+      ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY q.quarter_type, q.colony_name, q.quarter_number LIMIT 20000`,
+    params,
+  );
+  const label = [req.query.status && `status ${req.query.status}`, req.query.type && quarterTypeLabel(String(req.query.type)), req.query.colony && String(req.query.colony)].filter(Boolean).join(', ') || 'all quarters';
+  sendWorkbook(res, await quartersWorkbook(rows, label), `quarters${req.query.status === 'vacant' ? '-vacant-list' : ''}.xlsx`);
 });
 
 // POST /api/quarters

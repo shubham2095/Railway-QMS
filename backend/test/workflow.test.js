@@ -2642,3 +2642,66 @@ describe('the four kinds of request (popular / unpopular / change / alternate ac
     assert.equal((await as.estate.post(`/api/possession-requests/${req.json.id}/reject`, { remarks: 'test only' })).status, 200);
   });
 });
+
+describe('the vacant list and the list for the DAHC meeting', () => {
+  const ExcelJS = async () => (await import('exceljs')).default;
+  const load = async (client, url, filename) => {
+    const r = await client.raw(url);
+    assert.equal(r.status, 200);
+    assert.match(r.headers.get('content-type'), /spreadsheetml/);
+    assert.match(r.headers.get('content-disposition'), filename);
+    const wb = new (await ExcelJS()).Workbook(); await wb.xlsx.load(Buffer.from(await r.arrayBuffer()));
+    return wb;
+  };
+
+  test('the vacant list: counts by type and colony, the Quarter Master filter and its Excel file', async () => {
+    const [[{ n }]] = await pool.query("SELECT COUNT(*) AS n FROM quarters WHERE status = 'vacant'");
+    for (const who of ['clerk', 'estate', 'super']) {
+      const s = (await as[who].get('/api/quarters/vacant-summary')).json;
+      assert.equal(s.total, Number(n));
+      assert.equal(s.by_type.reduce((a, t) => a + t.vacant, 0), Number(n));
+      assert.equal(s.by_colony.reduce((a, c) => a + c.vacant, 0), Number(n));
+    }
+    assert.equal((await as.employee.get('/api/quarters/vacant-summary')).status, 403);
+    const list = (await as.estate.get('/api/quarters?status=vacant&per_page=100')).json;
+    assert.ok(list.data.length > 0 && list.data.every((q) => q.status === 'vacant'));
+    assert.ok('vacant_since' in list.data[0]);
+
+    assert.equal((await as.employee.raw('/api/quarters/export?status=vacant')).status, 403);
+    const wb = await load(as.estate, '/api/quarters/export?status=vacant', /quarters-vacant-list\.xlsx/);
+    const rows = []; wb.worksheets[0].eachRow((row, i) => { if (i > 4) rows.push(row.values.slice(1)); });
+    assert.equal(rows.length, Number(n), 'one row per vacant quarter');
+    assert.ok(rows.every((r) => r[4] === 'vacant'));
+    const t3 = await load(as.clerk, '/api/quarters/export?status=vacant&type=III', /quarters/);
+    let count = 0; t3.worksheets[0].eachRow((row, i) => { if (i > 4) { count += 1; assert.equal(row.getCell(1).value, 'Type-III'); } });
+    assert.equal(count, (list.data.filter((q) => q.quarter_type === 'III')).length);
+  });
+
+  test('the DAHC list: counts and an Excel file with a sheet per kind of request, the gazetted line and the vacant quarters', async () => {
+    assert.equal((await as.clerk.get('/api/approval-queue/dahc-list')).status, 403);
+    assert.equal((await as.estate.raw('/api/approval-queue/dahc-list/export')).status, 403);
+    const c = (await as.admin.get('/api/approval-queue/dahc-list')).json;
+    assert.deepEqual(c.requests.map((r) => r.request_category), ['popular', 'unpopular', 'change', 'alternate']);
+    assert.ok(c.vacant_total >= 0);
+    const wb = await load(as.admin, '/api/approval-queue/dahc-list/export', /dahc-meeting-list\.xlsx/);
+    assert.deepEqual(wb.worksheets.map((w) => w.name), ['Summary', 'Popular', 'Unpopular', 'Change (same type)', 'Alternate accommodation', 'Gazetted employees', 'Vacant quarters']);
+    // a request that waits in the line shows in its sheet, with the reason
+    const nu = client(); await nu.login('new@rqms.test', 'secret123');
+    const fd = new FormData();
+    fd.append('request_category', 'unpopular'); fd.append('preferred_quarter_type', 'III'); fd.append('colony_1', 'Railway Colony A');
+    // he has finished with his earlier quarters and requests (this is the last test of the file)
+    await pool.query("UPDATE employee_profiles p JOIN users u ON u.id = p.user_id SET p.has_active_allotment = 0 WHERE u.email = 'new@rqms.test'");
+    await pool.query("UPDATE allotments al JOIN employee_profiles p ON p.id = al.employee_profile_id JOIN users u ON u.id = p.user_id SET al.status = 'vacated' WHERE u.email = 'new@rqms.test'");
+    await pool.query("UPDATE quarter_applications a JOIN employee_profiles p ON p.id = a.employee_profile_id JOIN users u ON u.id = p.user_id SET a.status = 'rejected' WHERE u.email = 'new@rqms.test'");
+    const made = await nu.form('/api/applications', fd);
+    assert.equal(made.status, 201, made.text);
+    assert.equal((await as.clerk.post(`/api/applications/${made.json.id}/verify`)).status, 200);
+    const after = (await as.admin.get('/api/approval-queue/dahc-list')).json;
+    assert.equal(after.requests.find((r) => r.request_category === 'unpopular').waiting, 1);
+    const wb2 = await load(as.admin, '/api/approval-queue/dahc-list/export', /dahc-meeting-list/);
+    const ws = wb2.getWorksheet('Unpopular');
+    const names = []; ws.eachRow((row, i) => { if (i > 4) names.push(row.getCell(3).value); });
+    assert.equal(names.length, 1);
+    assert.equal(ws.getRow(5).getCell(1).value, 'Type-III');
+  });
+});

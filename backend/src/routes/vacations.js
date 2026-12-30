@@ -126,7 +126,8 @@ router.get('/options', async (req, res) => {
         `SELECT al.id, al.allotment_order_no, al.possession_date, q.quarter_number, q.quarter_type, q.colony_name
            FROM allotments al JOIN quarters q ON q.id = al.quarter_id
           WHERE al.employee_profile_id = ? AND al.status IN ('possession_taken','accepted')
-            AND NOT EXISTS (SELECT 1 FROM vacation_requests v WHERE v.allotment_id = al.id)
+            AND NOT EXISTS (SELECT 1 FROM vacation_requests v WHERE v.allotment_id = al.id AND v.status <> 'rejected')
+            AND NOT EXISTS (SELECT 1 FROM possession_slips ps WHERE ps.allotment_id = al.id AND ps.status IN ('submitted', 'approved'))
           ORDER BY al.id`,
         [profile.id],
       )
@@ -168,8 +169,11 @@ router.post('/', async (req, res) => {
     if (!['possession_taken', 'accepted'].includes(allotment.status)) {
       throw new DomainError('This allotment cannot be vacated.', 'allotment_id');
     }
-    if (await first('SELECT id FROM vacation_requests WHERE allotment_id = ?', [allotment.id])) {
+    if (await first("SELECT id FROM vacation_requests WHERE allotment_id = ? AND status <> 'rejected'", [allotment.id])) {
       throw new DomainError('A vacation request already exists for this allotment.', 'allotment_id');
+    }
+    if (await first("SELECT id FROM possession_slips WHERE allotment_id = ? AND status IN ('submitted', 'approved')", [allotment.id])) {
+      throw new DomainError('Your possession slip request for this quarter is still in progress. Vacate after it is finished.', 'allotment_id');
     }
     quarter = await find('quarters', allotment.quarter_id);
   } else {

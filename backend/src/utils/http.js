@@ -98,7 +98,7 @@ export const isValidAadhaar = (v) => {
   [...n].reverse().forEach((ch, i) => { c = V_D[c][V_P[i % 8][Number(ch)]]; });
   return c === 0;
 };
-export const AADHAAR_MESSAGE = 'Enter a valid 12-digit Aadhaar number.';
+export const AADHAAR_MESSAGE = 'This Aadhaar number is not valid. Check all 12 digits: it cannot start with 0 or 1, and made-up numbers such as 1234 5678 9012 are refused.';
 export const aadhaarField = () =>
   z.preprocess(
     (v) => (typeof v === 'string' ? v.replace(/\s/g, '') : v),

@@ -56,7 +56,7 @@ router.get('/allotments/:id', async (req, res) => {
       WHERE certifiable_type = 'allotment' AND certifiable_id = ? ORDER BY id`,
     [a.id],
   );
-  const vacation = await first('SELECT id, reference_no, status FROM vacation_requests WHERE allotment_id = ?', [a.id]);
+  const vacation = await first('SELECT id, reference_no, status FROM vacation_requests WHERE allotment_id = ? ORDER BY id DESC LIMIT 1', [a.id]);
   const possessionRequest = await first('SELECT id, status, slip_no FROM possession_slips WHERE allotment_id = ?', [a.id]);
 
   res.json({

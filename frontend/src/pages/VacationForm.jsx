@@ -41,12 +41,14 @@ export default function VacationForm() {
     }));
   }, [q.data]);
 
+  const aadhaarError = localErr?.errors?.aadhaar_no?.[0] ?? save.error?.errors?.aadhaar_no?.[0] ?? null;
+
   const submit = async (e) => {
     e.preventDefault();
     const bad = {};
     if (!isValidAadhaar(f.aadhaar_no)) bad.aadhaar_no = [AADHAAR_MESSAGE];
     setLocalErr(Object.keys(bad).length ? { errors: bad } : null);
-    if (Object.keys(bad).length) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+    if (Object.keys(bad).length) { document.getElementById('aadhaar_no')?.focus(); document.getElementById('aadhaar_no')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
     const { own_type, own_colony, own_number, ...rest } = f;
     const body = f.allotment_id === 'own'
       ? { ...rest, allotment_id: '', own_quarter: { quarter_type: own_type, colony_name: own_colony.trim(), quarter_number: own_number.trim() } }
@@ -163,8 +165,9 @@ export default function VacationForm() {
                 <div><label className="lbl" htmlFor="pf_account_no">P.F. account no.<Required /></label><input id="pf_account_no" className="input mono" required maxLength={25} value={f.pf_account_no} onChange={set('pf_account_no')} /></div>
                 <div>
                   <label className="lbl" htmlFor="aadhaar_no">6. Aadhaar no.<Required /></label>
-                  <input id="aadhaar_no" className="input mono" required inputMode="numeric" maxLength={14} placeholder="12 digits" value={f.aadhaar_no}
-                    onChange={(e) => setF((s) => ({ ...s, aadhaar_no: e.target.value.replace(/[^\d ]/g, '') }))} />
+                  <input id="aadhaar_no" className={`input mono ${aadhaarError ? 'border-rose-500 ring-1 ring-rose-300' : ''}`} aria-invalid={!!aadhaarError} required inputMode="numeric" maxLength={14} placeholder="12 digits" value={f.aadhaar_no}
+                    onChange={(e) => { setLocalErr(null); setF((s) => ({ ...s, aadhaar_no: e.target.value.replace(/[^\d ]/g, '') })); }} />
+                  {aadhaarError && <p className="mt-1 text-xs text-rose-700">{aadhaarError}</p>}
                 </div>
                 <Fixed label="10. HRMS ID">{employee.hrms_id}</Fixed>
                 <Fixed label="7. Mobile no.">{employee.mobile}</Fixed>

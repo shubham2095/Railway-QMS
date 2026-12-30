@@ -1128,9 +1128,24 @@ describe('allotment -> occupancy -> vacation -> clearance (the full chain)', () 
     assert.equal(v.clearances[0].status, 'rejected');
     assert.equal(v.clearances[1].status, 'pending');
     assert.equal(v.certificates.length, 0);
-    // nothing further can be done, and the quarter is not freed
+    // nothing further can be done, and the quarter is not freed: the employee still lives there (it is no longer "vacation pending")
     assert.equal((await as.power.post(`/api/vacations/${vac.json.id}/act`, { step: 'power', decision: 'approve', meter_reading: 1 })).status, 422);
-    assert.equal((await as.clerk.get(`/api/quarters/${approve.json.allotments[0].quarter_id}`)).json.quarter.status, 'vacation_pending');
+    const quarterId = approve.json.allotments[0].quarter_id;
+    assert.equal((await as.clerk.get(`/api/quarters/${quarterId}`)).json.quarter.status, 'occupied');
+    assert.equal(v.vacation.current_step, null);
+    // the employee is told why and may apply again; the first desk is told about the new request
+    const mails = (await nu.get('/api/notifications')).json.data;
+    assert.ok(mails.some((n) => n.event === 'vacation_rejected' && /Heavy damage/.test(n.message)), 'the employee gets the reason');
+    assert.ok((await nu.get('/api/vacations/options')).json.allotments.some((a) => a.id === offer.json.id), 'offered again after a rejection');
+    const again = await nu.post('/api/vacations', { allotment_id: offer.json.id, ...vacationForm({ trigger: 'voluntary', requested_vacation_date: '2031-05-06' }) });
+    assert.equal(again.status, 201, again.text);
+    assert.equal((await nu.post('/api/vacations', { allotment_id: offer.json.id, ...vacationForm() })).status, 422, 'one open request at a time');
+    assert.equal((await as.clerk.get(`/api/quarters/${quarterId}`)).json.quarter.status, 'vacation_pending');
+    assert.equal((await as.works.get('/api/vacations?mine_to_action=1')).json.data.some((r) => r.id === again.json.id), true);
+    // rejected again: back to occupied, and the allotment page shows the latest request
+    assert.equal((await as.works.post(`/api/vacations/${again.json.id}/act`, { step: 'works', decision: 'reject', remarks: 'Still damaged' })).status, 200);
+    assert.equal((await as.clerk.get(`/api/quarters/${quarterId}`)).json.quarter.status, 'occupied');
+    assert.equal((await nu.get(`/api/allotments/${offer.json.id}`)).json.vacation_request.id, again.json.id);
   });
 });
 

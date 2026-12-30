@@ -1,6 +1,6 @@
 import { config } from '../config/index.js';
 import { find, first, insert, query, transaction, update } from '../db.js';
-import { stepLabel } from '../domain.js';
+import { CLEARANCE_STEPS, stepLabel } from '../domain.js';
 import { DomainError } from '../utils/http.js';
 import { compactDate, randomUpper } from '../utils/helpers.js';
 import { nowStr, todayStr } from '../utils/dates.js';
@@ -53,7 +53,11 @@ export function initiateVacation(allotment, data) {
     // a quarter of the master that was occupied outside the system is marked as being vacated too
     if (quarterId && (allotment || (await find('quarters', quarterId))?.status === 'occupied')) await update('quarters', quarterId, { status: 'vacation_pending' });
     await audit('vacation.initiate', subject('vacation_request', id), 'Vacation workflow started');
-    return find('vacation_requests', id);
+    const created = await find('vacation_requests', id);
+    for (const desk of await usersWithRole(CLEARANCE_STEPS[steps[0]]?.role)) {
+      await notify(desk, 'vacation_pending', `Vacation request ${created.reference_no} is waiting for your clearance (${stepLabel(steps[0])}).`, 'Vacation Request Waiting', ['email']);
+    }
+    return created;
   });
 }
 
@@ -111,8 +115,14 @@ export function actOnClearance(vacation, step, actor, approve, data = {}) {
     });
 
     if (!approve) {
-      await update('vacation_requests', vacation.id, { status: 'rejected' });
+      await update('vacation_requests', vacation.id, { status: 'rejected', current_step: null });
+      await restoreQuarter(vacation);
       await audit('vacation.clearance.reject', subject('vacation_request', vacation.id), `${stepLabel(step)} rejected`);
+      await notify(
+        await userOfProfile(vacation.employee_profile_id), 'vacation_rejected',
+        `Your vacation request ${vacation.reference_no} was rejected at ${stepLabel(step)}: ${data.remarks}. You can correct the problem and apply again.`,
+        'Vacation Request Rejected', ['email', 'sms'],
+      );
       return find('vacation_clearances', clearance.id);
     }
 
@@ -139,6 +149,9 @@ export function actOnClearance(vacation, step, actor, approve, data = {}) {
     if (next) {
       await update('vacation_requests', vacation.id, { current_step: next.step });
       await audit('vacation.clearance.pending', subject('vacation_request', vacation.id), `Awaiting ${stepLabel(next.step)}`);
+      for (const desk of await usersWithRole(CLEARANCE_STEPS[next.step]?.role)) {
+        await notify(desk, 'vacation_pending', `Vacation request ${vacation.reference_no} is waiting for your clearance (${stepLabel(next.step)}).`, 'Vacation Request Waiting', ['email']);
+      }
     } else {
       await completeVacation(vacation, actor);
     }
@@ -146,6 +159,23 @@ export function actOnClearance(vacation, step, actor, approve, data = {}) {
     await audit('vacation.clearance.approve', subject('vacation_request', vacation.id), `${stepLabel(step)} approved`);
     return find('vacation_clearances', clearance.id);
   });
+}
+
+async function userOfProfile(profileId) {
+  return first('SELECT u.id, u.name, u.email, u.mobile FROM employee_profiles p JOIN users u ON u.id = p.user_id WHERE p.id = ?', [profileId]);
+}
+
+const usersWithRole = (slug) => (slug
+  ? query('SELECT DISTINCT u.id, u.name, u.email, u.mobile FROM users u JOIN role_user ru ON ru.user_id = u.id JOIN roles r ON r.id = ru.role_id WHERE r.slug = ? AND u.is_active = 1', [slug])
+  : Promise.resolve([]));
+
+/** A rejected vacation request puts the quarter back as it was (the employee still lives there and may apply again). */
+async function restoreQuarter(vacation) {
+  if (!vacation.quarter_id) return;
+  const quarter = await find('quarters', vacation.quarter_id);
+  if (quarter?.status !== 'vacation_pending') return;
+  const allotment = vacation.allotment_id ? await find('allotments', vacation.allotment_id) : null;
+  await update('quarters', quarter.id, { status: allotment && allotment.status !== 'possession_taken' ? 'allotted' : 'occupied' });
 }
 
 /** Final step done - generate NOC + handover docs, free the quarter, end occupancy. */

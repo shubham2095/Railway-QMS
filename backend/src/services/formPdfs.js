@@ -190,7 +190,7 @@ export function buildPossessionPdf({ slip, allotment }) {
   const inQuarter = s.hra_status === 'in_quarter';
   para(doc, ['1. He / She is hereby permitted to take over physical possession of the above noted Railway Quarter from Sr. Section Engineer / Estate, N. Railway DRM Office New Delhi.'], { align: 'justify' });
   para(doc, ['2. He / She is already in possession of type ', { v: inQuarter ? typeText(s.held_quarter_type) : '' }, ' Railway Quarter No. ', { v: inQuarter ? s.held_quarter_no : '' }, ' at ', { v: inQuarter ? s.held_colony : '' }, `${rc(inQuarter ? s.held_colony : '')} and is not being paid HRA.`]);
-  para(doc, [`3. He is not in possession of any Railway Quarter and is being paid HRA.${!inQuarter ? '  [applicable]' : ''}`]);
+  para(doc, [`3. He is not in possession of any Railway Quarter and is being paid HRA.${s.hra_status === 'no_quarter' ? '  [applicable]' : ''}`]);
   field(doc, '4. His / her salary bill prepared by:', s.bill_preparing_authority);
   field(doc, '5. His / her salary / wages are paid on', s.salary_day ? `${s.salary_day}` : '', [' day of every month in ', { v: s.salary_tour }, ' tour.']);
   field(doc, '6. His / her Date of Birth is:', dmy(e.date_of_birth));

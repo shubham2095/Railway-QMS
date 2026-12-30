@@ -113,8 +113,7 @@ const profileIdOf = async (employeeId) => {
 const PNG_1PX = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 const slipBody = (over = {}) => ({
   father_name: 'Ram Prasad', possession_from: '2029-11-01', no_other_quarter: true, no_own_house: true, working_since: '2015-04-01', office_address: 'DRM Office, New Delhi',
-  bill_preparing_authority: 'SSE/Elect/NDLS', bill_unit_no: 'BU-77', pf_no: 'PF778899', aadhaar_no: '234567890124', relation: 'son',
-  hra_status: 'no_quarter', sub_incharge_name: 'Sh. R. K. Meena', undertaking_accepted: true, ...over,
+  bill_preparing_authority: 'SSE/Elect/NDLS', bill_unit_no: 'BU-77', pf_no: 'PF778899', aadhaar_no: '234567890124', undertaking_accepted: true, ...over,
 });
 const toForm = (obj, file) => {
   const f = new FormData();
@@ -868,7 +867,7 @@ describe('allotment -> occupancy -> vacation -> clearance (the full chain)', () 
     assert.equal(opts.allotments.length, 1);
     assert.equal(opts.allotments[0].id, allotmentId);
     for (const [over, field] of [[{ no_own_house: false }, 'no_own_house'], [{ undertaking_accepted: false }, 'undertaking_accepted'], [{ aadhaar_no: '123' }, 'aadhaar_no'], [{ pf_no: '' }, 'pf_no'],
-      [{ hra_status: 'in_quarter' }, 'held_quarter_type'], [{ garage_no: 'G-5' }, 'garage_at'], [{ sub_incharge_name: '' }, 'sub_incharge_name'], [{ father_name: '' }, 'father_name']]) {
+      [{ hra_status: 'in_quarter' }, 'held_quarter_type'], [{ garage_no: 'G-5' }, 'garage_at'], [{ father_name: '' }, 'father_name']]) {
       const r = await as.employee.form(url, toForm({ allotment_id: allotmentId, ...slipBody(over) }));
       assert.equal(r.status, 422, field);
       assert.ok(r.json.errors[field], field);

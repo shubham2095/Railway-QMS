@@ -39,13 +39,14 @@ const formShape = {
   pf_no: reqStr('P.F. no.', 25).pipe(z.string().regex(/^[A-Za-z0-9/-]+$/, 'The P.F. no. may have only letters, digits, / and -.')),
   id_card_no: optStr('identity card no.', 50),
   aadhaar_no: aadhaarField(),
-  relation: reqEnum('relation', ['son', 'wife', 'daughter']),
-  hra_status: reqEnum('HRA details', ['in_quarter', 'no_quarter']),
+  // the Identity Slip details are no longer asked on the form (the printed Identity Slip is completed by hand); older requests still carry them
+  relation: z.preprocess((v) => (v === '' ? undefined : v), z.enum(['son', 'wife', 'daughter']).optional()),
+  hra_status: z.preprocess((v) => (v === '' ? undefined : v), z.enum(['in_quarter', 'no_quarter']).optional()),
   held_quarter_type: z.preprocess((v) => (v === '' ? undefined : v), z.enum(QUARTER_TYPES).optional()),
   held_quarter_no: optStr('quarter no. held', 50), held_colony: optStr('colony of the quarter held', 255),
   salary_day: z.preprocess((v) => (v === '' || v == null ? undefined : v), z.coerce.number().int().min(1).max(31).optional()),
   salary_tour: optStr('tour', 100),
-  sub_incharge_name: reqStr('name of the sub-ordinate incharge', 255),
+  sub_incharge_name: optStr('name of the sub-ordinate incharge', 255),
   undertaking_accepted: bool,
 };
 const letterShape = {

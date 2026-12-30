@@ -22,8 +22,7 @@ const FORM_FIELDS = {
   father_name: '', possession_from: todayIso(), possession_session: 'FN', no_other_quarter: false, no_own_house: false,
   garage_no: '', garage_at: '', garage_since: '', vacate_quarter_no: '', vacate_colony: '',
   working_since: '', office_address: '', bill_preparing_authority: '', bill_unit_no: '', pf_no: '', id_card_no: '', aadhaar_no: '',
-  relation: 'son', hra_status: 'no_quarter', held_quarter_type: '', held_quarter_no: '', held_colony: '',
-  salary_day: '', salary_tour: 'Delhi', sub_incharge_name: '', undertaking_accepted: false,
+  undertaking_accepted: false,
 };
 const LETTER_FIELDS = { letter_issuer: 'hq', letter_no: '', letter_date: '', quarter_colony: '', quarter_number: '', quarter_type: 'III' };
 
@@ -32,7 +31,7 @@ const Fixed = ({ label, children }) => (
 );
 
 /**
- * Apply for the Possession Slip: the Possession Slip + Identity Slip + Undertaking forms, plus - for a quarter that was allotted outside
+ * Apply for the Possession Slip: the Possession Slip + Undertaking forms, plus - for a quarter that was allotted outside
  * the system - the allotment letter. Also used to correct a rejected request (/possession/:id/edit).
  */
 export default function PossessionForm() {
@@ -49,7 +48,7 @@ export default function PossessionForm() {
   const [file, setFile] = useState(null);
   const [localErr, setLocalErr] = useState(null);
   const set = (k) => (e) => setF((s) => ({ ...s, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
-  useHeader(editing ? 'Correct the possession slip request' : 'Apply for the Possession Slip', 'Possession Slip · Identity Slip · Undertaking');
+  useHeader(editing ? 'Correct the possession slip request' : 'Apply for the Possession Slip', 'Possession Slip · Undertaking');
 
   const d = detail.data;
   const o = opts.data;
@@ -234,29 +233,7 @@ export default function PossessionForm() {
               </div>
             </Card>
 
-            <Card title="2 · Identity Slip" subtitle="Certified by the Sr. Subordinate Incharge">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div><label className="lbl">Son / wife / daughter of<Required /></label>
-                  <select className="input" value={f.relation} onChange={set('relation')}><option value="son">Son of</option><option value="wife">Wife of</option><option value="daughter">Daughter of</option></select></div>
-                <div><label className="lbl">HRA<Required /></label>
-                  <select className="input" value={f.hra_status} onChange={set('hra_status')}>
-                    <option value="no_quarter">Not in possession of any quarter — paid HRA</option>
-                    <option value="in_quarter">Already in possession of a quarter — not paid HRA</option>
-                  </select></div>
-                {f.hra_status === 'in_quarter' && (<>
-                  <div><label className="lbl">Type of quarter held<Required /></label>
-                    <select className="input" required value={f.held_quarter_type} onChange={set('held_quarter_type')}><option value="">Select…</option>{QUARTER_TYPES.map((t) => <option key={t} value={t}>{quarterTypeLabel(t)}</option>)}</select></div>
-                  <div><label className="lbl">Quarter no. held<Required /></label><input className="input" required maxLength={50} value={f.held_quarter_no} onChange={set('held_quarter_no')} /></div>
-                  <div className="sm:col-span-2"><label className="lbl">Colony of the quarter held<Required /></label><input className="input" required maxLength={255} value={f.held_colony} onChange={set('held_colony')} /></div>
-                </>)}
-                <div><label className="lbl">Salary / wages paid on (day of month)</label><input type="number" min="1" max="31" className="input" value={f.salary_day} onChange={set('salary_day')} /></div>
-                <div><label className="lbl">Tour</label><input className="input" maxLength={100} value={f.salary_tour} onChange={set('salary_tour')} /></div>
-                <div className="sm:col-span-2"><label className="lbl">Name of the sub-ordinate incharge<Required /></label><input className="input" required maxLength={255} value={f.sub_incharge_name} onChange={set('sub_incharge_name')} /></div>
-              </div>
-              <p className="mt-3 text-xs text-slate-400">The passport-size photograph and the specimen signature are put on the printed form by hand.</p>
-            </Card>
-
-            <Card title="3 · Undertaking" subtitle="To be submitted by the allottee at the time of taking possession of Railway Accommodation">
+            <Card title="2 · Undertaking" subtitle="To be submitted by the allottee at the time of taking possession of Railway Accommodation">
               <div className="rounded-lg bg-canvas px-4 py-3 text-sm leading-relaxed text-rail">
                 <p className="font-medium">I hereby declare and undertake that:-</p>
                 <ul className="mt-2 list-disc space-y-2 pl-5">

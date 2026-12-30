@@ -144,11 +144,11 @@ export default function PossessionDetail() {
                 <Dl label="Bill preparing authority">{f.bill_preparing_authority}</Dl>
                 <Dl label="Bill unit no." mono>{f.bill_unit_no}</Dl>
                 <Dl label="Identity card no." mono>{f.id_card_no}</Dl>
-                <Dl label="HRA">{f.hra_status === 'in_quarter' ? `Holds Type-${f.held_quarter_type} quarter ${f.held_quarter_no}, ${f.held_colony}` : 'Not holding a quarter — paid HRA'}</Dl>
+                {f.hra_status && <Dl label="HRA">{f.hra_status === 'in_quarter' ? `Holds Type-${f.held_quarter_type} quarter ${f.held_quarter_no}, ${f.held_colony}` : 'Not holding a quarter — paid HRA'}</Dl>}
                 <Dl label="Quarter to vacate">{f.vacate_quarter_no ? `${f.vacate_quarter_no}, ${f.vacate_colony ?? ''}` : '—'}</Dl>
                 <Dl label="Garage">{f.garage_no ? `${f.garage_no}, ${f.garage_at ?? ''}` : '—'}</Dl>
-                <Dl label="Salary paid on">{f.salary_day ? `${f.salary_day} (${f.salary_tour ?? ''})` : '—'}</Dl>
-                <Dl label="Sub-ordinate incharge">{f.sub_incharge_name}</Dl>
+                {f.salary_day && <Dl label="Salary paid on">{`${f.salary_day} (${f.salary_tour ?? ''})`}</Dl>}
+                {f.sub_incharge_name && <Dl label="Sub-ordinate incharge">{f.sub_incharge_name}</Dl>}
                 <Dl label="Certified">{f.no_other_quarter && f.no_own_house ? 'No other quarter, no own house' : '—'}</Dl>
                 <Dl label="Undertaking">{f.undertaking_accepted ? 'Accepted' : '—'}</Dl>
               </dl>

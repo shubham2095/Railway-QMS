@@ -28,8 +28,12 @@ export default function Applications() {
               <option value="">All types</option>
               {q.data.types.map((t) => <option key={t} value={t}>{quarterTypeLabel(t)}</option>)}
             </select>
-            <a href={`/api/applications/export?${new URLSearchParams(Object.fromEntries(['status', 'type'].filter((k) => filters.get(k)).map((k) => [k, filters.get(k)])))}`} className="btn-ghost" download>Download Excel</a>
-            {filters.any('status', 'type') && <button onClick={filters.clear} className="text-xs font-medium text-slate-500 hover:underline">Clear</button>}
+            <select value={filters.get('request')} onChange={(e) => filters.set({ request: e.target.value })} className="input-sm" aria-label="Kind of request">
+              <option value="">All kinds of request</option>
+              {Object.entries(REQUEST_CATEGORY_SHORT).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select>
+            <a href={`/api/applications/export?${new URLSearchParams(Object.fromEntries(['status', 'type', 'request'].filter((k) => filters.get(k)).map((k) => [k, filters.get(k)])))}`} className="btn-ghost" download>Download Excel</a>
+            {filters.any('status', 'type', 'request') && <button onClick={filters.clear} className="text-xs font-medium text-slate-500 hover:underline">Clear</button>}
           </div>
         ) : <div />}
         {canApply ? <Link to="/applications/new" className="btn-signal">New application</Link> : <div />}

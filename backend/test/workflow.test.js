@@ -2587,7 +2587,6 @@ describe('the four kinds of request (popular / unpopular / change / alternate ac
 
     // somebody who holds a quarter cannot make an ordinary request, but may ask for a change
     assert.equal((await applyAs(nu, { preferred_quarter_type: 'III', colony_1: 'Railway Colony A' })).status, 422, 'popular: still blocked for a holder');
-    assert.equal((await applyAs(nu, { request_category: 'unpopular', preferred_quarter_type: 'III', colony_1: 'Railway Colony A' })).status, 422, 'unpopular: the same rules as popular');
     const base = { request_category: 'change', preferred_quarter_type: 'III', colony_1: 'Railway Colony A' };
     const noReason = await applyAs(nu, base, true);
     assert.equal(noReason.status, 422); assert.ok(noReason.json.errors.reason);
@@ -2596,9 +2595,15 @@ describe('the four kinds of request (popular / unpopular / change / alternate ac
     const noFile = await applyAs(nu, { ...base, reason: 'Medical' });
     assert.equal(noFile.status, 422); assert.ok(noFile.json.errors.documents, 'the certificate is needed');
     assert.equal((await applyAs(nu, { request_category: 'bogus', preferred_quarter_type: 'III' })).status, 422);
-    // somebody who lives in no quarter cannot ask for a change
-    const none = await applyAs(as.clerk, { ...base, reason: 'Medical' }, true);
-    assert.equal(none.status, 422);
+    // Options 2, 3 and 4 are only for somebody who lives in a government quarter: a fresh applicant sees Option 1 only
+    const fresh = (await as.clerk.get('/api/applications/request-options')).json;
+    assert.equal(fresh.held, null);
+    assert.deepEqual(fresh.categories.map((c) => c.value), ['popular']);
+    for (const request_category of ['unpopular', 'change', 'alternate']) {
+      const none = await applyAs(as.clerk, { ...base, request_category, reason: 'Medical' }, true);
+      assert.equal(none.status, 422, request_category);
+      assert.ok(none.json.errors.request_category, request_category);
+    }
   });
 
   test('a change request goes through the clerk into its own line; approving allots the new quarter and its possession slip is allowed while the old one is held', async () => {
@@ -2689,9 +2694,8 @@ describe('the vacant list and the list for the DAHC meeting', () => {
     const nu = client(); await nu.login('new@rqms.test', 'secret123');
     const fd = new FormData();
     fd.append('request_category', 'unpopular'); fd.append('preferred_quarter_type', 'III'); fd.append('colony_1', 'Railway Colony A');
-    // he has finished with his earlier quarters and requests (this is the last test of the file)
-    await pool.query("UPDATE employee_profiles p JOIN users u ON u.id = p.user_id SET p.has_active_allotment = 0 WHERE u.email = 'new@rqms.test'");
-    await pool.query("UPDATE allotments al JOIN employee_profiles p ON p.id = al.employee_profile_id JOIN users u ON u.id = p.user_id SET al.status = 'vacated' WHERE u.email = 'new@rqms.test'");
+    // he still lives in his quarter (Option 2 is for somebody who does); his earlier requests are finished
+    await pool.query("UPDATE allotments al JOIN employee_profiles p ON p.id = al.employee_profile_id JOIN users u ON u.id = p.user_id SET al.status = 'vacated' WHERE u.email = 'new@rqms.test' AND al.status IN ('offered', 'accepted')");
     await pool.query("UPDATE quarter_applications a JOIN employee_profiles p ON p.id = a.employee_profile_id JOIN users u ON u.id = p.user_id SET a.status = 'rejected' WHERE u.email = 'new@rqms.test'");
     const made = await nu.form('/api/applications', fd);
     assert.equal(made.status, 201, made.text);

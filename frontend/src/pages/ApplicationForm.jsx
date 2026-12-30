@@ -78,7 +78,7 @@ function StaffApplicationForm() {
           <div className="sm:col-span-2">
             <label className="lbl" htmlFor="request_category">What do you want to apply for?<Required /></label>
             <select id="request_category" className="input" required value={f.request_category} onChange={set('request_category')}>
-              {Object.entries(REQUEST_CATEGORIES).map(([v, l], i) => <option key={v} value={v}>Option {i + 1} - {l}</option>)}
+              {Object.keys(REQUEST_CATEGORIES).map((v, i) => (ro.data?.categories ?? [{ value: 'popular' }]).some((c) => c.value === v) && <option key={v} value={v}>Option {i + 1} - {REQUEST_CATEGORIES[v]}</option>)}
             </select>
             {f.request_category === 'change' && (held
               ? <p className="mt-1 text-[11px] text-slate-500">You live in {held.quarter_number ? <>quarter <b>{held.quarter_number}</b>{held.colony_name ? `, ${held.colony_name}` : ''}</> : 'a'} {quarterTypeLabel(held.quarter_type)} quarter. A change is only in the same type.</p>
@@ -86,7 +86,7 @@ function StaffApplicationForm() {
           </div>
           {special && (
             <div className="sm:col-span-2">
-              <label className="lbl" htmlFor="reason">{f.request_category === 'change' ? 'Reason (condemnation of the quarter / medical grounds)' : 'Administrative grounds'}<Required /></label>
+              <label className="lbl" htmlFor="reason">{f.request_category === 'change' ? 'Reason (condemnation of the quarter / medical grounds)' : 'Administrative grounds (for example: your quarter is under construction / redevelopment)'}<Required /></label>
               <textarea id="reason" rows="3" required maxLength={1000} className="input" value={f.reason} onChange={set('reason')} />
             </div>
           )}

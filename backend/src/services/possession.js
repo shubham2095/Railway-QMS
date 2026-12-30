@@ -74,7 +74,7 @@ export async function applyBlock(profile) {
   // a Change / Alternate accommodation request is made by somebody who holds a quarter: the new quarter's slip is allowed (they vacate the old one after)
   const moving = await first(
     `SELECT al.id FROM allotments al JOIN quarter_applications qa ON qa.id = al.quarter_application_id
-      WHERE al.employee_profile_id = ? AND al.status = 'accepted' AND qa.request_category IN ('change', 'alternate') LIMIT 1`,
+      WHERE al.employee_profile_id = ? AND al.status = 'accepted' AND qa.request_category IN ('unpopular', 'change', 'alternate') LIMIT 1`,
     [profile.id],
   );
   if (profile.has_active_allotment && !moving) return 'You already hold a quarter, so you cannot apply for a possession slip of another quarter.';

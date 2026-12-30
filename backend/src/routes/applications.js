@@ -9,7 +9,7 @@ import { z } from 'zod';
 import { sendWorkbook } from '../services/queueExport.js';
 import { config } from '../config/index.js';
 import { find, first, insert, query, transaction } from '../db.js';
-import { ADDRESS_TYPES, CATEGORIES, OFFICER_ACCOMMODATION, SERVICE_TYPES, QUARTER_TYPES, APPLICATION_STATUSES, entitledQuarterTypes, isOfferedColony, quarterMoveMessage, maxQuarterTypeForGradePay, quarterTypeLabel } from '../domain.js';
+import { REQUEST_CATEGORIES, REQUEST_CATEGORY_LABELS, ADDRESS_TYPES, CATEGORIES, OFFICER_ACCOMMODATION, SERVICE_TYPES, QUARTER_TYPES, APPLICATION_STATUSES, entitledQuarterTypes, isOfferedColony, quarterMoveMessage, maxQuarterTypeForGradePay, quarterTypeLabel } from '../domain.js';
 import { requireApplicant, requirePermission } from '../middleware/auth.js';
 import * as applications from '../services/applications.js';
 import { DomainError, HttpError, abortUnless, bool, idParam, optStr, reqEnum, reqStr, validate } from '../utils/http.js';
@@ -42,6 +42,9 @@ export const upload = multer({
 });
 
 const createSchema = z.object({
+  // Option 1 (Popular) is the default; 2 Unpopular, 3 Change in same type (condemnation / medical), 4 Alternate accommodation (administrative grounds)
+  request_category: z.preprocess((v) => (v === '' || v === null ? undefined : v), z.enum(REQUEST_CATEGORIES, { error: 'Choose the kind of request.' }).default('popular')),
+  reason: optStr('reason', 1000),
   preferred_quarter_type: reqEnum('preferred quarter type', QUARTER_TYPES),
   // Up to 5 colonies in order of priority. The first 3 choices are required; no gaps, no repeats.
   colony_1: optStr('first choice colony', 255), // required when the quarter type has colonies (checked in the route)
@@ -83,6 +86,15 @@ const loadApplication = async (id) => {
   return app;
 };
 
+// GET /api/applications/request-options - the four kinds of request and the quarter the employee holds now
+router.get('/request-options', requireApplicant, async (req, res) => {
+  const profile = req.user.profile;
+  res.json({
+    held: profile ? await applications.heldQuarter(profile) : null,
+    categories: REQUEST_CATEGORIES.map((value) => ({ value, label: REQUEST_CATEGORY_LABELS[value] })),
+  });
+});
+
 // GET /api/applications
 router.get('/', async (req, res) => {
   const user = req.user;
@@ -100,7 +112,7 @@ router.get('/', async (req, res) => {
 
   const result = await paginate(req, {
     perPage: 15,
-    select: `a.id, a.reference_no, a.priority_number, a.preferred_quarter_type, a.station, a.applied_at, a.priority_score, a.status, a.applicant_kind,
+    select: `a.id, a.reference_no, a.priority_number, a.preferred_quarter_type, a.request_category, a.station, a.applied_at, a.priority_score, a.status, a.applicant_kind,
              u.name AS employee_name, p.employee_id, w.\`rank\` AS \`rank\``,
     from: `quarter_applications a
            JOIN employee_profiles p ON p.id = a.employee_profile_id
@@ -121,7 +133,7 @@ router.get('/export', async (req, res) => {
   if (req.query.status) { where.push('a.status = ?'); params.push(String(req.query.status)); }
   if (req.query.type) { where.push('a.preferred_quarter_type = ?'); params.push(String(req.query.type)); }
   const rows = await query(
-    `SELECT a.id, a.reference_no, a.priority_number, a.preferred_quarter_type, a.station, a.applied_at, a.priority_score, a.status, a.applicant_kind,
+    `SELECT a.id, a.reference_no, a.priority_number, a.preferred_quarter_type, a.request_category, a.station, a.applied_at, a.priority_score, a.status, a.applicant_kind,
             u.name AS employee_name, p.employee_id, p.designation, p.department, p.station AS profile_station, p.grade_pay
        FROM quarter_applications a
        JOIN employee_profiles p ON p.id = a.employee_profile_id
@@ -161,16 +173,37 @@ router.post('/', requireApplicant, upload.array('documents', 10), async (req, re
     const data = validate(createSchema, req.body);
     const ownBlock = privateOwnershipBlock(profile.address_type, profile.private_ownership);
     if (ownBlock) throw new HttpError(422, ownBlock, { application: [ownBlock] });
+    // Option 3 (change in the same type) and 4 (alternate accommodation) are for people who already hold a quarter
+    const special = ['change', 'alternate'].includes(data.request_category);
+    if (special && !data.reason) {
+      const msg = data.request_category === 'change' ? 'Give the reason: condemnation of the quarter or medical grounds.' : 'Give the administrative grounds for the alternate accommodation.';
+      throw new HttpError(422, msg, { reason: [msg] });
+    }
+    if (data.request_category === 'change') {
+      const held = await applications.heldQuarter(profile);
+      if (!held) {
+        const msg = 'A change in the same type is only for an employee who lives in a quarter now (taken in the system, or named in your profile).';
+        throw new HttpError(422, msg, { request_category: [msg] });
+      }
+      if (data.preferred_quarter_type !== held.quarter_type) {
+        const msg = `A change is only in the same type: you live in a ${quarterTypeLabel(held.quarter_type)} quarter.`;
+        throw new HttpError(422, msg, { preferred_quarter_type: [msg] });
+      }
+      if (!files.length) {
+        const msg = 'Attach the medical certificate or the condemnation certificate (PDF, JPG or PNG).';
+        throw new HttpError(422, msg, { documents: [msg] });
+      }
+    }
     // Entitlement by grade pay (Master Circular 49): the entitled type or a lower one only.
-    if (config.rqms.eligibility.blockIfExistingAllotment && profile.has_active_allotment) {
+    if (!special && config.rqms.eligibility.blockIfExistingAllotment && profile.has_active_allotment) {
       const msg = 'You already hold an active quarter allotment, so you cannot apply for another quarter.';
       throw new HttpError(422, msg, { application: [msg] });
     }
     // living in a government quarter: only the type just below or above it, never the same type
     const entitled = entitledQuarterTypes(profile.grade_pay);
-    const moveBlock = ['govt_quarter', 'govt_quarter_outside_delhi'].includes(profile.address_type) ? quarterMoveMessage(profile.quarter_type, data.preferred_quarter_type, entitled) : null;
+    const moveBlock = !special && ['govt_quarter', 'govt_quarter_outside_delhi'].includes(profile.address_type) ? quarterMoveMessage(profile.quarter_type, data.preferred_quarter_type, entitled) : null;
     if (moveBlock) throw new HttpError(422, moveBlock, { preferred_quarter_type: [moveBlock] });
-    if (!entitled.includes(data.preferred_quarter_type)) {
+    if (data.request_category !== 'change' && !entitled.includes(data.preferred_quarter_type)) { // a change stays in the type they already live in
       const msg = `With grade pay ${profile.grade_pay} you are entitled to ${quarterTypeLabel(maxQuarterTypeForGradePay(profile.grade_pay))} or lower quarters; ${quarterTypeLabel(data.preferred_quarter_type)} is not allowed.`;
       throw new HttpError(422, msg, { preferred_quarter_type: [msg] });
     }

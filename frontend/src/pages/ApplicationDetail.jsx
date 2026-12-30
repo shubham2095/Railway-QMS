@@ -6,7 +6,7 @@ import DocPreview from '../components/DocPreview.jsx';
 import { Async, Card, Dl, ErrorBanner, Icon, Pill } from '../components/ui.jsx';
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
-import { OFFICER_ACCOMMODATION, SERVICE_TYPES, quarterTypeLabel } from '../lib/constants.js';
+import { OFFICER_ACCOMMODATION, REQUEST_CATEGORY_SHORT, SERVICE_TYPES, quarterTypeLabel } from '../lib/constants.js';
 import { useFlash } from '../lib/flash.jsx';
 import { fmtDate, fmtDateTime, inr, kb, titleCase } from '../lib/format.js';
 import { useAction, useApi } from '../lib/hooks.js';
@@ -79,7 +79,7 @@ export default function ApplicationDetail() {
                     <p className="mt-1 text-[11px] uppercase tracking-wide text-slate-400">Priority number</p>
                     <p className="mono text-sm font-semibold text-ink">{a.priority_number ?? 'Generated when the clerk approves'}</p>
                     {a.legacy_request_no && <p className="mt-1 text-xs text-slate-500">Old request no. <span className="mono">{a.legacy_request_no}</span> (linked by PF number)</p>}
-                    <p className="mt-1 text-sm text-slate-500">{quarterTypeLabel(a.preferred_quarter_type)} · {a.station ?? '—'} · applied {fmtDate(a.applied_at)}</p>
+                    <p className="mt-1 text-sm text-slate-500">{quarterTypeLabel(a.preferred_quarter_type)}{a.request_category && a.request_category !== 'popular' ? ` · ${REQUEST_CATEGORY_SHORT[a.request_category]} request` : ''} · {a.station ?? '—'} · applied {fmtDate(a.applied_at)}</p>
                   </div>
                   <div className="flex items-center gap-2">
                     <a href={`/api/applications/${a.id}/pdf`} target="_blank" rel="noreferrer" className="btn-ghost btn-xs" title="Open the whole application form as a PDF">PDF</a>
@@ -108,7 +108,7 @@ export default function ApplicationDetail() {
                 )}
                 {a.special_grounds && (
                   <div className="mt-4 rounded-lg bg-canvas px-4 py-3 text-sm text-rail">
-                    <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Special grounds</span>
+                    <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">{a.request_category === 'change' ? 'Reason (condemnation / medical)' : a.request_category === 'alternate' ? 'Administrative grounds' : 'Special grounds'}</span>
                     <p className="mt-1">{a.special_grounds}</p>
                   </div>
                 )}

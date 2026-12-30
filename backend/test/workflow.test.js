@@ -313,7 +313,7 @@ describe('seeded data & priority engine', () => {
     assert.equal(one.rows[0][1], 'Ravi Kumar');
     assert.equal(one.rows[0][7], 'SC/ST');
     assert.equal(one.rows[0][8], 'Essential service');
-    assert.match(one.filtersLine, /Filters: Essential service/);
+    assert.match(one.filtersLine, /Filters: Popular request, Essential service/);
     assert.equal((await read('/api/approval-queue/export?type=III&category=GENERAL')).rows.length, 0);
     // the "Approved Applicants" list is gone: approval = allotment, nobody waits approved
     for (const url of ['/api/waiting-list', '/api/waiting-list/export?type=III']) assert.equal((await as.admin.get(url)).status, 404, url);
@@ -2566,5 +2566,79 @@ describe('forms remember what the employee typed before', () => {
     const spaced = await as.employee2.post('/api/vacations', { ...vacationForm({ aadhaar_no: '2345 6789 0124' }), allotment_id: 999999 });
     assert.notEqual(spaced.json.errors?.aadhaar_no, 'Aadhaar'); // the allotment is wrong, the Aadhaar number is not what fails
     assert.equal(spaced.json.errors?.aadhaar_no, undefined);
+  });
+});
+
+describe('the four kinds of request (popular / unpopular / change / alternate accommodation)', () => {
+  const applyAs = async (c, fields, file) => {
+    const fd = new FormData();
+    for (const [k, v] of Object.entries(fields)) fd.append(k, v);
+    if (file) { fd.append('documents', new Blob(['%PDF-1.1 certificate'], { type: 'application/pdf' }), 'certificate.pdf'); fd.append('document_categories', 'medical_certificate'); }
+    return c.form('/api/applications', fd);
+  };
+
+  test('a change in the same type needs a reason, a certificate and a quarter the employee lives in', async () => {
+    const nu = client();
+    await nu.login('new@rqms.test', 'secret123'); // lives in a Type-III quarter (possession taken in an earlier test)
+    const opts = (await nu.get('/api/applications/request-options')).json;
+    assert.deepEqual(opts.categories.map((c) => c.value), ['popular', 'unpopular', 'change', 'alternate']);
+    assert.equal(opts.held.quarter_type, 'III');
+    assert.equal((await as.employee2.get('/api/applications/request-options')).status, 200);
+
+    // somebody who holds a quarter cannot make an ordinary request, but may ask for a change
+    assert.equal((await applyAs(nu, { preferred_quarter_type: 'III', colony_1: 'Railway Colony A' })).status, 422, 'popular: still blocked for a holder');
+    assert.equal((await applyAs(nu, { request_category: 'unpopular', preferred_quarter_type: 'III', colony_1: 'Railway Colony A' })).status, 422, 'unpopular: the same rules as popular');
+    const base = { request_category: 'change', preferred_quarter_type: 'III', colony_1: 'Railway Colony A' };
+    const noReason = await applyAs(nu, base, true);
+    assert.equal(noReason.status, 422); assert.ok(noReason.json.errors.reason);
+    const otherType = await applyAs(nu, { ...base, preferred_quarter_type: 'II', reason: 'Medical' }, true);
+    assert.equal(otherType.status, 422); assert.ok(otherType.json.errors.preferred_quarter_type, 'only the same type');
+    const noFile = await applyAs(nu, { ...base, reason: 'Medical' });
+    assert.equal(noFile.status, 422); assert.ok(noFile.json.errors.documents, 'the certificate is needed');
+    assert.equal((await applyAs(nu, { request_category: 'bogus', preferred_quarter_type: 'III' })).status, 422);
+    // somebody who lives in no quarter cannot ask for a change
+    const none = await applyAs(as.clerk, { ...base, reason: 'Medical' }, true);
+    assert.equal(none.status, 422);
+  });
+
+  test('a change request goes through the clerk into its own line; approving allots the new quarter and its possession slip is allowed while the old one is held', async () => {
+    const nu = client();
+    await nu.login('new@rqms.test', 'secret123');
+    // a vacant Type-III quarter for the change (the colony must be one of the master's)
+    assert.equal((await as.super.post('/api/quarters', { quarter_number: 'CHG-1', quarter_type: 'III', colony_name: 'Railway Colony A', station: 'NDLS', status: 'vacant' })).status, 201);
+    const made = await applyAs(nu, { request_category: 'change', preferred_quarter_type: 'III', colony_1: 'Railway Colony A', reason: 'Quarter is condemned' }, true);
+    assert.equal(made.status, 201, made.text);
+    const detail = (await nu.get(`/api/applications/${made.json.id}`)).json.application;
+    assert.equal(detail.request_category, 'change');
+    assert.equal(detail.special_grounds, 'Quarter is condemned');
+    assert.equal((await as.clerk.post(`/api/applications/${made.json.id}/verify`)).status, 200);
+
+    // its own line: not in the popular line, in the change line
+    const popular = (await as.admin.get('/api/approval-queue?type=III')).json;
+    assert.equal(popular.request, 'popular');
+    assert.ok(!popular.entries.some((e) => e.application.id === made.json.id));
+    const line = (await as.admin.get('/api/approval-queue?type=III&request=change')).json;
+    assert.equal(line.request, 'change');
+    assert.deepEqual(line.entries.map((e) => e.application.id), [made.json.id]);
+    assert.equal(line.entries[0].application.request_category, 'change');
+    assert.equal(line.categories.find((c) => c.request_category === 'change').pending, 1);
+    assert.equal(line.entries[0].rank, 1);
+    const xls = await as.admin.raw('/api/approval-queue/export?type=III&request=change');
+    assert.equal(xls.status, 200);
+
+    const ok = await as.admin.post('/api/approval-queue/approve', { application_ids: [made.json.id] });
+    assert.equal(ok.status, 200, ok.text);
+    assert.equal(ok.json.allotments[0].colony_name, 'Railway Colony A');
+    const newAllotment = ok.json.allotments[0].allotment_id;
+
+    // he still holds the old quarter, yet may apply for the possession slip of the new one
+    const options = (await nu.get('/api/possession-requests/options')).json;
+    assert.equal(options.block, null, options.block);
+    const req = await nu.form('/api/possession-requests', toForm({ ...slipBody(), allotment_id: newAllotment }));
+    assert.equal(req.status, 201, req.text);
+    // the SSE/Estate is shown the quarter being left, for "Change from"
+    const view = (await as.estate.get(`/api/possession-requests/${req.json.id}`)).json;
+    assert.ok(view.held_quarter?.quarter_number, 'the old quarter is shown');
+    assert.equal((await as.estate.post(`/api/possession-requests/${req.json.id}/reject`, { remarks: 'test only' })).status, 200);
   });
 });

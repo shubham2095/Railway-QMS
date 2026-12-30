@@ -186,7 +186,8 @@ async function completeVacation(vacation, actor) {
   if (vacation.allotment_id) {
     await update('allotments', vacation.allotment_id, { status: 'vacated', vacated_on: today });
     await update('quarters', vacation.quarter_id, { status: 'vacant', current_occupant_id: null });
-    await update('employee_profiles', vacation.employee_profile_id, { has_active_allotment: 0 });
+    const stillHolds = await first("SELECT id FROM allotments WHERE employee_profile_id = ? AND id <> ? AND status IN ('accepted', 'possession_taken') LIMIT 1", [vacation.employee_profile_id, vacation.allotment_id]);
+    if (!stillHolds) await update('employee_profiles', vacation.employee_profile_id, { has_active_allotment: 0 });
     const occupancies = await query('SELECT id FROM occupancies WHERE allotment_id = ?', [vacation.allotment_id]);
     for (const occ of occupancies) await update('occupancies', occ.id, { is_current: 0, end_date: today });
   } else if (vacation.quarter_id && (await find('quarters', vacation.quarter_id))?.status === 'vacation_pending') {

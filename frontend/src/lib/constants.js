@@ -70,3 +70,12 @@ export const STAFF_ROLES = ['quarter_clerk', 'sse_estate', 'super_admin'];
 
 // the names of the roles as people say them
 export const ROLE_LABELS = { employee: 'Employee', officer: 'Gazetted Employee', quarter_clerk: 'Quarter Clerk', sse_estate: 'SSE/Estate', sse_works: 'SSE/Works', sse_power: 'SSE/Power', super_admin: 'Super Admin (Sr. DEN/Estate)' };
+
+// The four kinds of request of the Multi-level Allotment Module (keep in sync with backend/src/domain.js)
+export const REQUEST_CATEGORIES = {
+  popular: 'Apply for Type-I, II, III, IV (counted in Popular Request)',
+  unpopular: 'Apply for Unpopular Type-I, II, III, IV',
+  change: 'Apply for Change in same type (only in case of Condemnation / Medical reasons)',
+  alternate: 'Apply for Alternate accommodation on administrative grounds',
+};
+export const REQUEST_CATEGORY_SHORT = { popular: 'Popular', unpopular: 'Unpopular', change: 'Change (same type)', alternate: 'Alternate accommodation' };

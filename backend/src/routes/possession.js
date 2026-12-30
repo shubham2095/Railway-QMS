@@ -11,6 +11,7 @@ import { buildPossessionPdf } from '../services/formPdfs.js';
 import { officerProfileMissing } from '../services/officerProfile.js';
 import { buildPossessionSlipPdf } from '../services/possessionSlipPdf.js';
 import { previousDetails } from '../services/previousDetails.js';
+import * as applications from '../services/applications.js';
 import * as possession from '../services/possession.js';
 import { missingProfileFields } from '../services/profile.js';
 import { todayStr, nowStr } from '../utils/dates.js';
@@ -254,6 +255,8 @@ router.get('/:id', async (req, res) => {
     quarter_check: !isOwner && s.source === 'letter' && s.status === 'submitted' ? await possession.quarterCheck(named ?? {}) : null,
     allotment: allotment ? { id: allotment.id, allotment_order_no: allotment.allotment_order_no, status: allotment.status, possession_date: allotment.possession_date } : null,
     letter_file: await letterDocument(s.id),
+    // the quarter they live in now (a Change / Alternate accommodation): it goes into "Change from" of the slip
+    held_quarter: !isOwner && ['submitted', 'approved'].includes(s.status) ? await applications.heldQuarter(profile) : null,
     is_owner: isOwner,
     can_edit: isOwner && ['rejected', 'submitted'].includes(s.status),
     can_review: canReview && s.status === 'submitted',

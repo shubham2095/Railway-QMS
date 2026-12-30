@@ -21,7 +21,8 @@ export default function QueueFilters({ base, type }) {
     next.delete('service_type'); next.delete('category');
     setParams(next);
   };
-  const exportQuery = new URLSearchParams({ type, ...(service ? { service_type: service } : {}), ...(category ? { category } : {}) });
+  const request = params.get('request') ?? 'popular';
+  const exportQuery = new URLSearchParams({ type, request, ...(service ? { service_type: service } : {}), ...(category ? { category } : {}) });
   return (
     <div className="flex flex-wrap items-end gap-3">
       <div>

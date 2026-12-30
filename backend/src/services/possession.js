@@ -71,11 +71,18 @@ const openStatuses = ['submitted', 'approved', 'signed'];
 
 /** The reasons an employee cannot ask for a (new) possession slip; null when they can. */
 export async function applyBlock(profile) {
-  if (profile.has_active_allotment) return 'You already hold a quarter, so you cannot apply for a possession slip of another quarter.';
+  // a Change / Alternate accommodation request is made by somebody who holds a quarter: the new quarter's slip is allowed (they vacate the old one after)
+  const moving = await first(
+    `SELECT al.id FROM allotments al JOIN quarter_applications qa ON qa.id = al.quarter_application_id
+      WHERE al.employee_profile_id = ? AND al.status = 'accepted' AND qa.request_category IN ('change', 'alternate') LIMIT 1`,
+    [profile.id],
+  );
+  if (profile.has_active_allotment && !moving) return 'You already hold a quarter, so you cannot apply for a possession slip of another quarter.';
   const open = await first(
     `SELECT s.status FROM possession_slips s LEFT JOIN allotments a ON a.id = s.allotment_id
-      WHERE s.employee_profile_id = ? AND (s.status IN ('submitted', 'approved') OR (s.status = 'signed' AND a.status IN ('accepted', 'possession_taken'))) LIMIT 1`,
-    [profile.id],
+      WHERE s.employee_profile_id = ? AND (s.status IN ('submitted', 'approved') OR (s.status = 'signed' AND a.status IN ('accepted', 'possession_taken') AND ?))
+      LIMIT 1`,
+    [profile.id, moving ? 0 : 1],
   );
   if (open) return open.status === 'signed' ? 'Your possession slip is already issued.' : 'You already have a possession slip request in progress.';
   return null;

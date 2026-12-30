@@ -146,3 +146,10 @@ export const STEP_FOR_ROLE = {
   sse_power: 'power',
   sse_estate: 'estate',
 };
+
+/**
+ * The four kinds of request of the Multi-level Allotment Module (an employee picks one before the location).
+ * Option 1 is counted in the Popular request line automatically. Keep in sync with frontend/src/lib/constants.js.
+ */
+export const REQUEST_CATEGORIES = ['popular', 'unpopular', 'change', 'alternate'];
+export const REQUEST_CATEGORY_LABELS = { popular: 'Popular', unpopular: 'Unpopular', change: 'Change (same type)', alternate: 'Alternate accommodation' };

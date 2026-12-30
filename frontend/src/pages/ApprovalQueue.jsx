@@ -6,7 +6,7 @@ import QueueFilters from '../components/QueueFilters.jsx';
 import { Async, Card, ErrorBanner, Stat } from '../components/ui.jsx';
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
-import { CATEGORIES, OFFICER_ACCOMMODATION, quarterTypeLabel } from '../lib/constants.js';
+import { CATEGORIES, OFFICER_ACCOMMODATION, REQUEST_CATEGORY_SHORT, quarterTypeLabel } from '../lib/constants.js';
 import { useFlash } from '../lib/flash.jsx';
 import { fmtDate } from '../lib/format.js';
 import { useAction, useApi } from '../lib/hooks.js';
@@ -17,11 +17,11 @@ export default function ApprovalQueue() {
   // the staff payload always supplies the tab counts; the officers' line is fetched by its own component
   const staffParams = Object.fromEntries([...params].filter(([k]) => k !== 'list'));
   const q = useApi('/approval-queue', staffParams);
-  return <Async q={q}>{(data) => <Queue key={data.type} data={data} reload={q.reload} setType={(t) => { const next = new URLSearchParams(params); next.set('type', t); next.delete('list'); setParams(next); }} setList={(l) => { const next = new URLSearchParams(params); next.set('list', l); setParams(next); }} list={params.get('list') ?? ''} />}</Async>;
+  return <Async q={q}>{(data) => <Queue key={`${data.request}-${data.type}`} data={data} reload={q.reload} setRequest={(r) => { const next = new URLSearchParams(params); next.set('request', r); next.delete('type'); next.delete('list'); setParams(next); }} setType={(t) => { const next = new URLSearchParams(params); next.set('type', t); next.delete('list'); setParams(next); }} setList={(l) => { const next = new URLSearchParams(params); next.set('list', l); setParams(next); }} list={params.get('list') ?? ''} />}</Async>;
 }
 
-function Queue({ data, reload, setType, setList, list }) {
-  const { type, types, entries, vacant_quarters: vacant, officers_pending: officersPending = 0, filters = {}, total_in_line: inLine = entries.length } = data;
+function Queue({ data, reload, setType, setList, setRequest, list }) {
+  const { type, types, categories = [], request = 'popular', entries, vacant_quarters: vacant, officers_pending: officersPending = 0, filters = {}, total_in_line: inLine = entries.length } = data;
   const filtered = Boolean(filters.service_type || filters.category);
   const officers = list === 'officers';
   const { refresh, user: me } = useAuth();
@@ -63,6 +63,21 @@ function Queue({ data, reload, setType, setList, list }) {
       {!officers && <QueueFilters base="/approval-queue" type={type} />}
       {/* two lists, like the old pending list: staff (by quarter type) and officers (their own form and fields) */}
       <div className="space-y-2">
+        {!officers && (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="w-24 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Request</span>
+            {categories.map((c) => {
+              const on = c.request_category === request;
+              return (
+                <button key={c.request_category} onClick={() => setRequest(c.request_category)}
+                  className={`rounded-lg px-3 py-2 text-sm font-medium transition ${on ? 'bg-signal text-white' : 'bg-paper text-rail ring-1 ring-edge hover:bg-canvas'}`}>
+                  {REQUEST_CATEGORY_SHORT[c.request_category]}
+                  <span className={`ml-2 rounded-full px-2 py-0.5 text-[11px] font-semibold ${on ? 'bg-white/20' : 'bg-canvas ring-1 ring-edge'}`}>{c.pending}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
         <div className="flex flex-wrap items-center gap-2">
           <span className="w-24 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Staff</span>
           {types.map((t) => {
@@ -155,6 +170,7 @@ function Queue({ data, reload, setType, setList, list }) {
                         <td className="td">
                           <div className="font-medium text-ink">{e.application.employee_name ?? '—'}{mine(e) && <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">Your application — another Super Admin approves it</span>}</div>
                           <div className="mono text-[11px] text-slate-400">{e.application.employee_id}{e.application.designation ? ` · ${e.application.designation}` : ''}</div>
+                          {e.application.special_grounds && <div className="mt-1 max-w-xs text-[11px] italic text-slate-500">“{e.application.special_grounds}”</div>}
                         </td>
                         <td className="td text-slate-600">{CATEGORIES[e.application.category] ?? e.application.category ?? '—'}</td>
                         <td className="td text-slate-600">{e.application.service_type === 'essential' ? 'Essential' : e.application.service_type === 'non_essential' ? 'Non-essential' : '—'}</td>

@@ -2,7 +2,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import AppNumbers from '../components/AppNumbers.jsx';
 import { useHeader } from '../components/Layout.jsx';
 import { Async, Card, EmptyRow, Pagination, Pill, useFilters } from '../components/ui.jsx';
-import { quarterTypeLabel } from '../lib/constants.js';
+import { REQUEST_CATEGORY_SHORT, quarterTypeLabel } from '../lib/constants.js';
 import { fmtDate, titleCase } from '../lib/format.js';
 import { useApi } from '../lib/hooks.js';
 import { useAuth } from '../lib/auth.jsx';
@@ -59,7 +59,7 @@ export default function Applications() {
                             <div className="mono text-[11px] text-slate-400">{a.employee_id}</div>
                           </td>
                         )}
-                        <td className="td text-slate-600">{quarterTypeLabel(a.preferred_quarter_type)}</td>
+                        <td className="td text-slate-600">{quarterTypeLabel(a.preferred_quarter_type)}{a.request_category && a.request_category !== 'popular' && <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">{REQUEST_CATEGORY_SHORT[a.request_category]}</span>}</td>
                         <td className="td text-slate-600">{a.station ?? '—'}</td>
                         <td className="td text-slate-600">{fmtDate(a.applied_at)}</td>
                         <td className="td"><Pill status={a.status} /></td>

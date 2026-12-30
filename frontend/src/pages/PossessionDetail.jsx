@@ -44,7 +44,12 @@ export default function PossessionDetail() {
   useEffect(() => {
     if (!d) return;
     if (d.quarter) setQuarter({ quarter_number: d.quarter.quarter_number ?? '', colony_name: d.quarter.colony_name ?? '', quarter_type: d.quarter.quarter_type ?? 'III' });
-    setCharges((c) => ({ ...c, wef: c.wef || (d.form?.possession_from ?? '').slice(0, 10) }));
+    setCharges((c) => ({
+      ...c,
+      wef: c.wef || (d.form?.possession_from ?? '').slice(0, 10),
+      // somebody who moves from a quarter (Change / Alternate accommodation): the quarter being left
+      change_from: c.change_from || (d.held_quarter?.quarter_number ? `${d.held_quarter.quarter_number}${d.held_quarter.colony_name ? `, ${d.held_quarter.colony_name}` : ''}` : ''),
+    }));
   }, [d]);
 
   const done = async (fn, message) => {

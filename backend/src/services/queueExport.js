@@ -1,5 +1,5 @@
 import ExcelJS from 'exceljs';
-import { CATEGORIES, quarterTypeLabel } from '../domain.js';
+import { CATEGORIES, REQUEST_CATEGORIES, REQUEST_CATEGORY_LABELS, quarterTypeLabel } from '../domain.js';
 
 const SERVICE_TYPES = { essential: 'Essential service', non_essential: 'Non-essential service' };
 
@@ -8,10 +8,12 @@ export function parseQueueFilters(q = {}) {
   const f = {};
   if (Object.keys(SERVICE_TYPES).includes(String(q.service_type))) f.service_type = String(q.service_type);
   if (Object.keys(CATEGORIES).includes(String(q.category))) f.category = String(q.category);
+  f.request = REQUEST_CATEGORIES.includes(String(q.request)) ? String(q.request) : 'popular';
   return f;
 }
 
 const filterText = (f) => [
+  `${REQUEST_CATEGORY_LABELS[f.request ?? 'popular']} request`,
   f.service_type ? SERVICE_TYPES[f.service_type] : null,
   f.category ? CATEGORIES[f.category] : null,
 ].filter(Boolean).join(', ') || 'none';
@@ -22,7 +24,7 @@ export async function queueWorkbook(entries, { type, filters }) {
   wb.creator = 'RQMS';
   wb.created = new Date();
   const ws = wb.addWorksheet(quarterTypeLabel(type).slice(0, 31));
-  ws.addRow([`Approval queue - ${quarterTypeLabel(type)}`]).font = { bold: true, size: 13 };
+  ws.addRow([`Approval queue - ${quarterTypeLabel(type)} - ${REQUEST_CATEGORY_LABELS[filters.request ?? 'popular']}`]).font = { bold: true, size: 13 };
   ws.addRow([`Filters: ${filterText(filters)} | Rows: ${entries.length} | Exported: ${new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}`]).font = { italic: true, color: { argb: 'FF666666' } };
   ws.addRow([]);
   const head = ws.addRow([

@@ -77,6 +77,23 @@ export async function backfillNumbers() {
   return rows.length;
 }
 
+/**
+ * The quarter an employee lives in now (possession taken in the system, or the government quarter named in the profile), or null.
+ * A "Change in same type" request is possible only for somebody who holds one.
+ */
+export async function heldQuarter(profile) {
+  const a = await first(
+    `SELECT q.quarter_type, q.quarter_number, q.colony_name FROM allotments al JOIN quarters q ON q.id = al.quarter_id
+      WHERE al.employee_profile_id = ? AND al.status = 'possession_taken' ORDER BY al.id DESC LIMIT 1`,
+    [profile.id],
+  );
+  if (a) return { ...a, source: 'allotment' };
+  if (profile.address_type === 'govt_quarter' && profile.quarter_type) {
+    return { quarter_type: profile.quarter_type, quarter_number: profile.quarter_number ?? null, colony_name: profile.quarter_colony ?? null, source: 'profile' };
+  }
+  return null;
+}
+
 /** Module 3 - an employee submits an application. */
 export async function submitApplication(profile, user, data) {
   // One application at a time: an employee joins the line once, not once per quarter type / colony.
@@ -103,6 +120,8 @@ export async function submitApplication(profile, user, data) {
     division: profile.division ?? null,
     service_type: profile.service_type,
     category: profile.category,
+    request_category: data.request_category ?? 'popular',
+    special_grounds: data.reason ?? null, // the reason of a Change / Alternate accommodation request
     status: 'submitted',
     applied_at: nowStr(),
   });

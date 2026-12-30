@@ -246,6 +246,7 @@ const MIGRATIONS = [
       return changed > 0;
     },
   },
+  addColumn('quarter_applications', 'request_category', "VARCHAR(20) NOT NULL DEFAULT 'popular' AFTER special_grounds"),
   addColumn('quarter_applications', 'applicant_kind', "VARCHAR(10) NOT NULL DEFAULT 'staff' AFTER special_grounds"),
   addColumn('quarter_applications', 'officer_data', 'LONGTEXT NULL AFTER applicant_kind'),
   addColumn('vacation_requests', 'form_data', 'LONGTEXT NULL AFTER reason'),

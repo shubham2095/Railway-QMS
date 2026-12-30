@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { scalar } from '../db.js';
-import { QUARTER_TYPES } from '../domain.js';
+import { QUARTER_TYPES, REQUEST_CATEGORIES, REQUEST_CATEGORY_LABELS } from '../domain.js';
 import { requirePermission } from '../middleware/auth.js';
 import { approveBatch } from '../services/applications.js';
 import * as waitingList from '../services/waitingList.js';
@@ -22,17 +22,20 @@ router.get('/', async (req, res) => {
     res.json({ list: 'officers', entries, vacant_by_type: vacant, officers_pending: entries.length });
     return;
   }
-  const summary = await waitingList.summary();
+  const filters = parseQueueFilters(req.query);
+  const summaryAll = await waitingList.summary();
+  const summary = summaryAll.filter((r) => r.request_category === filters.request); // one line per kind of request
   const byType = Object.fromEntries(summary.map((r) => [r.quarter_type, r]));
   const type = QUARTER_TYPES.includes(String(req.query.type))
     ? String(req.query.type)
     : (summary.find((r) => Number(r.pending) > 0)?.quarter_type ?? QUARTER_TYPES[0]);
 
-  const filters = parseQueueFilters(req.query);
   const entries = await waitingList.queue(type, filters);
   const vacant = await scalar("SELECT COUNT(*) FROM quarters WHERE quarter_type = ? AND status = 'vacant'", [type]);
   res.json({
     type,
+    request: filters.request,
+    categories: REQUEST_CATEGORIES.map((c) => ({ request_category: c, label: REQUEST_CATEGORY_LABELS[c], pending: summaryAll.filter((r) => r.request_category === c).reduce((n, r) => n + Number(r.pending), 0) })),
     types: QUARTER_TYPES.map((t) => ({ type: t, pending: Number(byType[t]?.pending ?? 0) })),
     entries,
     officers_pending: await waitingList.officerCount(),

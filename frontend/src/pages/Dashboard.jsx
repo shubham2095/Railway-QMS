@@ -88,6 +88,35 @@ export default function Dashboard() {
                   </Card>
                 </div>
 
+                {d.possession_desk && (
+                  <Card flush title="Possession slip requests" subtitle="The completed allotment forms: open one to see the whole form and the letter, approve it and sign"
+                    actions={<Link to="/possession" className="btn-ghost btn-xs">All requests</Link>}>
+                    {d.possession_desk.length === 0 ? <div className="p-5 text-sm text-slate-400">No possession slip request yet.</div> : (
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-sm">
+                          <thead>
+                            <tr className="border-b border-edge text-left text-[11px] uppercase tracking-wide text-slate-400">
+                              <th className="th">Employee</th><th className="th">Quarter</th><th className="th">Allotment letter</th><th className="th">Possession from</th><th className="th">Status</th><th className="th" />
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {d.possession_desk.map((r) => (
+                              <tr key={r.id} className="border-b border-edge last:border-0">
+                                <td className="td"><div className="font-medium text-ink">{r.employee_name}</div><div className="mono text-[11px] text-slate-400">{r.hrms_id ?? r.employee_id}{r.designation ? ` · ${r.designation}` : ''}</div></td>
+                                <td className="td text-slate-600">{r.quarter_number ? `${r.quarter_number}${r.colony_name ? `, ${r.colony_name}` : ''}${r.quarter_type ? ` (${quarterTypeLabel(r.quarter_type)})` : ''}` : '—'}</td>
+                                <td className="td text-slate-600">{r.source === 'letter' ? <>{r.letter_issuer_label}<div className="mono text-[11px] text-slate-400">{r.letter_no} · {fmtDate(r.letter_date)}</div></> : 'Allotted in the system'}</td>
+                                <td className="td text-slate-600">{r.possession_from ? `${fmtDate(r.possession_from)} ${r.possession_session ?? ''}` : '—'}</td>
+                                <td className="td"><Pill status={r.status} /></td>
+                                <td className="td"><Link to={`/possession/${r.id}`} className="btn-ghost btn-xs">{r.status === 'signed' ? 'View' : r.status === 'approved' ? 'Sign' : 'Review'}</Link></td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </Card>
+                )}
+
                 {d.rejection_history && (
                   <Card flush title="Rejection history" subtitle="Applications rejected by the clerk or the Super Admin, with the reason (latest first)">
                     {d.rejection_history.length === 0 ? <div className="p-5 text-sm text-slate-400">No application has been rejected yet.</div> : (

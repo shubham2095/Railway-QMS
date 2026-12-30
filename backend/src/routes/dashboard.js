@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { query, scalar } from '../db.js';
-import { ALL_STAFF_ROLES } from '../domain.js';
+import { ALL_STAFF_ROLES, LETTER_ISSUERS } from '../domain.js';
 import { addDays, todayStr } from '../utils/dates.js';
 
 const router = Router();
@@ -51,6 +51,28 @@ router.get('/', async (req, res) => {
     rejectionHistory = rejectionHistory.map((r) => ({ ...r, stage: r.rejected_at_clerk ? 'clerk' : 'admin', rejected_at_clerk: undefined }));
   }
 
+  // SSE/Estate: the possession slip requests with their completed forms, ready on the dashboard (waiting ones first, then the latest signed)
+  let possessionDesk = null;
+  if (user.hasOwnPermission('possession.review')) {
+    const rows = await query(
+      `SELECT s.id, s.status, s.source, s.submitted_at, s.signed_at, s.slip_no, s.letter_issuer, s.letter_no, s.letter_date,
+              u.name AS employee_name, p.employee_id, p.hrms_id, p.designation,
+              JSON_UNQUOTE(JSON_EXTRACT(s.data, '$.possession_from')) AS possession_from,
+              JSON_UNQUOTE(JSON_EXTRACT(s.data, '$.possession_session')) AS possession_session,
+              JSON_UNQUOTE(JSON_EXTRACT(s.data, '$.office_address')) AS office_address,
+              JSON_UNQUOTE(JSON_EXTRACT(s.data, '$.pf_no')) AS pf_no,
+              COALESCE(q.quarter_number, JSON_UNQUOTE(JSON_EXTRACT(s.quarter_data, '$.quarter_number'))) AS quarter_number,
+              COALESCE(q.quarter_type, JSON_UNQUOTE(JSON_EXTRACT(s.quarter_data, '$.quarter_type'))) AS quarter_type,
+              COALESCE(q.colony_name, JSON_UNQUOTE(JSON_EXTRACT(s.quarter_data, '$.colony_name'))) AS colony_name
+         FROM possession_slips s JOIN employee_profiles p ON p.id = s.employee_profile_id JOIN users u ON u.id = p.user_id
+         LEFT JOIN allotments al ON al.id = s.allotment_id LEFT JOIN quarters q ON q.id = al.quarter_id
+        WHERE s.status IN ('submitted', 'approved', 'signed')
+        ORDER BY FIELD(s.status, 'submitted', 'approved', 'signed'), COALESCE(s.signed_at, s.submitted_at) DESC, s.id DESC
+        LIMIT 10`,
+    );
+    possessionDesk = rows.map((r) => ({ ...r, letter_issuer_label: LETTER_ISSUERS[r.letter_issuer] ?? r.letter_issuer }));
+  }
+
   // Employee self-service snapshot.
   const myApplications = profile
     ? await query(
@@ -76,7 +98,7 @@ router.get('/', async (req, res) => {
       )
     : [];
 
-  res.json({ rejection_history: rejectionHistory, is_staff: isStaff, has_profile: !!profile, stats, occupancy_by_type: occupancyByType, my_applications: myApplications, my_allotments: myAllotments });
+  res.json({ rejection_history: rejectionHistory, possession_desk: possessionDesk, is_staff: isStaff, has_profile: !!profile, stats, occupancy_by_type: occupancyByType, my_applications: myApplications, my_allotments: myAllotments });
 });
 
 export default router;

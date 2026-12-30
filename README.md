@@ -128,6 +128,8 @@ through the real priority engine, so the waiting list is populated on first star
 
 **Pendency (Sr. DEN oversight).** The Super Admin's *Pendency* page shows what waits at each desk (Quarter Clerk, Super Admin approval, SSE/Estate, SSE/Works, SSE/Power): applications to verify or approve, possession slips to review / sign, and the vacation steps, oldest first. A request waiting **15 days or more** is highlighted; filter by desk or "only 15+ days" and download the same view as Excel (`GET /api/pendency`, `/api/pendency/export`, Super Admin only).
 
+**SSE/Estate dashboard.** The SSE/Estate's dashboard lists the possession slip requests with their completed forms (employee, quarter, allotment letter issuer / no. / date, possession date, status): waiting ones first, then the latest signed, each with a Review / Sign / View button.
+
 **Easier forms.** The Aadhaar box formats itself as `XXXX XXXX XXXX` (digits only; a pasted number with spaces or dashes works) and the error shows under the box. The Vacation form and the Possession Slip form are pre-filled with what the employee typed in an earlier request (office address, bill authority, bill unit, P.F. no., Aadhaar, identity card no., postal address) - all still editable (`previous` in `GET /vacations/options` and `GET /possession-requests/options`).
 
 **Strict contact validation** (signup, profile, admin user form, forgot password; checked in the browser and again on the server): mobile = 10 digits starting 6-9 (a +91 / 0 prefix and spaces are dropped, repeated digits refused, stored as 10 digits); email = a real address (no leading / trailing / double dots, dotted domain, letters-only ending, stored in lower case); HRMS ID = exactly 6 letters / digits (capitals, not one character repeated).

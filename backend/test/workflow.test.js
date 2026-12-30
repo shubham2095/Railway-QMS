@@ -2759,3 +2759,19 @@ describe('pendency at the desks (Sr. DEN oversight)', () => {
     }
   });
 });
+
+describe('the SSE/Estate dashboard shows the completed possession forms', () => {
+  test('only the SSE/Estate gets the list, with the form data and the letter', async () => {
+    const est = client(); await est.login('estate@rqms.test');
+    const d = (await est.get('/api/dashboard')).json;
+    assert.ok(Array.isArray(d.possession_desk));
+    assert.ok(d.possession_desk.length > 0, 'there are possession requests by now');
+    const r = d.possession_desk[0];
+    for (const k of ['employee_name', 'status', 'quarter_number', 'possession_from', 'letter_no']) assert.ok(k in r, k);
+    assert.ok(['submitted', 'approved', 'signed'].includes(r.status));
+    assert.ok(d.possession_desk.every((x, i, a) => i === 0 || ['submitted', 'approved', 'signed'].indexOf(a[i - 1].status) <= ['submitted', 'approved', 'signed'].indexOf(x.status)), 'waiting ones first');
+    const emp = client(); await emp.login('emp@rqms.test');
+    assert.equal((await emp.get('/api/dashboard')).json.possession_desk, null);
+    assert.equal((await as.admin.get('/api/dashboard')).json.possession_desk, null);
+  });
+});

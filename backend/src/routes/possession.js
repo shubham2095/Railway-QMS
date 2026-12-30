@@ -247,7 +247,7 @@ router.get('/:id', async (req, res) => {
     request: {
       id: s.id, status: s.status, source: s.source, submitted_at: s.submitted_at, reject_reason: s.reject_reason, reviewed_at: s.reviewed_at, reviewed_by: reviewer?.name ?? null,
       letter_issuer: s.letter_issuer, letter_no: s.letter_no, letter_date: s.letter_date,
-      slip_no: s.slip_no, slip_date: s.slip_date, signed_at: s.signed_at, signed_by: signer?.name ?? null, verification_code: s.verification_code,
+      slip_no: s.slip_no, slip_date: s.slip_date, signed_at: s.signed_at, keys_handed_on: s.keys_handed_on, signed_by: signer?.name ?? null, verification_code: s.verification_code,
       charges: parseJson(s.charges),
     },
     form: { ...data, letter_issuer: s.letter_issuer, letter_no: s.letter_no, letter_date: s.letter_date },
@@ -262,6 +262,7 @@ router.get('/:id', async (req, res) => {
     can_edit: isOwner && ['rejected', 'submitted'].includes(s.status),
     can_review: canReview && s.status === 'submitted',
     can_sign: canReview && s.status === 'approved',
+    can_record_keys: canReview && s.status === 'signed',
     has_signature: !!myStored,
     pdf_available: s.status === 'signed' || (canReview && ['approved'].includes(s.status)),
   });
@@ -318,6 +319,17 @@ router.post('/:id/sign', requireOwnPermission('possession.review'), async (req, 
   if (!sig) throw new DomainError('Add your signature first (Signature, in the menu).', 'signature');
   const signed = await possession.signRequest(s, req.user, charges, sig.image);
   res.json({ message: `Slip ${signed.slip_no} signed. Possession recorded.`, slip_no: signed.slip_no });
+});
+
+// POST /api/possession-requests/:id/keys   { date }  - SSE/Estate records the day the keys of the quarter were handed to the employee (after signing)
+router.post('/:id/keys', requireOwnPermission('possession.review'), async (req, res) => {
+  const s = await loadSlip(req.params.id);
+  if (s.status !== 'signed') throw new DomainError('Record the key handover after the slip is signed.', 'status');
+  const { date } = validate(z.object({ date: reqDate('date the keys were handed over') }), req.body);
+  if (date > todayStr()) throw new DomainError('The keys cannot be handed over on a future date.', 'date');
+  await update('possession_slips', s.id, { keys_handed_on: date });
+  await audit('possession.keys', subject('possession_slip', s.id), `Keys handed to the employee on ${date}`);
+  res.json({ message: 'Key handover recorded.', keys_handed_on: date });
 });
 
 /** The unsigned preview shows the charges the SSE/Estate has typed so far (they are only saved when the slip is signed). */

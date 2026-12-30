@@ -2780,3 +2780,26 @@ describe('the SSE/Estate dashboard shows the completed possession forms', () => 
     assert.equal((await as.admin.get('/api/dashboard')).json.possession_desk, null);
   });
 });
+
+describe('key handover (SSE/Estate gives the keys to the employee)', () => {
+  test('recorded by the SSE/Estate after signing, shown to the employee', async () => {
+    const { todayStr } = await import('../src/utils/dates.js');
+    const est = client(); await est.login('estate@rqms.test');
+    const emp = client(); await emp.login('emp@rqms.test');
+    const signed = (await est.get('/api/possession-requests?status=signed&per_page=50')).json.data;
+    assert.ok(signed.length > 0);
+    const id = signed[0].id;
+    assert.equal((await emp.post(`/api/possession-requests/${id}/keys`, { date: todayStr() })).status, 403, 'only the SSE/Estate');
+    assert.equal((await est.post(`/api/possession-requests/${id}/keys`, { date: '2999-01-01' })).status, 422, 'not in the future');
+    assert.equal((await est.post(`/api/possession-requests/${id}/keys`, {})).status, 422, 'a date is needed');
+    const ok = await est.post(`/api/possession-requests/${id}/keys`, { date: todayStr() });
+    assert.equal(ok.status, 200, ok.text);
+    const detail = (await est.get(`/api/possession-requests/${id}`)).json;
+    assert.equal(detail.request.keys_handed_on, todayStr());
+    assert.equal(detail.can_record_keys, true);
+    assert.equal((await emp.get(`/api/possession-requests/${id}`)).json.request.keys_handed_on, todayStr(), 'the employee sees the date');
+    // not before the slip is signed
+    const waiting = (await est.get('/api/possession-requests?status=submitted&per_page=50')).json.data[0] ?? (await est.get('/api/possession-requests?status=approved&per_page=50')).json.data[0];
+    if (waiting) assert.equal((await est.post(`/api/possession-requests/${waiting.id}/keys`, { date: todayStr() })).status, 422);
+  });
+});

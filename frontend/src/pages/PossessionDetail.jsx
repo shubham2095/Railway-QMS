@@ -6,7 +6,7 @@ import { Async, Card, Dl, ErrorBanner, Pill, Required } from '../components/ui.j
 import { api } from '../lib/api.js';
 import { QUARTER_TYPES, quarterTypeLabel } from '../lib/constants.js';
 import { useFlash } from '../lib/flash.jsx';
-import { fmtDate, fmtDateTime, inr, titleCase } from '../lib/format.js';
+import { fmtDate, fmtDateTime, inr, titleCase, todayIso } from '../lib/format.js';
 import { useAction, useApi } from '../lib/hooks.js';
 import { LETTER_ISSUER_LABELS, POSSESSION_STATUS_LABELS } from '../lib/possession.js';
 import { useAuth } from '../lib/auth.jsx';
@@ -39,6 +39,7 @@ export default function PossessionDetail() {
   const [quarter, setQuarter] = useState({ quarter_number: '', colony_name: '', quarter_type: 'III' });
   const [addQuarter, setAddQuarter] = useState(false);
   const [override, setOverride] = useState(false);
+  const [keysDate, setKeysDate] = useState(todayIso());
   const [charges, setCharges] = useState({ wef: '', rent: '', water: '', lawn: '', change_from: '', sse_ps: '' });
   const d = q.data;
   useEffect(() => {
@@ -63,6 +64,7 @@ export default function PossessionDetail() {
     if (!reason.trim()) { act.run(async () => { throw Object.assign(new Error('Give the reason for rejecting this request.'), { errors: { remarks: ['Give the reason for rejecting this request.'] } }); }); return; }
     if (window.confirm('Reject this request? The employee will be told the reason and can apply again.')) done(() => api.post(`/possession-requests/${id}/reject`, { remarks: reason.trim() }), 'Rejected.');
   };
+  const recordKeys = () => done(() => api.post(`/possession-requests/${id}/keys`, { date: keysDate }), 'Key handover recorded.');
   const sign = () => {
     if (window.confirm('Sign the possession slip? Possession will be recorded and the quarter marked occupied.')) done(() => api.post(`/possession-requests/${id}/sign`, charges), 'Signed.');
   };
@@ -82,7 +84,7 @@ export default function PossessionDetail() {
 
   return (
     <Async q={q}>
-      {({ request: r, form: f, employee: e, quarter: qt, quarter_check: check, allotment, letter_file: letter, is_owner: isOwner, can_edit: canEdit, can_review: canReview, can_sign: canSign, has_signature: hasSig }) => (
+      {({ request: r, form: f, employee: e, quarter: qt, quarter_check: check, allotment, letter_file: letter, is_owner: isOwner, can_edit: canEdit, can_review: canReview, can_sign: canSign, can_record_keys: canKeys, has_signature: hasSig }) => (
         <div className="grid gap-6 lg:grid-cols-3">
           <div className="space-y-6 lg:col-span-2">
             <ErrorBanner error={act.error} />
@@ -213,9 +215,20 @@ export default function PossessionDetail() {
               </Card>
             )}
 
+            {canKeys && (
+              <Card title="Key handover" subtitle="SSE/Estate">
+                <div className="space-y-3 text-sm">
+                  {r.keys_handed_on && <p className="rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800">Keys handed over on <span className="font-semibold">{fmtDate(r.keys_handed_on)}</span>.</p>}
+                  <div><label className="lbl">Keys handed to the employee on</label><input type="date" className="input" max={todayIso()} value={keysDate} onChange={(ev) => setKeysDate(ev.target.value)} /></div>
+                  <button className="btn-primary w-full" disabled={act.busy || !keysDate} onClick={recordKeys}>{r.keys_handed_on ? 'Update the date' : 'Record key handover'}</button>
+                </div>
+              </Card>
+            )}
+
             <Card title="Details">
               <dl className="space-y-3 text-sm">
                 <Dl label="Applied on">{fmtDateTime(r.submitted_at)}</Dl>
+                {r.keys_handed_on && <Dl label="Keys handed over">{fmtDate(r.keys_handed_on)}</Dl>}
                 {r.reviewed_at && <Dl label="Reviewed">{fmtDateTime(r.reviewed_at)}{r.reviewed_by ? ` · ${r.reviewed_by}` : ''}</Dl>}
                 {r.charges && <Dl label="Deductions">{`Rent ${inr(r.charges.rent)} · Water ${inr(r.charges.water)} · Lawn ${inr(r.charges.lawn)} (w.e.f. ${fmtDate(r.charges.wef)})`}</Dl>}
                 {allotment && <Dl label="Allotment"><Link to={`/allotments/${allotment.id}`} className="text-rail hover:underline">{allotment.allotment_order_no}</Link></Dl>}

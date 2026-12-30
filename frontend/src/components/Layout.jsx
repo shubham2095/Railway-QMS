@@ -110,6 +110,7 @@ export default function Layout() {
                 <NavItem to="/employees" icon="users" onClick={close}>Employees</NavItem>
                 <NavItem to="/quarters" icon="building" onClick={close}>Quarter Master</NavItem>
                 {hasPermission('application.decide') && <NavItem to="/approval-queue" icon="list" badge={decideBadge} onClick={close}>Approval Queue</NavItem>}
+                {hasRole('super_admin') && <NavItem to="/pendency" icon="clock" onClick={close}>Pendency</NavItem>}
                 {(hasPermission('application.verify') || hasRole('super_admin')) && <NavItem to="/rejections" icon="doc" onClick={close}>Rejection History</NavItem>}
                 <NavItem to="/legacy-waiting-list" icon="list" onClick={close}>Pending Requests (old list)</NavItem>
                 {hasRole('sse_estate', 'super_admin') && <NavItem to="/retirements" icon="clock" onClick={close}>Retirement</NavItem>}

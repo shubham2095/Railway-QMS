@@ -21,6 +21,7 @@ import Signup from './pages/Signup.jsx';
 import ForgotPassword from './pages/ForgotPassword.jsx';
 import ChangePassword from './pages/ChangePassword.jsx';
 import Rejections from './pages/Rejections.jsx';
+import Pendency from './pages/Pendency.jsx';
 import { ProfileEditRoute, ProfileShowRoute } from './pages/OfficerProfile.jsx';
 import QuarterDetail from './pages/QuarterDetail.jsx';
 import QuarterForm from './pages/QuarterForm.jsx';
@@ -110,6 +111,7 @@ export default function App() {
 
         <Route path="/employees" element={<Guard roles={STAFF}><Employees /></Guard>} />
         <Route path="/employees/:id" element={<Guard roles={STAFF}><EmployeeDetail /></Guard>} />
+        <Route path="/pendency" element={<Guard roles={['super_admin']}><Pendency /></Guard>} />
         <Route path="/rejections" element={<Guard roles={STAFF}><Rejections /></Guard>} />
         <Route path="/approval-queue" element={<Guard permission="application.decide"><ApprovalQueue /></Guard>} />
         <Route path="/legacy-waiting-list" element={<Guard roles={STAFF}><LegacyWaitingList /></Guard>} />

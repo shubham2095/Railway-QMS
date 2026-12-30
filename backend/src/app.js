@@ -31,6 +31,7 @@ import possessionRouter from './routes/possession.js';
 import signatureRouter from './routes/signature.js';
 import verifyRouter from './routes/verify.js';
 import approvalQueueRouter from './routes/approvalQueue.js';
+import pendencyRouter from './routes/pendency.js';
 import legacyWaitingListRouter from './routes/legacyWaitingList.js';
 
 export function createApp() {
@@ -96,6 +97,7 @@ export function createApp() {
   api.use('/colonies', coloniesRouter);
   api.use('/documents', documentsRouter);
   api.use('/approval-queue', approvalQueueRouter);
+  api.use('/pendency', pendencyRouter);
   api.use('/legacy-waiting-list', legacyWaitingListRouter);
   api.use('/quarters', quartersRouter);
   api.use('/', allotmentsRouter); // /allotments...

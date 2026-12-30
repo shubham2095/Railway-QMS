@@ -140,3 +140,29 @@ export async function dahcWorkbook({ lines, officers, vacant }) {
   [14, 30, 16].forEach((w, i) => { vs.getColumn(i + 1).width = w; });
   return wb.xlsx.writeBuffer();
 }
+
+/** An .xlsx of what waits at the desks (the pendency page), the requests older than the limit marked. */
+export async function pendencyWorkbook(items, summary, label, overdueDays) {
+  const wb = new ExcelJS.Workbook();
+  wb.creator = 'RQMS';
+  const sm = wb.addWorksheet('Summary');
+  sm.addRow(['Pendency at the desks']).font = { bold: true, size: 14 };
+  sm.addRow([`Exported: ${exportedAt()} | Highlighted: waiting ${overdueDays} days or more`]).font = { italic: true, color: { argb: 'FF666666' } };
+  sm.addRow([]);
+  header(sm.addRow(['Desk', 'Waiting', `Waiting ${overdueDays}+ days`, 'Oldest (days)']));
+  for (const d of summary) sm.addRow([d.label, d.waiting, d.overdue, d.oldest_days]);
+  [28, 10, 18, 14].forEach((w, i) => { sm.getColumn(i + 1).width = w; });
+
+  const ws = wb.addWorksheet('Pending requests');
+  ws.addRow([`Pending requests - ${label}`]).font = { bold: true, size: 13 };
+  ws.addRow([`Rows: ${items.length} | Highlighted: waiting ${overdueDays} days or more | Exported: ${exportedAt()}`]).font = { italic: true, color: { argb: 'FF666666' } };
+  ws.addRow([]);
+  header(ws.addRow(['Desk', 'Kind', 'Reference', 'Employee', 'Employee ID', 'Details', 'Step', 'Waiting since', 'Days waiting']));
+  for (const i of items) {
+    const row = ws.addRow([i.desk_label, i.kind, i.ref, i.employee_name ?? '', i.employee_id ?? '', i.detail ?? '', i.step ?? '', i.since, i.age_days]);
+    if (i.overdue) row.eachCell((c) => { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFDE2E2' } }; c.font = { color: { argb: 'FF9B1C1C' }, bold: true }; });
+  }
+  [24, 16, 22, 26, 14, 36, 36, 14, 12].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
+  ws.views = [{ state: 'frozen', ySplit: 4 }];
+  return wb.xlsx.writeBuffer();
+}

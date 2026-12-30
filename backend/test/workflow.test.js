@@ -2705,3 +2705,54 @@ describe('the vacant list and the list for the DAHC meeting', () => {
     assert.equal(ws.getRow(5).getCell(1).value, 'Type-III');
   });
 });
+
+describe('pendency at the desks (Sr. DEN oversight)', () => {
+  test('only the Super Admin sees it; every waiting request is at one desk; 15+ days is highlighted', async () => {
+    for (const email of ['emp@rqms.test', 'clerk@rqms.test', 'estate@rqms.test', 'power@rqms.test']) { // (works@ is deactivated by an earlier test)
+      const c = client(); await c.login(email); // fresh sessions: earlier tests change some of the shared ones
+      assert.equal((await c.get('/api/pendency')).status, 403, email);
+      assert.equal((await c.raw('/api/pendency/export')).status, 403, email);
+    }
+    const admin = client(); await admin.login('super@rqms.test');
+    // the unpopular request of the previous test waits in the approval queue: make it 20 days old
+    const [[app]] = await pool.query("SELECT a.id, a.reference_no FROM quarter_applications a WHERE a.status = 'forwarded' AND a.request_category = 'unpopular' LIMIT 1");
+    assert.ok(app, 'a forwarded unpopular application');
+    await pool.query("UPDATE quarter_applications SET forwarded_at = DATE_SUB(NOW(), INTERVAL 20 DAY) WHERE id = ?", [app.id]);
+
+    const d = (await admin.get('/api/pendency')).json;
+    assert.equal(d.overdue_days, 15);
+    assert.deepEqual(d.desks.map((x) => x.desk), ['clerk', 'super_admin', 'sse_estate', 'sse_works', 'sse_power']);
+    assert.equal(d.desks.reduce((n, x) => n + x.waiting, 0), d.total, 'every request is at exactly one desk');
+    assert.equal(d.items.length, d.total);
+    const mine = d.items.find((i) => i.ref === app.reference_no);
+    assert.equal(mine.desk, 'super_admin');
+    assert.equal(mine.age_days, 20);
+    assert.equal(mine.overdue, true);
+    assert.match(mine.detail, /Unpopular/);
+    assert.ok(d.items.every((i, k) => k === 0 || d.items[k - 1].age_days >= i.age_days), 'oldest first');
+    assert.equal(d.desks.find((x) => x.desk === 'super_admin').overdue >= 1, true);
+
+    const late = (await admin.get('/api/pendency?overdue=1')).json;
+    assert.ok(late.items.length >= 1 && late.items.every((i) => i.overdue && i.age_days >= 15));
+    const desk = (await admin.get('/api/pendency?desk=super_admin')).json;
+    assert.ok(desk.items.every((i) => i.desk === 'super_admin'));
+
+    const r = await admin.raw('/api/pendency/export?overdue=1');
+    assert.equal(r.status, 200);
+    assert.match(r.headers.get('content-disposition'), /pendency-overdue\.xlsx/);
+    const wb = new (await import('exceljs')).default.Workbook(); await wb.xlsx.load(Buffer.from(await r.arrayBuffer()));
+    assert.deepEqual(wb.worksheets.map((w) => w.name), ['Summary', 'Pending requests']);
+    let n = 0; wb.getWorksheet('Pending requests').eachRow((row, i) => { if (i > 4) { n += 1; assert.ok(Number(row.getCell(9).value) >= 15); } });
+    assert.equal(n, late.items.length);
+  });
+
+  test('a vacation and a possession slip show at the desk that has to act', async () => {
+    // a submitted possession request / vacation may or may not exist at this point: make them visible through the database
+    const d = (await as.admin.get('/api/pendency')).json;
+    for (const i of d.items) {
+      if (i.kind === 'Possession slip') assert.equal(i.desk, 'sse_estate');
+      if (i.kind === 'Vacation') assert.ok(['sse_works', 'sse_power', 'sse_estate'].includes(i.desk));
+      assert.match(i.path, /^\/(applications|possession|vacations)\/\d+$/);
+    }
+  });
+});

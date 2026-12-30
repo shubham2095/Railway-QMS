@@ -66,4 +66,7 @@ export const STATUS_TONES = {
   },
 };
 
-export const STAFF_ROLES = ['quarter_clerk', 'estate_officer', 'super_admin'];
+export const STAFF_ROLES = ['quarter_clerk', 'sse_estate', 'super_admin'];
+
+// the names of the roles as people say them
+export const ROLE_LABELS = { employee: 'Employee', officer: 'Gazetted Employee', quarter_clerk: 'Quarter Clerk', sse_estate: 'SSE/Estate', sse_works: 'SSE/Works', sse_power: 'SSE/Power', super_admin: 'Super Admin (Sr. DEN/Estate)' };

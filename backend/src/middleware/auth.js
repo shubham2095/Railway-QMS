@@ -36,6 +36,8 @@ export async function loadAuthUser(id) {
     hasRole: (...slugs) => slugs.some((s) => roles.includes(s)),
     // super_admin shortcut - full access (mirrors the Laravel HasRoles trait)
     hasPermission: (slug) => roles.includes('super_admin') || permissions.includes(slug),
+    // without the super admin shortcut: the SSE/Estate's own work (approve forms, sign slips, receive keys) is not the Super Admin's
+    hasOwnPermission: (slug) => permissions.includes(slug),
   };
 }
 
@@ -95,6 +97,14 @@ export const requireRole = (...roles) => (req, _res, next) => {
 /** Everybody except the super admin may apply for a quarter (employees, the clerk, the department desks). */
 export const requireApplicant = (req, _res, next) => {
   if (req.user.hasRole('super_admin') || !req.user.roles.length) throw new HttpError(403, 'The super admin does not apply for quarters.');
+  next();
+};
+
+/** The permission must be held through a role of the user: the super admin shortcut does not count. */
+export const requireOwnPermission = (permission) => (req, _res, next) => {
+  if (!req.user.hasOwnPermission(permission)) {
+    throw new HttpError(403, 'You do not have permission to perform this action.');
+  }
   next();
 };
 

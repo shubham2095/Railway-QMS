@@ -27,6 +27,9 @@ import officerApplicationsRouter from './routes/officerApplications.js';
 import officerProfileRouter from './routes/officerProfile.js';
 import retirementsRouter from './routes/retirements.js';
 import vacationsRouter from './routes/vacations.js';
+import possessionRouter from './routes/possession.js';
+import signatureRouter from './routes/signature.js';
+import verifyRouter from './routes/verify.js';
 import approvalQueueRouter from './routes/approvalQueue.js';
 import legacyWaitingListRouter from './routes/legacyWaitingList.js';
 
@@ -80,6 +83,7 @@ export function createApp() {
 
   // ---- public ----
   app.use('/api/auth', authRouter);
+  app.use('/api/verify', verifyRouter);
 
   // ---- authenticated API ----
   const api = express.Router();
@@ -96,6 +100,8 @@ export function createApp() {
   api.use('/quarters', quartersRouter);
   api.use('/', allotmentsRouter); // /allotments...
   api.use('/vacations', vacationsRouter);
+  api.use('/possession-requests', possessionRouter);
+  api.use('/signature', signatureRouter);
   api.use('/retirements', retirementsRouter);
   api.use('/officer-applications', officerApplicationsRouter);
   api.use('/officer-profile', officerProfileRouter);

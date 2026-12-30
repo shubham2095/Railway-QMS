@@ -273,7 +273,7 @@ router.post('/:id/act', async (req, res) => {
 
   // The user must hold the permission mapped to this step.
   abortUnless(
-    req.user.hasPermission(`vacation.${data.step}`),
+    req.user.hasOwnPermission(`vacation.${data.step}`),
     403,
     `You are not authorised to act on the ${stepLabel(data.step)} step.`,
   );

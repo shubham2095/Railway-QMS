@@ -19,6 +19,10 @@ router.get('/:id', async (req, res) => {
     const app = await first('SELECT employee_profile_id FROM quarter_applications WHERE id = ?', [doc.documentable_id]);
     allowed = app?.employee_profile_id === user.profile?.id;
   }
+  if (!allowed && doc.documentable_type === 'possession') { // the allotment letter of a possession slip request: its owner and the staff
+    const slip = await first('SELECT employee_profile_id FROM possession_slips WHERE id = ?', [doc.documentable_id]);
+    allowed = slip?.employee_profile_id === user.profile?.id || user.hasRole('quarter_clerk', 'sse_estate');
+  }
   if (!allowed && doc.documentable_type === 'profile') allowed = doc.documentable_id === user.profile?.id; // own category certificate
   abortUnless(allowed);
 

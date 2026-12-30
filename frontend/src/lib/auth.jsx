@@ -56,6 +56,8 @@ export function AuthProvider({ children }) {
       canApply: roles.length > 0 && !roles.includes('super_admin'),
       // super_admin shortcut - full access (same rule as the API)
       hasPermission: (slug) => roles.includes('super_admin') || perms.includes(slug),
+      // without that shortcut: the SSE/Estate's own work (possession slips, the last vacation step) is not the super admin's
+      hasOwnPermission: (slug) => perms.includes(slug),
     };
   }, [state, login, register, logout, refresh]);
 

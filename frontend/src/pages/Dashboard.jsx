@@ -14,7 +14,7 @@ function Badge({ n }) {
 
 export default function Dashboard() {
   useHeader('Dashboard', 'Estate overview and your quarter status');
-  const { badges, canApply, hasRole } = useAuth();
+  const { badges, canApply, hasRole, hasOwnPermission } = useAuth();
   const q = useApi('/dashboard');
 
   return (
@@ -73,7 +73,12 @@ export default function Dashboard() {
                         <span>Awaiting approval</span><Badge n={review} />
                       </Link>
                       <Link to="/quarters" className="block rounded-lg border border-edge px-3 py-2.5 hover:bg-canvas">Quarter inventory</Link>
-                      {hasRole('super_admin', 'sse_works', 'sse_power') && (
+                      {hasOwnPermission('possession.review') && (
+                        <Link to="/possession" className="flex items-center justify-between rounded-lg border border-edge px-3 py-2.5 hover:bg-canvas">
+                          <span>Possession slips to approve / sign</span><Badge n={badges.possession_to_review ?? 0} />
+                        </Link>
+                      )}
+                      {hasRole('sse_estate', 'sse_works', 'sse_power') && (
                         <Link to="/vacations?mine_to_action=1" className="flex items-center justify-between rounded-lg border border-edge px-3 py-2.5 hover:bg-canvas">
                           <span>Clearances for me</span><Badge n={badges.clearances_for_me ?? 0} />
                         </Link>
@@ -148,6 +153,11 @@ export default function Dashboard() {
 
                 <Card title="My quarters">
                   {d.my_allotments.length === 0 && <p className="text-sm text-slate-400">No quarter is currently allotted to you.</p>}
+                  {d.my_allotments.some((al) => al.status === 'accepted') && (
+                    <div className="mb-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+                      A quarter is allotted to you. <Link to="/possession" className="font-semibold underline">Apply for your possession slip</Link> to take possession.
+                    </div>
+                  )}
                   {d.my_allotments.map((al) => (
                     <Link key={al.id} to={`/allotments/${al.id}`} className="-mx-2 flex items-center justify-between rounded-lg px-2 py-2.5 hover:bg-canvas">
                       <div>
@@ -157,6 +167,11 @@ export default function Dashboard() {
                       <Pill status={al.status} />
                     </Link>
                   ))}
+                  {canApply && d.has_profile && (
+                    <Link to="/possession/new" className="mt-3 block rounded-lg border border-dashed border-edge px-3 py-2 text-xs text-slate-500 hover:bg-canvas">
+                      Already allotted a quarter by a letter (Div / Med / HQ / RPF / DAHC)? <span className="font-semibold text-rail">Apply for the possession slip →</span>
+                    </Link>
+                  )}
                   {!d.has_profile && !hasRole('officer') && (
                     <div className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700">
                       Complete your <Link to="/profile/edit" className="font-semibold underline">employee profile</Link> to apply for a quarter.

@@ -16,7 +16,7 @@ const userOfProfile = (profileId) =>
     [profileId],
   );
 
-/** Nobody decides on their own application (e.g. an Estate Officer who applied for a quarter): another approver has to. */
+/** Nobody decides on their own application (e.g. an SSE/Estate who applied for a quarter): another approver has to. */
 export async function assertNotOwnApplication(application, actor, verb = 'decide on') {
   const owner = await first('SELECT user_id FROM employee_profiles WHERE id = ?', [application.employee_profile_id]);
   if (owner && owner.user_id === actor.id) {

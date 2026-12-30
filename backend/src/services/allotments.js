@@ -64,7 +64,7 @@ async function allotTo(application, quarter, approver) {
   await notify(
     user,
     'quarter_allotted',
-    `Your application ${application.reference_no} has been approved. Quarter ${quarter.quarter_number}${quarter.colony_name ? ` (${quarter.colony_name})` : ''} has been allotted to you. Order ${orderNo}.`,
+    `Your application ${application.reference_no} has been approved. Quarter ${quarter.quarter_number}${quarter.colony_name ? ` (${quarter.colony_name})` : ''} has been allotted to you. Order ${orderNo}. Now apply for your possession slip on the portal.`,
     'Application Approved - Quarter Allotted',
     ['email', 'sms', 'whatsapp'],
   );
@@ -88,10 +88,10 @@ export async function autoAllot(application, approver) {
   return null;
 }
 
-/** Module 7 - record possession: start occupancy, mark the quarter occupied. */
-export function takePossession(allotment, actor) {
+/** Module 7 - record possession: start occupancy, mark the quarter occupied. Called when the SSE/Estate signs the possession slip. */
+export function takePossession(allotment, actor, { date = null } = {}) {
   return transaction(async () => {
-    const today = todayStr();
+    const today = date ?? todayStr();
     await update('allotments', allotment.id, { status: 'possession_taken', possession_date: today });
 
     const quarter = await find('quarters', allotment.quarter_id);

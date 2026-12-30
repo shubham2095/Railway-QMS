@@ -98,7 +98,7 @@ All seeded accounts use the password **`password`**.
 |---|---|---|
 | `emp@rqms.test` / `emp2@rqms.test` | EMP1001 / EMP1002 | employee |
 | `clerk@rqms.test` | CLK2001 | quarter_clerk |
-| `estate@rqms.test` | EST3001 | estate_officer |
+| `estate@rqms.test` | EST3001 | sse_estate (SSE/Estate) |
 | `works@rqms.test` | WRK4001 | sse_works |
 | `power@rqms.test` | PWR5001 | sse_power |
 | `super@rqms.test` | SUP8001 | super_admin |
@@ -116,7 +116,11 @@ through the real priority engine, so the waiting list is populated on first star
 
 **Government quarter named in the profile.** An employee who chose *Govt. Quarter* (in Delhi) in the profile lives in a quarter that the system never allotted, but may still vacate it: on *Vacations → New request* the choice *My present government quarter (from my profile)* appears (for a gazetted employee too: the officer profile asks the type, colony and number of the government quarter they live in; older profiles with only the type fill the rest on the form). The request runs the same SSE/Works → SSE/Power → SSE/Estate clearance and the same forms and PDF. If the quarter is found in the quarter master it is marked *vacation pending* and freed at the end; otherwise only the request and the certificates are kept. Quarters outside Delhi are not part of this.
 
-**Possession forms (Possession Slip, Identity Slip, Undertaking).** For a quarter that is allotted to them, the allottee fills these online (*Allotment → Possession forms*): date of possession, the no-other-quarter / no-own-house certificates, garage and quarter to vacate, office address, bill authority and unit, P.F. no., Aadhaar, relation, HRA details, salary day, sub-incharge name and the undertaking. Name, father's name, designation, DOB, appointment date, HRMS ID, mobile and email come from the profile. The three forms print as one PDF (photo and signatures are left for the hand). The clerk can view them; they do not block *Record possession*.
+**Possession Slip (its own module).** Approval in the *Approval Queue* only makes the **allotment order**; possession is a separate request. 1) The employee applies for the **Possession Slip** (*Possession Slip → Apply*, or the button on the allotted quarter): date of possession (FN/AN), the no-other-quarter / no-own-house certificates, garage and quarter to vacate, office address, bill authority and unit, P.F. no., Aadhaar, relation, HRA, salary day, sub-incharge and the undertaking (name, father's name, designation, DOB, appointment date, HRMS ID come from the profile). 2) The **SSE/Estate** approves, or rejects with a reason (the employee corrects it and applies again). 3) The SSE/Estate fills the charges (rent / water / lawn, w.e.f. date, change-from, SSE/PS) and **signs**: the slip is made in the client's official format with the signature image, a *Digitally signed by … SSE/Estate* stamp, date-time and a **verification number**; it gets the running number `1-EO/Possession/YYYY/NNN`, possession is recorded and the quarter becomes *occupied*. 4) The signed slip is in the employee's *Possession Slip* page (PDF); the three forms (Possession Slip, Identity Slip, Undertaking) print as one PDF.
+
+*A quarter allotted outside the system* (divisional / medical / HQ / RPF / DAHC letter): after completing the profile an employee can apply directly with the letter (issuer, letter no., date, the letter file, colony / quarter no. / type). The SSE/Estate sees the letter next to the form; if the quarter is not in the quarter master it can be added with one tick; if the master shows another holder the request is flagged and approving needs an explicit *override* (the earlier holder's record is closed and an audit entry is written); a quarter with an open vacation request is refused. Approving makes an allotment order for the letter.
+
+*Signature.* Every SSE/Estate adds their signature once under *My Signature* (drawn on screen or from a picture; PNG ≤ 200 KB). A slip can be signed only by the SSE/Estate role itself — the **Super Admin has no fallback access** to this work. Anyone can check a slip at `/verify` (or `/verify/<number>`, the number is printed on the slip; set `APP_URL` so the printed text names the right site).
 
 **Strict contact validation** (signup, profile, admin user form, forgot password; checked in the browser and again on the server): mobile = 10 digits starting 6-9 (a +91 / 0 prefix and spaces are dropped, repeated digits refused, stored as 10 digits); email = a real address (no leading / trailing / double dots, dotted domain, letters-only ending, stored in lower case); HRMS ID = exactly 6 letters / digits (capitals, not one character repeated).
 
@@ -130,10 +134,10 @@ through the real priority engine, so the waiting list is populated on first star
 3. **Super Admin** (`super@`) → the application now shows *Forwarded to Super Admin* (sidebar badge) → **Approve** or **Reject** with remarks. The employee is notified either way.
 4. **Approval = allotment.** When the Super Admin approves (one application, or the top N / 10% / 20% of the line in the *Approval Queue*), each approved applicant is **allotted a vacant quarter of their type at once**, in colony-priority order: the **1st choice** colony if it has a vacant quarter, otherwise the **2nd**, then the 3rd, 4th, 5th. The best place in the line chooses first. Example: Shubham, Vinay and Jay all choose CP, Lajpat Nagar, AIIMS and CP has two quarters → Shubham and Vinay get CP, Jay gets Lajpat Nagar. Only the applicant's own choices are used: if none of them has a vacant quarter, the applicant is not approved and stays in the line. The result list shows who got which quarter and which choice. Nobody can allot a quarter any other way (no offer from a quarter's page or from a list). There is no "Approved Applicants" list: approval is the allotment, nobody waits approved.
 5. **The quarter is allotted directly**: the employee has nothing to accept or reject. The allotment order is issued, the employee is notified, and the quarter shows as *Allotted*.
-6. **Clerk** → **Record possession** (starts occupancy; issues possession + occupancy certificates).
+6. **Employee** → *Possession Slip → Apply* → **SSE/Estate** approves, fills the charges and signs (see *Possession Slip* above); signing records possession and issues the possession + occupancy certificates. The clerk has no part in possession any more.
 7. **Employee** → *Vacations → New request* → fills and submits the Quarter Vacation Form.
-8. **SSE/Works** (clerk-level desk, role `sse_works`) inspects the quarter and fills the Inventory Form → **SSE/Power** (`sse_power`) enters the final meter reading and the bill → the employee hands the keys in at the Quarter Section → **SSE/Estate** (super admin level) signs the form and confirms the keys are received (the date is kept). Each request shows on the dashboard (*Vacations → Awaiting my clearance*) of the desk whose turn it is. The last step issues the **NOC / No-Due / Handover** certificates and frees the quarter.
-9. **Super admin** → *Reports & MIS*, *Audit Trail*, *Users & Roles*, quarter master changes (add / edit quarters) and the first vacation clearance step (*Quarter Inspection*). The **clerk** only checks applications and records possession; the clerk has no access to quarter master changes, *Retirement* or the inspection step (retirements: estate officer / admin / super admin). The **admin** decides: approving in the *Approval Queue* allots the quarter; there is no way to offer a quarter directly. The **super admin** can delete an employee (Users & Roles → *Delete*, or the employee's page): login, profile, applications, documents and notifications are removed for good; refused while the employee holds a quarter, never for staff accounts, and recorded in the audit trail. An **admin can apply for a quarter too** (the super admin does not) (employee profile first); the application takes the same road (clerk check, the line) but they can never approve, reject or allot their own application: another admin / the super admin does that. The clerk records possession and the clerk's vacation step; the clerk no longer offers quarters.
+8. **SSE/Works** (clerk-level desk, role `sse_works`) inspects the quarter and fills the Inventory Form → **SSE/Power** (`sse_power`) enters the final meter reading and the bill → the employee hands the keys in at the Quarter Section → **SSE/Estate** (role `sse_estate`, not the super admin) signs the form and confirms the keys are received (the date is kept). Each request shows on the dashboard (*Vacations → Awaiting my clearance*) of the desk whose turn it is. The last step issues the **NOC / No-Due / Handover** certificates and frees the quarter.
+9. **Super admin** → *Reports & MIS*, *Audit Trail*, *Users & Roles*, quarter master changes (add / edit quarters) and the first vacation clearance step (*Quarter Inspection*). The **clerk** only checks applications; the clerk has no access to quarter master changes, *Retirement* or the inspection step (retirements: SSE/Estate / super admin). The **admin** decides: approving in the *Approval Queue* allots the quarter; there is no way to offer a quarter directly. The **super admin** can delete an employee (Users & Roles → *Delete*, or the employee's page): login, profile, applications, documents and notifications are removed for good; refused while the employee holds a quarter, never for staff accounts, and recorded in the audit trail. An **admin can apply for a quarter too** (the super admin does not) (employee profile first); the application takes the same road (clerk check, the line) but they can never approve, reject or allot their own application: another admin / the super admin does that. The clerk no longer offers quarters or records possession.
 
 ---
 
@@ -150,6 +154,7 @@ through the real priority engine, so the waiting list is populated on first star
 | `SESSION_LIFETIME` | `120` | Idle session lifetime in minutes |
 | `COOKIE_SECURE` | `false` | Set `true` when served over HTTPS |
 | `ALLOW_SIGNUP` | `true` | Public employee self-registration on the login page; set `false` to switch it off |
+| `APP_URL` | – | Public address of the site (e.g. `https://rqms.pizi.in`); printed on signed possession slips for verification |
 | `APP_TIMEZONE` | `Asia/Kolkata` | Timezone used for all stored timestamps |
 | `RQMS_W_*`, `RQMS_RETENTION_DAYS`, `RQMS_OVERSTAY_PENALTY`, … | see `.env.example` | Tunable priority weights & retention rules (Laravel's `config/rqms.php`) |
 
@@ -169,9 +174,11 @@ All routes are under `/api` and require the session cookie unless noted. Errors 
 | Applications (M3-4) | `GET/POST /applications` · `GET /applications/:id` · `POST /applications/:id/verify` *(approve; auto-forwards)* · `/forward` *(only for a verified application that was not forwarded yet)* · `/reject` · `/decide` · `GET /approval-queue?type=` · `POST /approval-queue/approve {application_ids}` (admin, bulk) · `GET /documents/:id` |
 | Approval queue (M5) | `GET /approval-queue?type=&service_type=&category=` · `/export` *(Excel)* · `POST /approval-queue/approve` |
 | Quarter master (M2) | `GET/POST /quarters` · `GET/PUT /quarters/:id` |
-| Allotment (M6-7) | `GET /allotments` · `GET /allotments/:id` · `/possession` *(there is no direct offer: quarters are allotted only by approving in the approval queue)* |
+| Allotment (M6-7) | `GET /allotments` · `GET /allotments/:id` *(there is no direct offer: quarters are allotted only by approving in the approval queue)* |
 | Vacation (M8-9) | `GET/POST /vacations` · `GET /vacations/options` · `GET /vacations/:id` · `GET /vacations/:id/pdf` · `POST /vacations/:id/act` |
-| Possession forms | `GET/PUT /allotments/:id/possession-form` · `GET /allotments/:id/possession-form/pdf` |
+| Possession slip | `GET /possession-requests/options` · `GET/POST /possession-requests` *(multipart; `allotment_id` or the letter fields + file)* · `GET /possession-requests/:id` · `POST …/:id/resubmit` · `…/approve` · `…/reject` · `…/sign` · `GET …/:id/pdf` · `…/forms-pdf` |
+| Signature (SSE/Estate) | `GET/PUT/DELETE /signature` |
+| Verify (public) | `GET /verify/possession/:code` |
 | Retirement (M10) | `GET/POST /retirements` · `POST /retirements/run-cycle` |
 | Certificates (M11) | `GET /certificates` · `GET /certificates/:id/view` · `/download` |
 | Notifications (M12) | `GET /notifications` |
@@ -180,8 +187,8 @@ All routes are under `/api` and require the session cookie unless noted. Errors 
 | Admin (super admin) | `GET /admin/roles` · `GET/POST /admin/users` · `GET/PUT/DELETE /admin/users/:id` |
 
 ### Roles & permissions
-Six roles (`employee`, `quarter_clerk`, `estate_officer`, `sse_works`, `sse_power`, `super_admin`)
-with the same permission matrix as the Laravel version (`backend/src/scripts/seed.js`). `super_admin` bypasses every permission check.
+Seven roles (`employee`, `officer`, `quarter_clerk`, `sse_estate`, `sse_works`, `sse_power`, `super_admin`)
+with the same permission matrix as the Laravel version (`backend/src/scripts/seed.js`). `super_admin` bypasses every permission check except the SSE/Estate's own work (`possession.review`, `vacation.estate`), which only the `sse_estate` role can do. Old `estate_officer` accounts are converted to `sse_estate` by the migration.
 Rules are enforced in the API; the React app only hides navigation and pages the role cannot use.
 
 ---

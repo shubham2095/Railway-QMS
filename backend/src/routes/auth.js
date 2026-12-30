@@ -53,13 +53,16 @@ const registerSchema = z
 
 /** Everything the SPA needs about the signed-in user (+ sidebar work badges). */
 export async function mePayload(user) {
-  const badges = { applications_to_verify: 0, applications_to_decide: 0, clearances_for_me: 0 };
+  const badges = { applications_to_verify: 0, applications_to_decide: 0, clearances_for_me: 0, possession_to_review: 0 };
 
   if (user.hasPermission('application.verify')) {
     badges.applications_to_verify = await scalar("SELECT COUNT(*) FROM quarter_applications WHERE status = 'submitted'");
   }
   if (user.hasPermission('application.decide')) {
     badges.applications_to_decide = await scalar("SELECT COUNT(*) FROM quarter_applications WHERE status = 'forwarded'");
+  }
+  if (user.hasOwnPermission('possession.review')) { // requests waiting for approval and approved slips waiting for the signature
+    badges.possession_to_review = await scalar("SELECT COUNT(*) FROM possession_slips WHERE status IN ('submitted', 'approved')");
   }
   for (const [role, step] of Object.entries(STEP_FOR_ROLE)) {
     if (user.hasRole(role)) {

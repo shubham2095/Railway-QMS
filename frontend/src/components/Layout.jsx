@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../lib/auth.jsx';
+import { ROLE_LABELS } from '../lib/constants.js';
 import { useFlash } from '../lib/flash.jsx';
 import { Icon } from './ui.jsx';
 
@@ -47,7 +48,7 @@ const Section = ({ title, children }) => (
 );
 
 export default function Layout() {
-  const { user, badges, hasRole, hasPermission, logout, refresh, needsProfile, canApply } = useAuth();
+  const { user, badges, hasRole, hasPermission, hasOwnPermission, logout, refresh, needsProfile, canApply } = useAuth();
   const { flash, success, clear } = useFlash();
   const location = useLocation();
   const [open, setOpen] = useState(false);
@@ -97,20 +98,22 @@ export default function Layout() {
               <NavItem to="/dashboard" icon="grid" onClick={close}>Dashboard</NavItem>
               <NavItem to="/applications" icon="doc" badge={verifyBadge} onClick={close}>Applications</NavItem>
               <NavItem to="/allotments" icon="key" onClick={close}>Allotments</NavItem>
+              <NavItem to="/possession" icon="seal" badge={badges.possession_to_review ?? 0} onClick={close}>Possession Slip</NavItem>
               <NavItem to="/vacations" icon="exit" badge={badges.clearances_for_me ?? 0} onClick={close}>Vacations</NavItem>
               <NavItem to="/certificates" icon="seal" onClick={close}>Certificates</NavItem>
               <NavItem to="/notifications" icon="bell" onClick={close}>Notifications</NavItem>
               {hasRole('officer') ? <><NavItem to="/profile" icon="user" onClick={close}>My Profile</NavItem><NavItem to="/change-password" icon="user" onClick={close}>My Account</NavItem></> : <NavItem to="/profile" icon="user" onClick={close}>{canApply ? 'My Profile' : 'My Account'}</NavItem>}
             </Section>
 
-            {hasRole('quarter_clerk', 'estate_officer', 'super_admin') && (
+            {hasRole('quarter_clerk', 'sse_estate', 'super_admin') && (
               <Section title="Estate Office">
                 <NavItem to="/employees" icon="users" onClick={close}>Employees</NavItem>
                 <NavItem to="/quarters" icon="building" onClick={close}>Quarter Master</NavItem>
                 {hasPermission('application.decide') && <NavItem to="/approval-queue" icon="list" badge={decideBadge} onClick={close}>Approval Queue</NavItem>}
                 {(hasPermission('application.verify') || hasRole('super_admin')) && <NavItem to="/rejections" icon="doc" onClick={close}>Rejection History</NavItem>}
                 <NavItem to="/legacy-waiting-list" icon="list" onClick={close}>Pending Requests (old list)</NavItem>
-                {hasRole('estate_officer', 'super_admin') && <NavItem to="/retirements" icon="clock" onClick={close}>Retirement</NavItem>}
+                {hasRole('sse_estate', 'super_admin') && <NavItem to="/retirements" icon="clock" onClick={close}>Retirement</NavItem>}
+                {hasOwnPermission('possession.review') && <NavItem to="/signature" icon="shield" onClick={close}>My Signature</NavItem>}
                 {hasPermission('reports.view') && <NavItem to="/reports" icon="chart" onClick={close}>Reports &amp; MIS</NavItem>}
               </Section>
             )}
@@ -148,7 +151,7 @@ export default function Layout() {
                   <span className="flex h-8 w-8 items-center justify-center rounded-full bg-rail text-xs font-semibold text-white">{initials}</span>
                   <span className="hidden text-left sm:block">
                     <span className="block text-xs font-semibold leading-tight text-ink">{user.name}</span>
-                    <span className="block text-[10px] capitalize leading-tight text-slate-500">{user.roles.join(', ').replace(/_/g, ' ')}</span>
+                    <span className="block text-[10px] leading-tight text-slate-500">{user.roles.map((r) => ROLE_LABELS[r] ?? r.replace(/_/g, ' ')).join(', ')}</span>
                   </span>
                 </button>
                 {menu && (

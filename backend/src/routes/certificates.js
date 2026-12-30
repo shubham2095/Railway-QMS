@@ -7,7 +7,7 @@ import { HttpError, abortUnless, idParam } from '../utils/http.js';
 import { paginate } from '../utils/paginate.js';
 
 const router = Router();
-const STAFF = ['quarter_clerk', 'estate_officer', 'super_admin', 'sse_works', 'sse_power'];
+const STAFF = ['quarter_clerk', 'sse_estate', 'super_admin', 'sse_works', 'sse_power'];
 
 // GET /api/certificates
 router.get('/', async (req, res) => {

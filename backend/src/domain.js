@@ -74,6 +74,11 @@ export const ADDRESS_TYPES = { private: 'Private', govt_quarter: 'Govt. Quarter'
 export const SERVICE_TYPES = { essential: 'Essential Service', non_essential: 'Non-Essential Service' };
 
 // 'accepted' means allotted (the quarter is given directly, nobody has to accept it) and waiting for possession; 'offered' / 'rejected' only exist on old records
+// The Possession Slip: who issued the allotment letter, and where the request stands
+export const LETTER_ISSUERS = { dahc: 'DAHC (Delhi Area Allotment Committee)', div: 'Divisional office', med: 'Medical', hq: 'HQ office', rpf: 'RPF' };
+export const POSSESSION_STATUSES = ['submitted', 'approved', 'rejected', 'signed'];
+export const POSSESSION_STATUS_LABELS = { submitted: 'Awaiting SSE/Estate', approved: 'Approved - to be signed', rejected: 'Rejected', signed: 'Signed' };
+
 export const ALLOTMENT_STATUSES = ['accepted', 'possession_taken', 'vacated', 'offered', 'rejected'];
 // The officer form (Application for Allotment of Residential Accommodation, Delhi Area - OFFICERS ONLY), item 10.
 export const OFFICER_ACCOMMODATION = {
@@ -110,7 +115,7 @@ export const INVENTORY_CONDITIONS = ['good', 'damaged', 'missing'];
 export const CLEARANCE_STEPS = {
   works: { label: 'SSE/Works - Quarter Inspection', role: 'sse_works' },
   power: { label: 'SSE/Power - Meter Reading & Bill', role: 'sse_power' },
-  estate: { label: 'SSE/Estate - Sign Form & Receive Keys', role: 'super_admin' },
+  estate: { label: 'SSE/Estate - Sign Form & Receive Keys', role: 'sse_estate' },
 };
 // labels of the steps of the older, five-level chain (kept for requests that were already cleared that way)
 const OLD_STEP_LABELS = { clerk_inspection: 'Quarter Inspection', electrical: 'Electrical Clearance', water: 'Water Clearance', accounts: 'Accounts Clearance', estate_officer: 'Estate Officer Approval' };
@@ -131,7 +136,7 @@ export const certificateLabel = (t) => titleCase(t);
 export const RETENTION_STATUSES = ['notice', 'retained', 'expiring', 'overstaying', 'cleared'];
 
 // Roles
-export const STAFF_ROLES = ['quarter_clerk', 'estate_officer', 'super_admin'];
+export const STAFF_ROLES = ['quarter_clerk', 'sse_estate', 'super_admin'];
 export const DEPT_ROLES = ['sse_works', 'sse_power'];
 export const ALL_STAFF_ROLES = [...STAFF_ROLES, ...DEPT_ROLES];
 
@@ -139,5 +144,5 @@ export const ALL_STAFF_ROLES = [...STAFF_ROLES, ...DEPT_ROLES];
 export const STEP_FOR_ROLE = {
   sse_works: 'works',
   sse_power: 'power',
-  super_admin: 'estate', // SSE/Estate is at the super admin's level
+  sse_estate: 'estate',
 };

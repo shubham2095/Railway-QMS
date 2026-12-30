@@ -136,7 +136,7 @@ export function buildVacationFormPdf({ vacation, form, inventory }) {
 // ---------------------------------------------------------------------------------------------------------------------
 /** The three forms of taking possession: Possession Slip, Identity Slip and Undertaking. slip = possession_slips.data. */
 export function buildPossessionPdf({ slip, allotment }) {
-  const { doc, done } = startDoc(`Possession forms ${allotment.allotment_order_no}`);
+  const { doc, done } = startDoc(`Possession forms ${allotment?.allotment_order_no ?? ''}`.trim());
   const s = slip;
   const e = s.employee ?? {};
   const q = s.quarter ?? {};

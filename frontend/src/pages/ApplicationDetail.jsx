@@ -20,7 +20,7 @@ export default function ApplicationDetail() {
   const flash = useFlash();
   const act = useAction();
   const [remarks, setRemarks] = useState('');
-  const isStaffView = hasRole('quarter_clerk', 'estate_officer', 'super_admin'); // the employee does not see the Super Admin step
+  const isStaffView = hasRole('quarter_clerk', 'sse_estate', 'super_admin'); // the employee does not see the Super Admin step
   useHeader(q.data ? `Application ${q.data.application.reference_no}` : 'Application', 'Module 3, 4 & 5 — priority and decision');
 
   const run = (fn, message) => async () => {
@@ -218,6 +218,9 @@ export default function ApplicationDetail() {
                     </div>
                     <Pill status={allotment.status} />
                   </Link>
+                  {a.is_mine && allotment.status === 'accepted' && (
+                    <Link to={`/possession/new?allotment=${allotment.id}`} className="btn-primary mt-3 block text-center">Apply for Possession Slip</Link>
+                  )}
                 </Card>
               )}
               <Card title="Timeline">

@@ -12,12 +12,12 @@ import { VACATION_TRIGGER_LABELS } from '../lib/constants.js';
 import { fmtDate, fmtDateTime, inr, titleCase } from '../lib/format.js';
 import { useAction, useApi } from '../lib/hooks.js';
 
-const ROLE_LABELS = { sse_works: 'SSE/Works', sse_power: 'SSE/Power', super_admin: 'SSE/Estate' };
+const ROLE_LABELS = { sse_works: 'SSE/Works', sse_power: 'SSE/Power', sse_estate: 'SSE/Estate' };
 
 export default function VacationDetail() {
   const { id } = useParams();
   const q = useApi(`/vacations/${id}`);
-  const { hasPermission, refresh } = useAuth();
+  const { hasOwnPermission, refresh } = useAuth();
   const flash = useFlash();
   const act = useAction();
   const [form, setForm] = useState({ meter_reading: '', dues_amount: '0', has_damage: false, keys_received: false, remarks: '' });
@@ -47,7 +47,7 @@ export default function VacationDetail() {
     <Async q={q}>
       {({ vacation: v, quarter, allotment, clearances, certificates, form: vform, inventory, is_owner: isOwner }) => {
         const current = v.current_step;
-        const canAct = v.status === 'in_clearance' && current && hasPermission(`vacation.${current}`);
+        const canAct = v.status === 'in_clearance' && current && hasOwnPermission(`vacation.${current}`);
         return (
           <div className="grid gap-6 lg:grid-cols-3">
             <div className="space-y-6 lg:col-span-2">

@@ -2,33 +2,22 @@ import { Link, useParams } from 'react-router-dom';
 import AppNumbers from '../components/AppNumbers.jsx';
 import CertificateList from '../components/CertificateList.jsx';
 import { useHeader } from '../components/Layout.jsx';
-import { Async, Card, Dl, ErrorBanner, Pill } from '../components/ui.jsx';
-import { api } from '../lib/api.js';
-import { useAuth } from '../lib/auth.jsx';
+import { Async, Card, Dl, Pill } from '../components/ui.jsx';
 import { quarterTypeLabel } from '../lib/constants.js';
-import { useFlash } from '../lib/flash.jsx';
 import { fmtDate } from '../lib/format.js';
-import { useAction, useApi } from '../lib/hooks.js';
+import { useApi } from '../lib/hooks.js';
+import { POSSESSION_STATUS_LABELS } from '../lib/possession.js';
 
 export default function AllotmentDetail() {
   const { id } = useParams();
   const q = useApi(`/allotments/${id}`);
-  const { hasPermission, refresh } = useAuth();
-  const flash = useFlash();
-  const act = useAction();
   useHeader(q.data ? `Allotment ${q.data.allotment.allotment_order_no}` : 'Allotment', q.data ? `Quarter ${q.data.quarter.quarter_number}` : '');
-
-  const run = (fn, message) => async () => {
-    const ok = await act.run(fn);
-    if (ok) { flash.success(message); q.reload(); refresh(); }
-  };
 
   return (
     <Async q={q}>
-      {({ allotment: a, quarter, application, occupancy, certificates, vacation_request: vac, is_owner: isOwner, possession_form_submitted: formDone }) => (
+      {({ allotment: a, quarter, application, occupancy, certificates, vacation_request: vac, is_owner: isOwner, possession_request: possessionRequest }) => (
         <div className="grid gap-6 lg:grid-cols-3">
           <div className="space-y-6 lg:col-span-2">
-            <ErrorBanner error={act.error} />
             <Card>
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
@@ -66,19 +55,19 @@ export default function AllotmentDetail() {
           </div>
 
           <div className="space-y-6">
-            {hasPermission('allotment.possession') && a.status === 'accepted' && (
-              <Card title="Record possession">
-                <p className="mb-3 text-sm text-slate-500">Mark that the allottee has taken physical possession. This starts the occupancy and issues the possession &amp; occupancy certificates.</p>
-                <button className="btn-primary w-full" disabled={act.busy} onClick={run(() => api.post(`/allotments/${id}/possession`), 'Possession recorded; occupancy started.')}>Record possession</button>
-              </Card>
-            )}
-            {['accepted', 'possession_taken'].includes(a.status) && (isOwner || hasPermission('allotment.possession')) && (
-              <Card title="Possession forms" subtitle="Possession Slip · Identity Slip · Undertaking">
-                <p className="mb-3 text-sm text-slate-500">{isOwner ? 'Fill these forms, then print the PDF and submit it with your signatures.' : formDone ? 'The forms filled in by the allottee.' : 'The allottee has not filled these forms yet.'}</p>
-                <div className="flex gap-2">
-                  <Link to={`/allotments/${id}/possession-form`} className="btn-ghost flex-1 text-center">{isOwner ? (formDone ? 'Edit forms' : 'Fill forms') : 'View forms'}</Link>
-                  {formDone && <a href={`/api/allotments/${id}/possession-form/pdf`} target="_blank" rel="noreferrer" className="btn-ghost">PDF</a>}
-                </div>
+            {['accepted', 'possession_taken'].includes(a.status) && (isOwner || possessionRequest) && (
+              <Card title="Possession slip" subtitle="Taking possession of the quarter">
+                {possessionRequest ? (
+                  <Link to={`/possession/${possessionRequest.id}`} className="flex items-center justify-between rounded-lg border border-edge px-3 py-2.5 text-sm hover:bg-canvas">
+                    <div><span className="font-medium text-ink">{possessionRequest.slip_no ?? `Request #${possessionRequest.id}`}</span><p className="text-xs text-slate-500">Possession slip</p></div>
+                    <Pill status={possessionRequest.status}>{POSSESSION_STATUS_LABELS[possessionRequest.status]}</Pill>
+                  </Link>
+                ) : (
+                  <>
+                    <p className="mb-3 text-sm text-slate-500">This quarter is allotted to you. Apply for the possession slip; once the SSE/Estate signs it, possession is recorded.</p>
+                    <Link to={`/possession/new?allotment=${id}`} className="btn-primary block text-center">Apply for Possession Slip</Link>
+                  </>
+                )}
               </Card>
             )}
             <Card title="Vacation">

@@ -104,6 +104,14 @@ const POSSESSION_SLIPS_DDL = `CREATE TABLE possession_slips (
   CONSTRAINT possession_slips_allotment_fk FOREIGN KEY (allotment_id) REFERENCES allotments (id) ON DELETE CASCADE
 ) ENGINE=InnoDB`;
 
+const USER_SIGNATURES_DDL = `CREATE TABLE user_signatures (
+  user_id    BIGINT UNSIGNED NOT NULL PRIMARY KEY,
+  image      MEDIUMTEXT NOT NULL,                       -- PNG as a data URL
+  created_at DATETIME NULL,
+  updated_at DATETIME NULL,
+  CONSTRAINT user_signatures_user_fk FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+) ENGINE=InnoDB`;
+
 const COLONY_PREFERENCES_DDL = `CREATE TABLE application_colony_preferences (
   id                     BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   quarter_application_id BIGINT UNSIGNED NOT NULL,
@@ -385,6 +393,74 @@ const MIGRATIONS = [
         changed = true;
       }
       return changed || dropped.affectedRows > 0;
+    },
+  },
+  {
+    // Estate Officer / Admin of the Estate section is the SSE/Estate; the Super Admin is the Sr. DEN/Estate
+    name: 'roles: estate_officer -> sse_estate',
+    async run() {
+      const old = await first("SELECT id FROM roles WHERE slug = 'estate_officer'");
+      if (!old) return false;
+      if (await first("SELECT id FROM roles WHERE slug = 'sse_estate'")) {
+        await query("INSERT IGNORE INTO role_user (role_id, user_id) SELECT (SELECT id FROM roles WHERE slug = 'sse_estate'), user_id FROM role_user WHERE role_id = ?", [old.id]);
+        await query('DELETE FROM roles WHERE id = ?', [old.id]);
+      } else {
+        await query("UPDATE roles SET slug = 'sse_estate', name = 'SSE/Estate' WHERE id = ?", [old.id]);
+      }
+      return true;
+    },
+  },
+  // ---- the possession slip: request -> SSE/Estate review -> charges -> signature (replaces "the clerk records possession")
+  createTable('user_signatures', USER_SIGNATURES_DDL),
+  {
+    name: 'possession_slips: allotment_id may be empty',
+    async run() {
+      const nullable = await scalar("SELECT IS_NULLABLE FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'possession_slips' AND column_name = 'allotment_id'");
+      if (nullable !== 'NO') return false;
+      await query('ALTER TABLE possession_slips MODIFY allotment_id BIGINT UNSIGNED NULL');
+      return true;
+    },
+  },
+  addColumn('possession_slips', 'employee_profile_id', 'BIGINT UNSIGNED NULL AFTER allotment_id'),
+  addColumn('possession_slips', 'source', "VARCHAR(20) NOT NULL DEFAULT 'system' AFTER employee_profile_id"),
+  addColumn('possession_slips', 'status', "VARCHAR(20) NOT NULL DEFAULT 'submitted' AFTER source"),
+  addColumn('possession_slips', 'submitted_at', 'DATETIME NULL AFTER submitted_by'),
+  addColumn('possession_slips', 'letter_issuer', 'VARCHAR(20) NULL AFTER submitted_at'),
+  addColumn('possession_slips', 'letter_no', 'VARCHAR(100) NULL AFTER letter_issuer'),
+  addColumn('possession_slips', 'letter_date', 'DATE NULL AFTER letter_no'),
+  addColumn('possession_slips', 'quarter_data', 'TEXT NULL AFTER letter_date'),
+  addColumn('possession_slips', 'reviewed_by', 'BIGINT UNSIGNED NULL AFTER quarter_data'),
+  addColumn('possession_slips', 'reviewed_at', 'DATETIME NULL AFTER reviewed_by'),
+  addColumn('possession_slips', 'reject_reason', 'TEXT NULL AFTER reviewed_at'),
+  addColumn('possession_slips', 'charges', 'TEXT NULL AFTER reject_reason'),
+  addColumn('possession_slips', 'slip_no', 'VARCHAR(60) NULL AFTER charges'),
+  addColumn('possession_slips', 'slip_date', 'DATE NULL AFTER slip_no'),
+  addColumn('possession_slips', 'signed_by', 'BIGINT UNSIGNED NULL AFTER slip_date'),
+  addColumn('possession_slips', 'signed_at', 'DATETIME NULL AFTER signed_by'),
+  addColumn('possession_slips', 'signer_snapshot', 'MEDIUMTEXT NULL AFTER signed_at'),
+  addColumn('possession_slips', 'verification_code', 'VARCHAR(20) NULL AFTER signer_snapshot'),
+  {
+    // forms filled before the SSE/Estate review existed: tied to their owner, and a taken possession counts as done
+    name: 'possession_slips: backfill owner and status',
+    async run() {
+      const a = await query('UPDATE possession_slips s JOIN allotments al ON al.id = s.allotment_id SET s.employee_profile_id = al.employee_profile_id WHERE s.employee_profile_id IS NULL');
+      const b = await query("UPDATE possession_slips s JOIN allotments al ON al.id = s.allotment_id SET s.status = 'signed' WHERE al.status IN ('possession_taken', 'vacated') AND s.status = 'submitted' AND s.signed_at IS NULL");
+      const c = await query('UPDATE possession_slips SET submitted_at = COALESCE(updated_at, created_at) WHERE submitted_at IS NULL');
+      const nullable = await scalar("SELECT IS_NULLABLE FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'possession_slips' AND column_name = 'employee_profile_id'");
+      if (nullable === 'YES' && !(await first('SELECT id FROM possession_slips WHERE employee_profile_id IS NULL LIMIT 1'))) {
+        await query('ALTER TABLE possession_slips MODIFY employee_profile_id BIGINT UNSIGNED NOT NULL');
+      }
+      return a.affectedRows + b.affectedRows + c.affectedRows > 0;
+    },
+  },
+  addIndex('possession_slips', 'possession_slips_profile_index', 'employee_profile_id, status'),
+  {
+    name: 'possession_slips unique slip_no / verification_code',
+    async run() {
+      let changed = false;
+      if (!(await indexExists('possession_slips', 'possession_slips_slip_no_unique'))) { await query('ALTER TABLE possession_slips ADD UNIQUE KEY possession_slips_slip_no_unique (slip_no)'); changed = true; }
+      if (!(await indexExists('possession_slips', 'possession_slips_code_unique'))) { await query('ALTER TABLE possession_slips ADD UNIQUE KEY possession_slips_code_unique (verification_code)'); changed = true; }
+      return changed;
     },
   },
 ];

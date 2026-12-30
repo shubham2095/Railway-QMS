@@ -43,6 +43,8 @@ export const config = {
   port: num('PORT', 5000),
   // Uploaded documents + generated certificates. Point STORAGE_DIR outside the app folder on hosts that wipe it on redeploy.
   storageDir: process.env.STORAGE_DIR ? path.resolve(process.env.STORAGE_DIR) : path.join(root, 'storage'),
+  // Public address of the portal (e.g. https://rqms.pizi.in): printed on the signed possession slip so that it can be verified
+  appUrl: (process.env.APP_URL || '').replace(/\/+$/, ''),
   frontendDist: path.resolve(root, '..', 'frontend', 'dist'),
   clientOrigins: (process.env.CLIENT_ORIGIN || '').split(',').map((s) => s.trim()).filter(Boolean),
 

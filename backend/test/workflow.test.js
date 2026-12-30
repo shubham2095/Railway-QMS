@@ -108,6 +108,32 @@ const profileIdOf = async (employeeId) => {
   assert.ok(row, `profile ${employeeId} is in the directory`);
   return row.id;
 };
+
+// ---- the possession slip: the employee asks, SSE/Estate approves, fills the charges and signs ----
+const PNG_1PX = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+const slipBody = (over = {}) => ({
+  father_name: 'Ram Prasad', possession_from: '2029-11-01', no_other_quarter: true, no_own_house: true, working_since: '2015-04-01', office_address: 'DRM Office, New Delhi',
+  bill_preparing_authority: 'SSE/Elect/NDLS', bill_unit_no: 'BU-77', pf_no: 'PF778899', aadhaar_no: '234567890124', relation: 'son',
+  hra_status: 'no_quarter', sub_incharge_name: 'Sh. R. K. Meena', undertaking_accepted: true, ...over,
+});
+const toForm = (obj, file) => {
+  const f = new FormData();
+  for (const [k, v] of Object.entries(obj)) if (v !== undefined && v !== null) f.append(k, String(v));
+  if (file) f.append('letter', new Blob(['%PDF-1.1 allotment letter'], { type: 'application/pdf' }), file);
+  return f;
+};
+const CHARGES = { wef: '2029-11-01', rent: 1250, water: 80, lawn: 40, change_from: 'Q-55, Railway Colony B', sse_ps: 'Delhi' };
+/** the whole way to a signed slip for a quarter that the system allotted: ask -> approve -> sign. Returns the request id. */
+async function possessionViaSlip(who, allotmentId, over = {}) {
+  const asked = await who.form('/api/possession-requests', toForm({ allotment_id: allotmentId, ...slipBody(over) }));
+  assert.equal(asked.status, 201, asked.text);
+  const id = asked.json.id;
+  assert.equal((await as.estate.put('/api/signature', { image: PNG_1PX })).status, 200);
+  assert.equal((await as.estate.post(`/api/possession-requests/${id}/approve`, {})).status, 200);
+  const signed = await as.estate.post(`/api/possession-requests/${id}/sign`, CHARGES);
+  assert.equal(signed.status, 200, signed.text);
+  return id;
+}
 before(async () => {
   server = createApp().listen(0);
   await new Promise((r) => server.once('listening', r));
@@ -160,9 +186,13 @@ describe('authentication & RBAC', () => {
 
   test('there is no admin role: the super admin approves (= allots a quarter) and also holds users, quarter master, reports and audit', async () => {
     assert.equal((await pool.query("SELECT COUNT(*) AS n FROM roles WHERE slug = 'admin'"))[0][0].n, 0, 'the admin role is gone');
-    // the estate officer decides applications too, but has no user management / quarter master edits / reports / audit trail
+    // the SSE/Estate approves possession slips and signs the vacation form, but does not decide applications and has no user management / quarter master edits / audit trail
     const estateMe = (await as.estate.get('/api/auth/me')).json.user.permissions;
-    assert.ok(estateMe.includes('application.decide'));
+    assert.ok(estateMe.includes('possession.review') && estateMe.includes('vacation.estate'));
+    assert.ok(!estateMe.includes('application.decide'));
+    const superMe = (await as.super.get('/api/auth/me')).json.user.permissions;
+    assert.ok(superMe.includes('application.decide'));
+    assert.ok(!superMe.includes('possession.review') && !superMe.includes('vacation.estate'), 'the SSE/Estate\'s work is not the super admin\'s');
     assert.equal((await as.estate.get('/api/admin/users')).status, 403);
     assert.equal((await as.estate.get('/api/audit')).status, 403);
     assert.equal((await as.super.get('/api/approval-queue')).status, 200, 'the super admin has the approval queue');
@@ -363,11 +393,10 @@ describe('everybody but the super admin can apply for a quarter, but nobody deci
     assert.ok(mine, 'it stands in the line with everyone else');
     assert.equal(mine.application.owner_user_id, (await as.estate.get('/api/auth/me')).json.user.id);
 
-    // the applicant cannot decide on it (single or bulk); somebody else can
-    assert.equal((await as.estate.post(`/api/applications/${app.json.id}/decide`, { decision: 'approve' })).status, 422);
+    // the applicant cannot decide on it (single or bulk): only the super admin decides
+    assert.equal((await as.estate.post(`/api/applications/${app.json.id}/decide`, { decision: 'approve' })).status, 403);
     const bulk = await as.estate.post('/api/approval-queue/approve', { application_ids: [app.json.id] });
-    assert.equal(bulk.status, 422);
-    assert.match(bulk.json.message, /your own application/);
+    assert.equal(bulk.status, 403);
     assert.equal((await as.estate.get(`/api/applications/${app.json.id}`)).json.application.is_mine, true);
     const approved = await as.super.post(`/api/applications/${app.json.id}/decide`, { decision: 'approve' });
     assert.equal(approved.status, 200, approved.text);
@@ -825,24 +854,105 @@ describe('allotment -> occupancy -> vacation -> clearance (the full chain)', () 
     assert.equal((await as.employee2.get(`/api/allotments/${allotmentId}`)).status, 403);
   });
 
-  test('no accept / reject step: the quarter is allotted directly and possession can be recorded at once', async () => {
+  test('no accept / reject step: the quarter is allotted directly; possession comes only with the signed possession slip', async () => {
     for (const decision of ['accept', 'reject']) {
       assert.equal((await as.employee.post(`/api/allotments/${allotmentId}/respond`, { decision })).status, 404, 'the employee has no response to give');
     }
     assert.equal((await as.clerk.get(`/api/quarters/${quarterId}`)).json.quarter.status, 'allotted');
+    // the clerk no longer records possession: there is no such button any more
+    assert.equal((await as.clerk.post(`/api/allotments/${allotmentId}/possession`)).status, 404);
 
-    assert.equal((await as.employee.post(`/api/allotments/${allotmentId}/possession`)).status, 403);
-    assert.equal((await as.clerk.post(`/api/allotments/${allotmentId}/possession`)).status, 200);
-    assert.equal((await as.clerk.post(`/api/allotments/${allotmentId}/possession`)).status, 422);
+    // 1. the employee asks for the possession slip (the forms); the forms are checked
+    const url = '/api/possession-requests';
+    const opts = (await as.employee.get(`${url}/options`)).json;
+    assert.equal(opts.allotments.length, 1);
+    assert.equal(opts.allotments[0].id, allotmentId);
+    for (const [over, field] of [[{ no_own_house: false }, 'no_own_house'], [{ undertaking_accepted: false }, 'undertaking_accepted'], [{ aadhaar_no: '123' }, 'aadhaar_no'], [{ pf_no: '' }, 'pf_no'],
+      [{ hra_status: 'in_quarter' }, 'held_quarter_type'], [{ garage_no: 'G-5' }, 'garage_at'], [{ sub_incharge_name: '' }, 'sub_incharge_name'], [{ father_name: '' }, 'father_name']]) {
+      const r = await as.employee.form(url, toForm({ allotment_id: allotmentId, ...slipBody(over) }));
+      assert.equal(r.status, 422, field);
+      assert.ok(r.json.errors[field], field);
+    }
+    assert.equal((await as.employee2.form(url, toForm({ allotment_id: allotmentId, ...slipBody() }))).status, 404, 'only the allottee asks');
+    assert.equal((await as.super.form(url, toForm({ allotment_id: allotmentId, ...slipBody() }))).status, 403);
+    const asked = await as.employee.form(url, toForm({ allotment_id: allotmentId, ...slipBody() }));
+    assert.equal(asked.status, 201, asked.text);
+    const id = asked.json.id;
+    assert.equal((await as.employee.form(url, toForm({ allotment_id: allotmentId, ...slipBody() }))).status, 422, 'one request per quarter');
+    assert.equal((await as.clerk.get(`/api/allotments/${allotmentId}`)).json.possession_request.status, 'submitted');
+    assert.equal((await as.employee2.get(`${url}/${id}`)).status, 403);
+    const queue = (await as.estate.get(`${url}?status=submitted`)).json;
+    assert.ok(queue.data.some((r) => r.id === id), 'it waits on the SSE/Estate dashboard');
+    assert.equal(queue.counts.submitted >= 1, true);
+    assert.equal((await as.employee.get(url)).json.data.length, 1, 'the employee sees only their own');
+
+    // 2. only the SSE/Estate reviews (not the clerk, not the super admin); a rejection needs a reason; the employee corrects and asks again
+    for (const who of ['employee', 'clerk', 'super']) {
+      assert.equal((await as[who].post(`${url}/${id}/approve`, {})).status, 403, `${who} cannot approve`);
+      assert.equal((await as[who].post(`${url}/${id}/sign`, CHARGES)).status, 403, `${who} cannot sign`);
+    }
+    assert.equal((await as.estate.post(`${url}/${id}/reject`, {})).status, 422, 'a reason is needed');
+    assert.equal((await as.estate.post(`${url}/${id}/reject`, { remarks: 'PF number does not match the pay slip' })).status, 200);
+    let d = (await as.employee.get(`${url}/${id}`)).json;
+    assert.equal(d.request.status, 'rejected');
+    assert.match(d.request.reject_reason, /PF number/);
+    assert.equal(d.can_edit, true);
+    assert.equal((await as.employee.form(`${url}/${id}/resubmit`, toForm({ ...slipBody({ pf_no: 'PF778800' }) }))).status, 200);
+    d = (await as.estate.get(`${url}/${id}`)).json;
+    assert.equal(d.request.status, 'submitted');
+    assert.equal(d.form.pf_no, 'PF778800');
+    assert.equal(d.request.reject_reason, null);
+
+    // 3. approve; the slip cannot be signed without charges or without a signature of the SSE/Estate
+    assert.equal((await as.estate.post(`${url}/${id}/sign`, CHARGES)).status, 422, 'approve first');
+    assert.equal((await as.estate.post(`${url}/${id}/approve`, {})).status, 200);
+    assert.equal((await as.employee.raw(`${url}/${id}/pdf`)).status, 403, 'the employee gets the slip only after it is signed');
+    const draft = await as.estate.raw(`${url}/${id}/pdf`);
+    assert.equal(draft.status, 200, 'the SSE/Estate sees the draft');
+    await as.estate.del('/api/signature');
+    const noSig = await as.estate.post(`${url}/${id}/sign`, CHARGES);
+    assert.equal(noSig.status, 422);
+    assert.match(noSig.json.message, /signature/i);
+    assert.equal((await as.estate.put('/api/signature', { image: 'data:image/png;base64,AAAA' })).status, 422, 'a real PNG only');
+    assert.equal((await as.estate.put('/api/signature', { image: PNG_1PX })).status, 200);
+    assert.equal((await as.employee.put('/api/signature', { image: PNG_1PX })).status, 403, 'only the SSE/Estate has a signature');
+    const noCharges = await as.estate.post(`${url}/${id}/sign`, { ...CHARGES, rent: '' });
+    assert.equal(noCharges.status, 422);
+    assert.ok(noCharges.json.errors.rent);
+    assert.equal((await as.estate.get(`/api/allotments/${allotmentId}`)).json.allotment.status, 'accepted', 'no possession before the signature');
+
+    // 4. sign: slip number, possession recorded, quarter occupied
+    const signed = await as.estate.post(`${url}/${id}/sign`, CHARGES);
+    assert.equal(signed.status, 200, signed.text);
+    assert.match(signed.json.slip_no, /^1-EO\/Possession\/\d{4}\/\d{3}$/);
+    assert.equal((await as.estate.post(`${url}/${id}/sign`, CHARGES)).status, 422, 'signed once');
+    d = (await as.employee.get(`${url}/${id}`)).json;
+    assert.equal(d.request.status, 'signed');
+    assert.equal(d.request.signed_by, 'A. K. Sharma');
+    assert.equal(d.request.charges.rent, 1250);
+    assert.match(d.request.verification_code, /^[A-Z0-9]{10}$/);
+    const pdf = await as.employee.raw(`${url}/${id}/pdf`);
+    assert.equal(pdf.status, 200, 'the signed slip is in the employee\'s hands');
+    assert.match(pdf.headers.get('content-type'), /application\/pdf/);
+    assert.equal(Buffer.from(await pdf.arrayBuffer()).subarray(0, 4).toString(), '%PDF');
+    assert.equal((await as.employee2.raw(`${url}/${id}/pdf`)).status, 403);
+    assert.equal((await as.employee.raw(`${url}/${id}/forms-pdf`)).status, 200);
+    const ver = await fetch(`${base}/api/verify/possession/${d.request.verification_code}`).then((r) => r.json());
+    assert.equal(ver.valid, true);
+    assert.equal(ver.slip_no, signed.json.slip_no);
+    assert.equal(ver.employee_name, 'Ravi Kumar');
+    assert.equal((await fetch(`${base}/api/verify/possession/ZZZZZZZZZZ`).then((r) => r.json())).valid, false);
 
     const q = (await as.clerk.get(`/api/quarters/${quarterId}`)).json;
     assert.equal(q.quarter.status, 'occupied');
     assert.equal(q.quarter.occupant_name, 'Ravi Kumar');
     assert.equal(q.occupancies.length, 1);
     assert.equal(q.occupancies[0].is_current, true);
+    assert.equal(q.occupancies[0].start_date, new Date().toLocaleDateString('en-CA'), 'a date in the future counts as today');
     const certs = (await as.employee.get(`/api/allotments/${allotmentId}`)).json.certificates.map((c) => c.type).sort();
     assert.deepEqual(certs, ['allotment_order', 'occupancy_certificate', 'possession_letter']);
     assert.equal((await as.employee.get('/api/profile')).json.profile.has_active_allotment, true);
+    assert.equal((await as.employee.get(`${url}/options`)).json.can_apply, false, 'holds a quarter now');
   });
 
   test('nothing can be accepted or rejected for an allotment; the next quarter stays vacant until someone is approved', async () => {
@@ -904,41 +1014,6 @@ describe('allotment -> occupancy -> vacation -> clearance (the full chain)', () 
     assert.equal((await as.clerk.raw(`/api/vacations/${vacationId}/pdf`)).status, 200);
     assert.equal((await as.employee2.raw(`/api/vacations/${vacationId}/pdf`)).status, 403);
 
-    // the forms of taking possession: Possession Slip + Identity Slip + Undertaking
-    const slipBody = (over = {}) => ({
-      possession_from: '2029-11-01', no_other_quarter: true, no_own_house: true, working_since: '2015-04-01', office_address: 'DRM Office, New Delhi',
-      bill_preparing_authority: 'SSE/Elect/NDLS', bill_unit_no: 'BU-77', pf_no: 'PF778899', aadhaar_no: '234567890124', relation: 'son',
-      hra_status: 'no_quarter', sub_incharge_name: 'Sh. R. K. Meena', undertaking_accepted: true, ...over,
-    });
-    const slipUrl = `/api/allotments/${allotmentId}/possession-form`;
-    const blank = (await as.employee.get(slipUrl)).json;
-    assert.equal(blank.submitted, false);
-    assert.equal(blank.editable, true);
-    assert.equal(blank.employee.name, 'Ravi Kumar');
-    assert.equal((await as.employee.raw(`${slipUrl}/pdf`)).status, 404, 'nothing to print before it is filled');
-    for (const [over, field] of [[{ no_own_house: false }, 'no_own_house'], [{ undertaking_accepted: false }, 'undertaking_accepted'], [{ aadhaar_no: '123' }, 'aadhaar_no'], [{ pf_no: '' }, 'pf_no'],
-      [{ hra_status: 'in_quarter' }, 'held_quarter_type'], [{ garage_no: 'G-5' }, 'garage_at'], [{ sub_incharge_name: '' }, 'sub_incharge_name']]) {
-      const r = await as.employee.put(slipUrl, slipBody(over));
-      assert.equal(r.status, 422, field);
-      assert.ok(r.json.errors[field], field);
-    }
-    assert.equal((await as.employee2.put(slipUrl, slipBody())).status, 403, 'only the allottee fills them');
-    assert.equal((await as.clerk.put(slipUrl, slipBody())).status, 403);
-    const saved = await as.employee.put(slipUrl, slipBody());
-    assert.equal(saved.status, 200, saved.text);
-    assert.equal((await as.employee.put(slipUrl, slipBody({ bill_unit_no: 'BU-78' }))).status, 200, 'can be corrected');
-    const after = (await as.clerk.get(slipUrl)).json;
-    assert.equal(after.submitted, true);
-    assert.equal(after.data.bill_unit_no, 'BU-78');
-    assert.equal(after.data.quarter.quarter_type, 'III');
-    assert.equal(after.editable, false, 'the clerk only reads');
-    assert.equal((await as.clerk.get(`/api/allotments/${allotmentId}`)).json.possession_form_submitted, true);
-    const ppdf = await as.clerk.raw(`${slipUrl}/pdf`);
-    assert.equal(ppdf.status, 200);
-    const pbuf = Buffer.from(await ppdf.arrayBuffer());
-    assert.equal(pbuf.subarray(0, 4).toString(), '%PDF');
-    assert.equal((await as.employee2.raw(`${slipUrl}/pdf`)).status, 403);
-
     // the first step is SSE/Works' (a clerk-level desk), not the clerk's and not yet SSE/Estate's
     assert.equal((await as.works.get('/api/auth/me')).json.badges.clearances_for_me, 1);
     assert.equal((await as.clerk.get('/api/auth/me')).json.badges.clearances_for_me, 0);
@@ -982,13 +1057,14 @@ describe('allotment -> occupancy -> vacation -> clearance (the full chain)', () 
     assert.equal(clerkStep.has_damage, true);
     assert.equal(clerkStep.handler_name, 'SSE Works Desk');
 
-    // SSE/Estate (super admin level) signs and receives the keys; nobody else, and not without the keys
-    assert.equal((await act('estate', 'estate', { keys_received: true })).status, 403, 'the estate officer role is not SSE/Estate');
+    // SSE/Estate signs and receives the keys; nobody else (not even the super admin), and not without the keys
+    assert.equal((await act('super', 'estate', { keys_received: true })).status, 403, 'the super admin (Sr. DEN/Estate) does not do the SSE/Estate step');
     assert.equal((await act('power', 'estate', { keys_received: true })).status, 403);
-    const noKeys = await act('super', 'estate', { remarks: 'Handed over' });
+    assert.equal((await act('clerk', 'estate', { keys_received: true })).status, 403);
+    const noKeys = await act('estate', 'estate', { remarks: 'Handed over' });
     assert.equal(noKeys.status, 422);
     assert.ok(noKeys.json.errors.keys_received);
-    assert.equal((await act('super', 'estate', { remarks: 'Handed over', keys_received: true })).status, 200);
+    assert.equal((await act('estate', 'estate', { remarks: 'Handed over', keys_received: true })).status, 200);
 
     v = (await as.employee.get(`/api/vacations/${vacationId}`)).json;
     assert.equal(v.vacation.status, 'completed');
@@ -1006,7 +1082,7 @@ describe('allotment -> occupancy -> vacation -> clearance (the full chain)', () 
     assert.equal((await as.employee.get(`/api/allotments/${allotmentId}`)).json.allotment.status, 'vacated');
 
     // can't act again on a completed request
-    assert.equal((await act('super', 'estate', { keys_received: true })).status, 422);
+    assert.equal((await act('estate', 'estate', { keys_received: true })).status, 422);
 
     // employee sees all 7 certificates of the chain; another employee sees none
     const certs = await as.employee.get('/api/certificates');
@@ -1040,7 +1116,7 @@ describe('allotment -> occupancy -> vacation -> clearance (the full chain)', () 
     assert.equal(approve.json.allotments[0].quarter_number, 'Q-101', 'the first vacant Type-III quarter of his colony (Ravi vacated Q-101 earlier)');
     assert.equal(approve.json.allotments[0].colony_name, 'Railway Colony A');
     const offer = { json: { id: approve.json.allotments[0].allotment_id } };
-    assert.equal((await as.estate.post(`/api/allotments/${offer.json.id}/possession`)).status, 200);
+    await possessionViaSlip(nu, offer.json.id);
     const vac = await nu.post('/api/vacations', { allotment_id: offer.json.id, ...vacationForm({ trigger: 'voluntary', requested_vacation_date: '2031-05-05' }) });
     assert.equal(vac.status, 201, vac.text);
 
@@ -1109,7 +1185,7 @@ describe('vacating the government quarter named in the profile', () => {
       assert.equal((await e2.get(`/api/vacations/${again.json.id}`)).json.is_owner, true);
       assert.equal((await as.power.get(`/api/vacations/${again.json.id}`)).json.is_owner, false);
       assert.equal((await act('power', 'power', { meter_reading: 10, dues_amount: 0 })).status, 200);
-      assert.equal((await act('super', 'estate', { keys_received: true })).status, 200);
+      assert.equal((await act('estate', 'estate', { keys_received: true })).status, 200);
       const done = (await e2.get(`/api/vacations/${again.json.id}`)).json;
       assert.equal(done.vacation.status, 'completed');
       assert.equal(done.certificates.length, 4);
@@ -2355,5 +2431,106 @@ describe('TextGuru reply parsing', () => {
     await assert.rejects(run('1703|failed|Template mismatch or not approved'), /1703/);
     await assert.rejects(run('1702|failed|Invalid credentials'), /1702/);
     await assert.rejects(run('{"status":"failed"}'), /failed/);
+  });
+});
+
+describe('possession slip for a quarter allotted outside the system (letter of Div / Med / HQ / RPF / DAHC)', () => {
+  const url = '/api/possession-requests';
+  const letterBody = (over = {}) => ({ ...slipBody(), letter_issuer: 'hq', letter_no: 'HQ/EST/77/2030', letter_date: '2026-01-10', quarter_colony: 'Railway Colony A', quarter_number: 'LTR-1', quarter_type: 'III', ...over });
+  let first, ravi;
+
+  test('the employee applies with the letter; a quarter that is not in the master has to be added by the SSE/Estate', async () => {
+    await pool.query("UPDATE employee_profiles SET has_active_allotment = 0 WHERE employee_id IN ('EMP1002', 'EMP1001')");
+    await pool.query("UPDATE possession_slips SET status = 'signed' WHERE status IN ('submitted', 'approved')");
+    const opts = (await as.employee2.get(`${url}/options`)).json;
+    assert.equal(opts.can_apply, true, JSON.stringify(opts));
+    assert.deepEqual(Object.keys(opts.letter_issuers), ['dahc', 'div', 'med', 'hq', 'rpf']);
+
+    assert.equal((await as.employee2.form(url, toForm(letterBody()))).status, 422, 'the letter is attached');
+    const noNo = await as.employee2.form(url, toForm(letterBody({ letter_no: '' }), 'letter.pdf'));
+    assert.equal(noNo.status, 422);
+    assert.ok(noNo.json.errors.letter_no);
+    const future = await as.employee2.form(url, toForm(letterBody({ letter_date: '2999-01-01' }), 'letter.pdf'));
+    assert.equal(future.status, 422);
+    assert.ok(future.json.errors.letter_date);
+    const badFile = new FormData();
+    for (const [k, v] of Object.entries(letterBody())) badFile.append(k, String(v));
+    badFile.append('letter', new Blob(['x'], { type: 'text/plain' }), 'letter.exe');
+    assert.equal((await as.employee2.form(url, badFile)).status, 422, 'only pdf, jpg, png');
+    assert.equal((await as.super.form(url, toForm(letterBody(), 'letter.pdf'))).status, 403);
+
+    const asked = await as.employee2.form(url, toForm(letterBody(), 'letter.pdf'));
+    assert.equal(asked.status, 201, asked.text);
+    first = asked.json.id;
+    assert.equal((await as.employee2.form(url, toForm(letterBody({ quarter_number: 'LTR-2' }), 'letter.pdf'))).status, 422, 'one request at a time');
+
+    const d = (await as.estate.get(`${url}/${first}`)).json;
+    assert.equal(d.request.source, 'letter');
+    assert.equal(d.request.letter_no, 'HQ/EST/77/2030');
+    assert.equal(d.quarter.quarter_number, 'LTR-1');
+    assert.equal(d.quarter_check.found, false);
+    assert.ok(d.letter_file.id, 'the letter is attached');
+    assert.equal((await as.estate.raw(`/api/documents/${d.letter_file.id}`)).status, 200);
+    assert.equal((await as.clerk.raw(`/api/documents/${d.letter_file.id}`)).status, 200);
+    assert.equal((await as.employee2.raw(`/api/documents/${d.letter_file.id}`)).status, 200, 'the owner');
+    assert.equal((await as.employee.raw(`/api/documents/${d.letter_file.id}`)).status, 403, 'not another employee');
+    assert.equal((await as.employee.get(`${url}/${first}`)).status, 403);
+
+    const refused = await as.estate.post(`${url}/${first}/approve`, {});
+    assert.equal(refused.status, 422);
+    assert.match(refused.json.message, /not in the quarter master/);
+    assert.equal((await pool.query("SELECT COUNT(*) AS n FROM allotments WHERE remarks LIKE '%HQ/EST/77/2030%'"))[0][0].n, 0, 'nothing was allotted');
+    const ok = await as.estate.post(`${url}/${first}/approve`, { create_quarter: true });
+    assert.equal(ok.status, 200, ok.text);
+    const [[mq]] = await pool.query("SELECT * FROM quarters WHERE quarter_number = 'LTR-1'");
+    assert.equal(mq.status, 'allotted');
+    assert.equal(mq.pool, 'HQ');
+    const d2 = (await as.estate.get(`${url}/${first}`)).json;
+    assert.equal(d2.request.status, 'approved');
+    assert.equal(d2.allotment.status, 'accepted');
+    assert.equal((await as.estate.post(`${url}/${first}/sign`, CHARGES)).status, 200);
+    const [[q]] = await pool.query("SELECT status, current_occupant_id FROM quarters WHERE quarter_number = 'LTR-1'");
+    assert.equal(q.status, 'occupied');
+    assert.equal((await as.employee2.get('/api/profile')).json.profile.has_active_allotment, true);
+    const mine = (await as.employee2.get(`/api/allotments/${d2.allotment.id}`)).json;
+    assert.equal(mine.possession_request.status, 'signed');
+    assert.equal((await as.employee2.get(`${url}/options`)).json.can_apply, false);
+    assert.equal((await as.employee2.form(url, toForm(letterBody({ quarter_number: 'LTR-3' }), 'letter.pdf'))).status, 422, 'holds a quarter now');
+  });
+
+  test('a quarter that the master shows as occupied is flagged; the SSE/Estate may approve it only after confirming, and the earlier record is closed', async () => {
+    const asked = await as.employee.form(url, toForm(letterBody({ letter_no: 'DIV/EST/12/2030' }), 'letter.png'));
+    assert.equal(asked.status, 201, asked.text);
+    ravi = asked.json.id;
+    const d = (await as.estate.get(`${url}/${ravi}`)).json;
+    assert.equal(d.quarter_check.found, true);
+    assert.equal(d.quarter_check.ok, false);
+    assert.equal(d.quarter_check.quarter.status, 'occupied');
+    assert.ok(d.quarter_check.holder, 'who holds it now is shown');
+    assert.match(d.quarter_check.message, /occupied/);
+    assert.equal((await as.employee.get(`${url}/${ravi}`)).json.quarter_check, null, 'the employee does not see this');
+
+    const refused = await as.estate.post(`${url}/${ravi}/approve`, {});
+    assert.equal(refused.status, 422);
+    assert.match(refused.json.message, /occupied/);
+    // the details can be corrected by the SSE/Estate: a quarter number that does not exist needs "add it"
+    assert.equal((await as.estate.post(`${url}/${ravi}/approve`, { quarter: { quarter_number: 'LTR-9', colony_name: 'Railway Colony A', quarter_type: 'III' } })).status, 422);
+    const ok = await as.estate.post(`${url}/${ravi}/approve`, { override: true });
+    assert.equal(ok.status, 200, ok.text);
+    const [[old]] = await pool.query("SELECT al.status, al.vacated_on FROM allotments al JOIN quarters q ON q.id = al.quarter_id JOIN employee_profiles p ON p.id = al.employee_profile_id WHERE q.quarter_number = 'LTR-1' AND p.employee_id = 'EMP1002'");
+    assert.equal(old.status, 'vacated', 'the earlier holder\'s allotment is closed');
+    assert.ok(old.vacated_on);
+    assert.equal((await as.employee2.get('/api/profile')).json.profile.has_active_allotment, false);
+    assert.equal((await as.estate.post(`${url}/${ravi}/sign`, CHARGES)).status, 200);
+    const q = (await as.clerk.get('/api/quarters?q=LTR-1')).json.data[0];
+    assert.equal(q.status, 'occupied');
+    assert.equal((await as.clerk.get(`/api/quarters/${q.id}`)).json.quarter.occupant_name, 'Ravi Kumar');
+    // the first signed slip and the second one carry different running numbers
+    const [[a]] = await pool.query('SELECT slip_no FROM possession_slips WHERE id = ?', [first]);
+    const [[b]] = await pool.query('SELECT slip_no FROM possession_slips WHERE id = ?', [ravi]);
+    assert.notEqual(a.slip_no, b.slip_no);
+    assert.ok(Number(b.slip_no.split('/').at(-1)) > Number(a.slip_no.split('/').at(-1)));
+    const audit = (await as.super.get('/api/audit?action=quarter.holder_closed')).json.data;
+    assert.ok(audit.length >= 1, 'closing the earlier record is on the audit trail');
   });
 });

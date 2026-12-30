@@ -13,7 +13,7 @@ DROP TABLE IF EXISTS audit_logs, notification_logs, certificates, documents, app
     retirement_records, vacation_clearances, vacation_requests, occupancies,
     allotments, waiting_list_entries, quarter_applications, quarters,
     family_members, employee_profiles, permission_role, role_user,
-    permissions, roles, users, legacy_waiting_list, password_resets, possession_slips;
+    permissions, roles, users, legacy_waiting_list, password_resets, possession_slips, user_signatures;
 SET FOREIGN_KEY_CHECKS = 1;
 
 -- ---------------------------------------------------------------- users / RBAC
@@ -300,16 +300,52 @@ CREATE TABLE occupancies (
   CONSTRAINT occupancies_profile_fk   FOREIGN KEY (employee_profile_id) REFERENCES employee_profiles (id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- ------------------------------------------------- Module 7: the forms of taking possession
+-- ------------------------------------------------- Module 7: the possession slip (request, review, signed slip)
+-- One row per request for a Possession Slip. It holds the forms the employee fills (Possession Slip + Identity Slip + Undertaking),
+-- the allotment letter details, the SSE/Estate's review and the signed slip.
+--   source 'system': the quarter was allotted by the Super Admin (allotment_id is set from the start)
+--   source 'letter': the quarter was allotted outside the system (Div / Med / HQ / RPF / DAHC letter): the allotment is made when SSE/Estate approves
+--   status: submitted -> approved -> signed (possession is recorded), or rejected (the employee corrects it and submits again)
 CREATE TABLE possession_slips (
-  id           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-  allotment_id BIGINT UNSIGNED NOT NULL,
-  data         LONGTEXT NOT NULL,                 -- the Possession Slip + Identity Slip + Undertaking as submitted (JSON)
-  submitted_by BIGINT UNSIGNED NULL,
-  created_at   DATETIME NULL,
-  updated_at   DATETIME NULL,
+  id                  BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  allotment_id        BIGINT UNSIGNED NULL,
+  employee_profile_id BIGINT UNSIGNED NOT NULL,
+  source              VARCHAR(20) NOT NULL DEFAULT 'system',
+  status              VARCHAR(20) NOT NULL DEFAULT 'submitted',
+  data                LONGTEXT NOT NULL,                 -- the forms as submitted (JSON)
+  submitted_by        BIGINT UNSIGNED NULL,
+  submitted_at        DATETIME NULL,
+  letter_issuer       VARCHAR(20) NULL,                  -- dahc | div | med | hq | rpf
+  letter_no           VARCHAR(100) NULL,
+  letter_date         DATE NULL,
+  quarter_data        TEXT NULL,                         -- JSON: quarter number / colony / type the employee named (source 'letter')
+  reviewed_by         BIGINT UNSIGNED NULL,
+  reviewed_at         DATETIME NULL,
+  reject_reason       TEXT NULL,
+  charges             TEXT NULL,                         -- JSON: deductions (w.e.f., rent, water, lawn), change from, SSE/PS - filled by SSE/Estate
+  slip_no             VARCHAR(60) NULL,
+  slip_date           DATE NULL,
+  signed_by           BIGINT UNSIGNED NULL,
+  signed_at           DATETIME NULL,
+  signer_snapshot     MEDIUMTEXT NULL,                   -- JSON: name, designation and signature image of the signer at the time of signing
+  verification_code   VARCHAR(20) NULL,
+  created_at          DATETIME NULL,
+  updated_at          DATETIME NULL,
   UNIQUE KEY possession_slips_allotment_unique (allotment_id),
-  CONSTRAINT possession_slips_allotment_fk FOREIGN KEY (allotment_id) REFERENCES allotments (id) ON DELETE CASCADE
+  UNIQUE KEY possession_slips_slip_no_unique (slip_no),
+  UNIQUE KEY possession_slips_code_unique (verification_code),
+  KEY possession_slips_profile_index (employee_profile_id, status),
+  CONSTRAINT possession_slips_allotment_fk FOREIGN KEY (allotment_id) REFERENCES allotments (id) ON DELETE CASCADE,
+  CONSTRAINT possession_slips_profile_fk   FOREIGN KEY (employee_profile_id) REFERENCES employee_profiles (id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- the stored signature image of an SSE/Estate (used to sign the possession slips)
+CREATE TABLE user_signatures (
+  user_id    BIGINT UNSIGNED NOT NULL PRIMARY KEY,
+  image      MEDIUMTEXT NOT NULL,                       -- PNG as a data URL
+  created_at DATETIME NULL,
+  updated_at DATETIME NULL,
+  CONSTRAINT user_signatures_user_fk FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 -- ------------------------------------------------- Modules 8-9: vacation + clearance

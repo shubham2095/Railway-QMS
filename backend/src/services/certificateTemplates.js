@@ -71,7 +71,7 @@ const templates = {
         <p>The allottee shall take possession within the stipulated period, failing which
         this allotment is liable to be cancelled.</p>
     </div>
-    <div class="sign right"><span class="line">Estate Officer</span></div>
+    <div class="sign right"><span class="line">SSE/Estate</span></div>
 </div>`,
     });
   },
@@ -95,7 +95,7 @@ const templates = {
         no objection remains for the vacation/handover of the said railway quarter.</p>
         <p>No dues are outstanding against the occupant as on the date of this certificate.</p>
     </div>
-    <div class="sign right"><span class="line">Estate Officer</span></div>
+    <div class="sign right"><span class="line">SSE/Estate</span></div>
 </div>`,
     });
   },
@@ -127,7 +127,7 @@ const templates = {
     </p>
     <div class="sign">
         <div><div class="line">Issued By</div></div>
-        <div><div class="line">Estate Officer</div></div>
+        <div><div class="line">SSE/Estate</div></div>
     </div>
     <div class="foot">System-generated document · ${e(label)} · ${e(number)}</div>
 </div>`,

@@ -1,4 +1,4 @@
-import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { Link, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import Layout from './components/Layout.jsx';
 import { Card, Loading } from './components/ui.jsx';
 import { useAuth } from './lib/auth.jsx';
@@ -29,6 +29,10 @@ import Reports from './pages/Reports.jsx';
 import Retirements from './pages/Retirements.jsx';
 import VacationDetail from './pages/VacationDetail.jsx';
 import PossessionForm from './pages/PossessionForm.jsx';
+import Possession from './pages/Possession.jsx';
+import PossessionDetail from './pages/PossessionDetail.jsx';
+import Signature from './pages/Signature.jsx';
+import VerifySlip from './pages/VerifySlip.jsx';
 import VacationForm from './pages/VacationForm.jsx';
 import Vacations from './pages/Vacations.jsx';
 import ApprovalQueue from './pages/ApprovalQueue.jsx';
@@ -71,7 +75,13 @@ function Protected() {
   return <Layout />;
 }
 
-const STAFF = ['quarter_clerk', 'estate_officer', 'super_admin'];
+const STAFF = ['quarter_clerk', 'sse_estate', 'super_admin'];
+
+/** The old address of the possession forms of an allotment: they are asked for with the possession slip now. */
+function OldPossessionLink() {
+  const { id } = useParams();
+  return <Navigate to={`/possession/new?allotment=${id}`} replace />;
+}
 
 export default function App() {
   const { ready } = useAuth();
@@ -83,6 +93,8 @@ export default function App() {
       <Route path="/login" element={<Login />} />
       <Route path="/signup" element={<Signup />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
+      <Route path="/verify" element={<VerifySlip />} />
+      <Route path="/verify/:code" element={<VerifySlip />} />
 
       <Route element={<Protected />}>
         <Route path="/" element={<Navigate to="/dashboard" replace />} />
@@ -109,13 +121,19 @@ export default function App() {
 
         <Route path="/allotments" element={<Allotments />} />
         <Route path="/allotments/:id" element={<AllotmentDetail />} />
-        <Route path="/allotments/:id/possession-form" element={<PossessionForm />} />
+        <Route path="/allotments/:id/possession-form" element={<OldPossessionLink />} />
+
+        <Route path="/possession" element={<Possession />} />
+        <Route path="/possession/new" element={<Guard applicant><PossessionForm /></Guard>} />
+        <Route path="/possession/:id" element={<PossessionDetail />} />
+        <Route path="/possession/:id/edit" element={<PossessionForm />} />
+        <Route path="/signature" element={<Guard roles={['sse_estate']}><Signature /></Guard>} />
 
         <Route path="/vacations" element={<Vacations />} />
         <Route path="/vacations/new" element={<VacationForm />} />
         <Route path="/vacations/:id" element={<VacationDetail />} />
 
-        <Route path="/retirements" element={<Guard roles={['estate_officer', 'super_admin']}><Retirements /></Guard>} />
+        <Route path="/retirements" element={<Guard roles={['sse_estate', 'super_admin']}><Retirements /></Guard>} />
         <Route path="/certificates" element={<Certificates />} />
         <Route path="/notifications" element={<Notifications />} />
         <Route path="/reports" element={<Guard permission="reports.view"><Reports /></Guard>} />

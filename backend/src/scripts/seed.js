@@ -22,10 +22,10 @@ const ROLES = {
   employee: 'Employee',
   officer: 'Gazetted Employee',
   quarter_clerk: 'Quarter Clerk',
-  estate_officer: 'Estate Officer',
+  sse_estate: 'SSE/Estate',
   sse_works: 'SSE/Works',
   sse_power: 'SSE/Power',
-  super_admin: 'Super Administrator',
+  super_admin: 'Super Administrator (Sr. DEN/Estate)',
 };
 
 // group => { slug: name }
@@ -35,8 +35,8 @@ const PERMISSIONS = {
     'application.decide': 'Approve/reject applications',
   },
   quarter: { 'quarter.manage': 'Manage quarter master data' },
-  allotment: {
-    'allotment.possession': 'Record possession',
+  possession: {
+    'possession.review': 'Approve/reject possession slip requests, fill the charges and sign the slip',
   },
   vacation: {
     'vacation.works': 'Act on the SSE/Works step (quarter inspection and Inventory Form)',
@@ -54,15 +54,17 @@ const PERMISSIONS = {
 const ROLE_PERMISSIONS = {
   employee: [],
   officer: [], // officers apply with their own form; they decide nothing
-  // The clerk checks applications and records possession; quarter master changes, retirements and the vacation inspection step are not the clerk's.
-  quarter_clerk: ['application.verify', 'allotment.possession'],
-  estate_officer: ['application.decide', 'allotment.possession', 'reports.view'],
+  // The clerk checks applications; quarter master changes, retirements, possession slips and the vacation steps are not the clerk's.
+  quarter_clerk: ['application.verify'],
+  // SSE/Estate (the Admin of the Estate section): approves the possession slip requests and signs the slip, and signs the vacation form / receives the keys
+  sse_estate: ['possession.review', 'vacation.estate', 'reports.view'],
   // SSE/Works and SSE/Power do for the vacation what the clerk does for an allotment: they check their part of it
   sse_works: ['vacation.works'],
   sse_power: ['vacation.power'],
-  // The Super Admin decides who gets a quarter (approving an application allots a quarter; there is no separate offer)
-  // and also holds users & roles, quarter master changes, reports and the audit trail. There is no separate admin role.
-  super_admin: Object.values(PERMISSIONS).flatMap((g) => Object.keys(g)),
+  // The Super Admin (Sr. DEN/Estate) decides who gets a quarter (approving an application allots a quarter; there is no separate offer)
+  // and also holds users & roles, quarter master changes, reports and the audit trail. The SSE/Estate's own work (possession slips,
+  // the last vacation step) is not done by the Super Admin: those permissions are held by the SSE/Estate role only.
+  super_admin: Object.values(PERMISSIONS).flatMap((g) => Object.keys(g)).filter((p) => !['possession.review', 'vacation.estate'].includes(p)),
 };
 
 export async function seedRolesAndPermissions() {
@@ -99,7 +101,7 @@ export async function seedDemo(roleIds) {
   const accounts = [
     ['employee', 'Ravi Kumar', 'emp@rqms.test', 'EMP1001'],
     ['quarter_clerk', 'Sunita Devi', 'clerk@rqms.test', 'CLK2001'],
-    ['estate_officer', 'A. K. Sharma', 'estate@rqms.test', 'EST3001'],
+    ['sse_estate', 'A. K. Sharma', 'estate@rqms.test', 'EST3001'],
     ['sse_works', 'SSE Works Desk', 'works@rqms.test', 'WRK4001'],
     ['sse_power', 'SSE Power Desk', 'power@rqms.test', 'PWR5001'],
     ['super_admin', 'Super Admin', 'super@rqms.test', 'SUP8001'],

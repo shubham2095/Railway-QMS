@@ -1,50 +1,85 @@
-import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useHeader } from '../components/Layout.jsx';
 import { Async, Card, ErrorBanner, Required } from '../components/ui.jsx';
 import { api } from '../lib/api.js';
-import { quarterTypeLabel, QUARTER_TYPES } from '../lib/constants.js';
+import { QUARTER_TYPES, quarterTypeLabel } from '../lib/constants.js';
 import { fmtDate, todayIso } from '../lib/format.js';
 import { useAction, useApi } from '../lib/hooks.js';
 import { AADHAAR_MESSAGE, isValidAadhaar } from '../lib/validators.js';
 
-const EMPTY = {
-  possession_from: todayIso(), no_other_quarter: false, no_own_house: false,
+const FORM_FIELDS = {
+  father_name: '', possession_from: todayIso(), possession_session: 'FN', no_other_quarter: false, no_own_house: false,
   garage_no: '', garage_at: '', garage_since: '', vacate_quarter_no: '', vacate_colony: '',
   working_since: '', office_address: '', bill_preparing_authority: '', bill_unit_no: '', pf_no: '', id_card_no: '', aadhaar_no: '',
   relation: 'son', hra_status: 'no_quarter', held_quarter_type: '', held_quarter_no: '', held_colony: '',
   salary_day: '', salary_tour: 'Delhi', sub_incharge_name: '', undertaking_accepted: false,
 };
+const LETTER_FIELDS = { letter_issuer: 'hq', letter_no: '', letter_date: '', quarter_colony: '', quarter_number: '', quarter_type: 'III' };
 
 const Fixed = ({ label, children }) => (
   <div><p className="lbl">{label}</p><div className="input flex min-h-[2.5rem] items-center bg-canvas text-slate-600">{children || <span className="text-slate-300">—</span>}</div></div>
 );
 
-/** The three forms of taking possession: Possession Slip, Identity Slip and Undertaking (one online form, printed as a PDF). */
+/**
+ * Apply for the Possession Slip: the Possession Slip + Identity Slip + Undertaking forms, plus - for a quarter that was allotted outside
+ * the system - the allotment letter. Also used to correct a rejected request (/possession/:id/edit).
+ */
 export default function PossessionForm() {
   const { id } = useParams();
-  const q = useApi(`/allotments/${id}/possession-form`);
+  const editing = !!id;
+  const [params] = useSearchParams();
   const navigate = useNavigate();
+  const opts = useApi('/possession-requests/options', undefined, { enabled: !editing });
+  const detail = useApi(`/possession-requests/${id}`, undefined, { enabled: editing });
+  const colonies = useApi('/colonies');
   const save = useAction();
-  const [f, setF] = useState(EMPTY);
+  const [f, setF] = useState({ ...FORM_FIELDS, ...LETTER_FIELDS });
+  const [allotmentId, setAllotmentId] = useState(params.get('allotment') ?? '');
+  const [file, setFile] = useState(null);
   const [localErr, setLocalErr] = useState(null);
   const set = (k) => (e) => setF((s) => ({ ...s, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
-  useHeader('Possession Slip, Identity Slip & Undertaking', q.data ? `Quarter ${q.data.quarter.quarter_number} · ${q.data.allotment.allotment_order_no}` : '');
+  useHeader(editing ? 'Correct the possession slip request' : 'Apply for the Possession Slip', 'Possession Slip · Identity Slip · Undertaking');
 
+  const d = detail.data;
+  const o = opts.data;
   useEffect(() => {
-    const d = q.data;
-    if (!d) return;
-    if (d.data) setF((s) => ({ ...s, ...Object.fromEntries(Object.keys(EMPTY).map((k) => [k, d.data[k] ?? EMPTY[k]])) }));
-  }, [q.data]);
+    if (editing && d) {
+      const form = d.form ?? {};
+      const q = d.quarter ?? {};
+      setF((s) => ({
+        ...s,
+        ...Object.fromEntries(Object.keys(FORM_FIELDS).map((k) => [k, form[k] ?? FORM_FIELDS[k]])),
+        ...(d.request.source === 'letter' ? { letter_issuer: d.request.letter_issuer ?? 'hq', letter_no: d.request.letter_no ?? '', letter_date: (d.request.letter_date ?? '').slice(0, 10), quarter_colony: q.colony_name ?? '', quarter_number: q.quarter_number ?? '', quarter_type: q.quarter_type ?? 'III' } : {}),
+      }));
+    }
+  }, [editing, d]);
+  useEffect(() => {
+    if (!editing && o) setF((s) => ({ ...s, father_name: s.father_name || o.employee?.father_name || '' }));
+  }, [editing, o]);
+
+  // which kind of request: a quarter the system allotted, or one allotted by a letter
+  const freeAllotments = useMemo(() => (o?.allotments ?? []).filter((a) => !a.request_id), [o]);
+  useEffect(() => {
+    if (!editing && o && allotmentId === '' && freeAllotments.length === 1 && !params.get('letter')) setAllotmentId(String(freeAllotments[0].id));
+  }, [editing, o, freeAllotments, allotmentId, params]);
+  const source = editing ? d?.request.source : allotmentId ? 'system' : 'letter';
+  const chosen = freeAllotments.find((a) => String(a.id) === String(allotmentId));
 
   const submit = async (e) => {
     e.preventDefault();
     const bad = {};
     if (!isValidAadhaar(f.aadhaar_no)) bad.aadhaar_no = [AADHAAR_MESSAGE];
+    if (source === 'letter' && !file && !(editing && d?.letter_file)) bad.letter = ['Attach the allotment letter (PDF, JPG or PNG).'];
     setLocalErr(Object.keys(bad).length ? { errors: bad } : null);
     if (Object.keys(bad).length) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
-    const res = await save.run(() => api.put(`/allotments/${id}/possession-form`, f));
-    if (res) navigate(`/allotments/${id}`, { state: { flash: res.message } });
+    const fd = new FormData();
+    const fields = source === 'letter' ? { ...FORM_FIELDS, ...LETTER_FIELDS } : FORM_FIELDS;
+    for (const k of Object.keys(fields)) fd.append(k, typeof f[k] === 'boolean' ? String(f[k]) : f[k] ?? '');
+    if (!editing && source === 'system') fd.append('allotment_id', allotmentId);
+    if (file) fd.append('letter', file);
+    const res = await save.run(() => api.upload(editing ? `/possession-requests/${id}/resubmit` : '/possession-requests', fd));
+    if (res) navigate(`/possession/${editing ? id : res.id}`, { state: { flash: res.message } });
     else window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -52,35 +87,99 @@ export default function PossessionForm() {
     <label className="flex items-start gap-2 text-sm text-ink"><input type="checkbox" className="mt-1" checked={f[k]} onChange={set(k)} /><span>{children}</span></label>
   );
 
+  const ready = editing ? detail : opts;
   return (
-    <Async q={q}>
-      {({ editable, submitted, allotment, quarter, employee }) => (
-        <form onSubmit={submit} className="mx-auto max-w-3xl space-y-6">
-          <ErrorBanner error={localErr ?? save.error} />
-          {!editable && (
-            <div className="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800">
-              {submitted ? 'These forms were submitted by the allottee.' : 'The allottee has not filled these forms yet.'}{' '}
-              <Link to={`/allotments/${id}`} className="underline">Back to the allotment</Link>
-            </div>
-          )}
-          <fieldset disabled={!editable} className="space-y-6">
-            <Card title="Allotment" subtitle="Permanent allotment of railway quarter in Delhi Area">
+    <Async q={ready}>
+      {() => {
+        if (!editing && !o.can_apply) {
+          return (
+            <Card title="You cannot apply right now">
+              <p className="text-sm text-slate-600">{o.block ?? `Please complete your profile first (missing: ${(o.missing ?? []).join(', ')}).`}</p>
+              <div className="mt-4 flex gap-2">
+                {!o.block && <Link to="/profile/edit" className="btn-primary">Complete profile</Link>}
+                <Link to="/possession" className="btn-ghost">My possession slip requests</Link>
+              </div>
+            </Card>
+          );
+        }
+        const emp = editing ? d.employee : o.employee;
+        return (
+          <form onSubmit={submit} className="mx-auto max-w-3xl space-y-6">
+            <ErrorBanner error={localErr ?? save.error} />
+            {editing && d.request.status === 'rejected' && (
+              <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"><span className="font-semibold">Rejected by the SSE/Estate:</span> {d.request.reject_reason}</div>
+            )}
+
+            {!editing && (
+              <Card title="Which quarter?" subtitle="The possession slip is made for a quarter that has been allotted to you">
+                <div className="space-y-2 text-sm">
+                  {freeAllotments.map((a) => (
+                    <label key={a.id} className="flex items-start gap-2 rounded-lg border border-edge px-3 py-2.5">
+                      <input type="radio" name="which" className="mt-1" checked={String(a.id) === String(allotmentId)} onChange={() => setAllotmentId(String(a.id))} />
+                      <span><span className="font-medium text-ink">Quarter {a.quarter_number}</span> · {quarterTypeLabel(a.quarter_type)} · {a.colony_name}
+                        <span className="block text-xs text-slate-500">Allotted to you on {fmtDate(a.offered_at)} (order {a.allotment_order_no})</span></span>
+                    </label>
+                  ))}
+                  <label className="flex items-start gap-2 rounded-lg border border-edge px-3 py-2.5">
+                    <input type="radio" name="which" className="mt-1" checked={!allotmentId} onChange={() => setAllotmentId('')} />
+                    <span><span className="font-medium text-ink">My quarter was allotted by a letter</span>
+                      <span className="block text-xs text-slate-500">Divisional, Medical, HQ, RPF or DAHC allotment letter. You attach the letter below.</span></span>
+                  </label>
+                </div>
+              </Card>
+            )}
+
+            {source === 'letter' && (
+              <Card title="Allotment letter and quarter" subtitle="As written in the letter">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div><label className="lbl">Letter issued by<Required /></label>
+                    <select className="input" value={f.letter_issuer} onChange={set('letter_issuer')}>
+                      {Object.entries(o?.letter_issuers ?? { dahc: 'DAHC', div: 'Divisional office', med: 'Medical', hq: 'HQ office', rpf: 'RPF' }).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                    </select></div>
+                  <div><label className="lbl">Letter no.<Required /></label><input className="input" required maxLength={100} value={f.letter_no} onChange={set('letter_no')} /></div>
+                  <div><label className="lbl">Letter dated<Required /></label><input type="date" className="input" required max={todayIso()} value={f.letter_date} onChange={set('letter_date')} /></div>
+                  <div><label className="lbl">Allotment letter (PDF / JPG / PNG, up to 5 MB)<Required />{editing && d.letter_file && <span className="ml-1 font-normal text-slate-400">— attached: {d.letter_file.original_name}</span>}</label>
+                    <input type="file" className="input" accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></div>
+                  <div><label className="lbl">Colony<Required /></label>
+                    <select className="input" required value={f.quarter_colony} onChange={set('quarter_colony')}>
+                      <option value="">Select…</option>
+                      {(colonies.data?.data ?? []).map((c) => <option key={c.colony_name} value={c.colony_name}>{c.colony_name}</option>)}
+                      {f.quarter_colony && !(colonies.data?.data ?? []).some((c) => c.colony_name === f.quarter_colony) && <option value={f.quarter_colony}>{f.quarter_colony}</option>}
+                    </select></div>
+                  <div><label className="lbl">Quarter number<Required /></label><input className="input" required maxLength={50} value={f.quarter_number} onChange={set('quarter_number')} /></div>
+                  <div><label className="lbl">Quarter type<Required /></label>
+                    <select className="input" value={f.quarter_type} onChange={set('quarter_type')}>{QUARTER_TYPES.map((t) => <option key={t} value={t}>{quarterTypeLabel(t)}</option>)}</select></div>
+                </div>
+              </Card>
+            )}
+
+            {source === 'system' && (chosen || (editing && d.quarter)) && (
+              <Card title="Allotment" subtitle="Permanent allotment of railway quarter in Delhi Area">
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <Fixed label="Quarter">{(chosen ?? d.quarter).quarter_number}</Fixed>
+                  <Fixed label="Type">{quarterTypeLabel((chosen ?? d.quarter).quarter_type)}</Fixed>
+                  <Fixed label="Railway colony">{(chosen ?? d.quarter).colony_name}</Fixed>
+                  <Fixed label="Allotment order">{chosen?.allotment_order_no ?? d.allotment?.allotment_order_no}</Fixed>
+                  <Fixed label="Allotted on">{fmtDate(chosen?.offered_at ?? d.form?.letter_date)}</Fixed>
+                </div>
+              </Card>
+            )}
+
+            <Card title="Allottee">
               <div className="grid gap-4 sm:grid-cols-3">
-                <Fixed label="Quarter">{quarter.quarter_number}</Fixed>
-                <Fixed label="Type">{quarterTypeLabel(quarter.quarter_type)}</Fixed>
-                <Fixed label="Railway colony">{quarter.colony_name}</Fixed>
-                <Fixed label="Allotment letter">{allotment.allotment_order_no}</Fixed>
-                <Fixed label="Letter dated">{fmtDate(allotment.offered_at)}</Fixed>
-                <Fixed label="Allottee">{employee.name}</Fixed>
-                <Fixed label="Father / husband's name">{employee.father_name}</Fixed>
-                <Fixed label="Designation">{employee.designation}</Fixed>
-                <Fixed label="Mobile / HRMS ID">{[employee.mobile, employee.hrms_id].filter(Boolean).join(' / ')}</Fixed>
+                <Fixed label="Name">{emp?.name ?? ''}</Fixed>
+                <Fixed label="Designation">{emp?.designation}</Fixed>
+                <Fixed label="Mobile / HRMS ID">{[emp?.mobile, emp?.hrms_id].filter(Boolean).join(' / ')}</Fixed>
+                <div className="sm:col-span-3"><label className="lbl">Father's / husband's name<Required /></label><input className="input" required maxLength={255} value={f.father_name} onChange={set('father_name')} /></div>
               </div>
             </Card>
 
             <Card title="1 · Possession Slip" subtitle="I have taken over physical possession of the quarter">
               <div className="grid gap-4 sm:grid-cols-2">
-                <div><label className="lbl">Possession taken from<Required /></label><input type="date" className="input" required value={f.possession_from} onChange={set('possession_from')} /></div>
+                <div className="grid grid-cols-3 gap-2">
+                  <div className="col-span-2"><label className="lbl">Possession from<Required /></label><input type="date" className="input" required value={f.possession_from} onChange={set('possession_from')} /></div>
+                  <div><label className="lbl">FN / AN</label><select className="input" value={f.possession_session} onChange={set('possession_session')}><option value="FN">FN</option><option value="AN">AN</option></select></div>
+                </div>
                 <div><label className="lbl">Working in Railways within Delhi Area since<Required /></label><input type="date" className="input" required value={f.working_since} onChange={set('working_since')} /></div>
                 <div className="sm:col-span-2 space-y-2">
                   <Check k="no_other_quarter">I am not in occupation of any Railway quarter and have not built any unauthorised hut / construction on any Railway land in Delhi area and its adjoining municipalities.<Required /></Check>
@@ -126,15 +225,14 @@ export default function PossessionForm() {
             <Card title="3 · Undertaking">
               <Check k="undertaking_accepted">I give the undertaking printed on the Undertaking form and accept its conditions.<Required /></Check>
             </Card>
-          </fieldset>
 
-          <div className="flex flex-wrap items-center gap-3">
-            {editable && <button className="btn-primary" disabled={save.busy}>{submitted ? 'Update forms' : 'Save forms'}</button>}
-            {submitted && <a href={`/api/allotments/${id}/possession-form/pdf`} target="_blank" rel="noreferrer" className="btn-ghost">Open PDF (3 pages)</a>}
-            <Link to={`/allotments/${id}`} className="btn-ghost">Back</Link>
-          </div>
-        </form>
-      )}
+            <div className="flex flex-wrap items-center gap-3">
+              <button className="btn-primary" disabled={save.busy}>{editing ? 'Send again to the SSE/Estate' : 'Send to the SSE/Estate'}</button>
+              <Link to={editing ? `/possession/${id}` : '/possession'} className="btn-ghost">Cancel</Link>
+            </div>
+          </form>
+        );
+      }}
     </Async>
   );
 }

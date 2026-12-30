@@ -75,7 +75,7 @@ const TONES = {
   slate: 'bg-slate-100 text-slate-600 ring-slate-500/20',
 };
 const toneOf = (s) => {
-  if (['vacant', 'approved', 'accepted', 'eligible', 'sent', 'cleared', 'possession_taken', 'completed', 'active'].includes(s)) return 'emerald';
+  if (['vacant', 'approved', 'accepted', 'eligible', 'sent', 'cleared', 'possession_taken', 'completed', 'active', 'signed'].includes(s)) return 'emerald';
   if (['pending', 'submitted', 'verified', 'waitlisted', 'forwarded', 'offered', 'in_clearance', 'notice', 'queued', 'vacation_pending', 'reserved', 'expiring'].includes(s)) return 'amber';
   if (['rejected', 'ineligible', 'failed', 'overstaying', 'withdrawn', 'inactive', 'changes_requested'].includes(s)) return 'rose';
   if (['occupied', 'allotted', 'retained'].includes(s)) return 'sky';

@@ -67,6 +67,18 @@ export default function PossessionDetail() {
     if (window.confirm('Sign the possession slip? Possession will be recorded and the quarter marked occupied.')) done(() => api.post(`/possession-requests/${id}/sign`, charges), 'Signed.');
   };
   const setC = (k) => (e) => setCharges((c) => ({ ...c, [k]: e.target.value }));
+  const chargeFields = (
+    <>
+      <div><label className="lbl">Deductions w.e.f.<Required /></label><input type="date" className="input" value={charges.wef} onChange={setC('wef')} /></div>
+      <div className="grid grid-cols-3 gap-2">
+        <div><label className="lbl">Rent (Rs.)<Required /></label><input type="number" min="0" step="0.01" className="input" value={charges.rent} onChange={setC('rent')} /></div>
+        <div><label className="lbl">Water (Rs.)<Required /></label><input type="number" min="0" step="0.01" className="input" value={charges.water} onChange={setC('water')} /></div>
+        <div><label className="lbl">Lawn (Rs.)<Required /></label><input type="number" min="0" step="0.01" className="input" value={charges.lawn} onChange={setC('lawn')} /></div>
+      </div>
+      <div><label className="lbl">Change from</label><input className="input" maxLength={255} value={charges.change_from} onChange={setC('change_from')} placeholder="Earlier quarter, if any" /></div>
+      <div><label className="lbl">SSE/PS (copy to)</label><input className="input" maxLength={255} value={charges.sse_ps} onChange={setC('sse_ps')} /></div>
+    </>
+  );
 
   return (
     <Async q={q}>
@@ -175,6 +187,11 @@ export default function PossessionDetail() {
                     )}
                   </div>
                 )}
+                <div className="mt-4 space-y-3 border-t border-edge pt-4 text-sm">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Charges (rent, water, lawn)</p>
+                  <p className="text-xs text-slate-500">Fill them now or after approving - they are printed on the slip when you sign.</p>
+                  {chargeFields}
+                </div>
                 <button className="btn-primary mt-4 w-full" disabled={act.busy} onClick={approve}>Approve</button>
                 <div className="mt-5 border-t border-edge pt-4">
                   <label className="lbl">Reason for rejecting<Required /></label>
@@ -187,14 +204,7 @@ export default function PossessionDetail() {
             {canSign && (
               <Card title="Charges and signature" subtitle="Fill in the deductions, then sign the slip">
                 <div className="space-y-3 text-sm">
-                  <div><label className="lbl">Deductions w.e.f.<Required /></label><input type="date" className="input" value={charges.wef} onChange={setC('wef')} /></div>
-                  <div className="grid grid-cols-3 gap-2">
-                    <div><label className="lbl">Rent (Rs.)<Required /></label><input type="number" min="0" step="0.01" className="input" value={charges.rent} onChange={setC('rent')} /></div>
-                    <div><label className="lbl">Water (Rs.)<Required /></label><input type="number" min="0" step="0.01" className="input" value={charges.water} onChange={setC('water')} /></div>
-                    <div><label className="lbl">Lawn (Rs.)<Required /></label><input type="number" min="0" step="0.01" className="input" value={charges.lawn} onChange={setC('lawn')} /></div>
-                  </div>
-                  <div><label className="lbl">Change from</label><input className="input" maxLength={255} value={charges.change_from} onChange={setC('change_from')} placeholder="Earlier quarter, if any" /></div>
-                  <div><label className="lbl">SSE/PS (copy to)</label><input className="input" maxLength={255} value={charges.sse_ps} onChange={setC('sse_ps')} /></div>
+                  {chargeFields}
                   {!hasSig && <div className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">You have not added your signature yet. <Link to="/signature" className="font-semibold underline">Add it</Link> first.</div>}
                   <a href={`/api/possession-requests/${id}/pdf?${new URLSearchParams(Object.entries(charges).filter(([, v]) => v !== '')).toString()}`} target="_blank" rel="noreferrer" className="btn-ghost block text-center">Preview the slip (draft)</a>
                   <button className="btn-primary w-full" disabled={act.busy || !hasSig} onClick={sign}>Sign the slip</button>

@@ -335,7 +335,7 @@ async function slipPdf(req, res) {
   const quarter = allotment ? await find('quarters', allotment.quarter_id) : data.quarter;
   const pdf = await buildPossessionSlipPdf({ slip: s, data, quarter, charges: signed ? parseJson(s.charges) : draftCharges(req.query), signer: signed ? parseJson(s.signer_snapshot) : null });
   res.setHeader('Content-Type', 'application/pdf');
-  res.setHeader('Content-Disposition', `inline; filename="possession-slip-${s.slip_no ? s.slip_no.replace(/[^A-Za-z0-9]+/g, '-') : s.id}.pdf"`);
+  res.setHeader('Content-Disposition', `${req.query.download ? 'attachment' : 'inline'}; filename="possession-slip-${s.slip_no ? s.slip_no.replace(/[^A-Za-z0-9]+/g, '-') : s.id}.pdf"`);
   res.send(pdf);
 }
 

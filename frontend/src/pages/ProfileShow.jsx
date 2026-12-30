@@ -11,6 +11,38 @@ import { useAction, useApi } from '../lib/hooks.js';
 
 const ADDRESS_LABELS = { private: 'Private', govt_quarter: 'Govt. Quarter', govt_quarter_outside_delhi: 'Govt. Quarter Outside Delhi' };
 
+/** The employee's possession slips in the profile: the signed slip to view and download, and where a pending request stands. */
+function MyPossessionSlips() {
+  const q = useApi('/possession-requests');
+  const rows = q.data?.data ?? [];
+  return (
+    <Card title="Possession slip" subtitle="The signed slip appears here to view and download" actions={<Link to="/possession" className="btn-ghost btn-xs">All</Link>}>
+      {rows.length === 0 ? (
+        <p className="text-sm text-slate-400">No possession slip yet. <Link to="/possession" className="font-semibold text-rail underline">Apply for the slip</Link> after a quarter is allotted.</p>
+      ) : (
+        <ul className="divide-y divide-edge text-sm">
+          {rows.map((r) => (
+            <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+              <span>
+                <span className="font-medium text-ink">{r.quarter_number ? `Quarter ${r.quarter_number}${r.colony_name ? `, ${r.colony_name}` : ''}` : 'Possession slip'}</span>
+                {r.slip_no && <span className="mono ml-2 text-xs text-slate-500">{r.slip_no}</span>}
+                {r.signed_at && <span className="ml-2 text-xs text-slate-400">signed {fmtDate(r.signed_at)}</span>}
+              </span>
+              <span className="flex items-center gap-2">
+                <Pill status={r.status} />
+                {r.status === 'signed'
+                  ? <><a href={`/api/possession-requests/${r.id}/pdf`} target="_blank" rel="noreferrer" className="btn-ghost btn-xs">View</a>
+                      <a href={`/api/possession-requests/${r.id}/pdf?download=1`} className="btn-ghost btn-xs" download>Download</a></>
+                  : <Link to={`/possession/${r.id}`} className="btn-ghost btn-xs">Open</Link>}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
 export default function ProfileShow() {
   useHeader('My Profile', 'Employee details and family particulars');
   const q = useApi('/profile');
@@ -114,6 +146,8 @@ export default function ProfileShow() {
                   </div>
                 )}
               </Card>
+
+              {canApply && <MyPossessionSlips />}
 
               <Card title="Family details" subtitle="Module 1 — dependants recorded for allotment">
                 {family.length === 0 ? (

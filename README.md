@@ -130,6 +130,8 @@ through the real priority engine, so the waiting list is populated on first star
 
 **SSE/Estate dashboard.** The SSE/Estate's dashboard lists the possession slip requests with their completed forms (employee, quarter, allotment letter issuer / no. / date, possession date, status): waiting ones first, then the latest signed, each with a Review / Sign / View button.
 
+**Slip in the profile.** The employee's *My Profile* page has a *Possession slip* card: the signed slip with View and Download buttons (and where a pending request stands).
+
 **Easier forms.** The Aadhaar box formats itself as `XXXX XXXX XXXX` (digits only; a pasted number with spaces or dashes works) and the error shows under the box. The Vacation form and the Possession Slip form are pre-filled with what the employee typed in an earlier request (office address, bill authority, bill unit, P.F. no., Aadhaar, identity card no., postal address) - all still editable (`previous` in `GET /vacations/options` and `GET /possession-requests/options`).
 
 **Strict contact validation** (signup, profile, admin user form, forgot password; checked in the browser and again on the server): mobile = 10 digits starting 6-9 (a +91 / 0 prefix and spaces are dropped, repeated digits refused, stored as 10 digits); email = a real address (no leading / trailing / double dots, dotted domain, letters-only ending, stored in lower case); HRMS ID = exactly 6 letters / digits (capitals, not one character repeated).

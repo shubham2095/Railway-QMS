@@ -934,6 +934,11 @@ describe('allotment -> occupancy -> vacation -> clearance (the full chain)', () 
     assert.equal(pdf.status, 200, 'the signed slip is in the employee\'s hands');
     assert.match(pdf.headers.get('content-type'), /application\/pdf/);
     assert.equal(Buffer.from(await pdf.arrayBuffer()).subarray(0, 4).toString(), '%PDF');
+    assert.match(pdf.headers.get('content-disposition'), /^inline/);
+    assert.match((await as.employee.raw(`${url}/${id}/pdf?download=1`)).headers.get('content-disposition'), /^attachment/, 'the profile has a download button');
+    const mine = (await as.employee.get(url)).json.data.find((x) => x.id === id);
+    assert.equal(mine.status, 'signed', 'the signed slip is listed for the profile page');
+    assert.ok(mine.slip_no);
     assert.equal((await as.employee2.raw(`${url}/${id}/pdf`)).status, 403);
     assert.equal((await as.employee.raw(`${url}/${id}/forms-pdf`)).status, 200);
     const ver = await fetch(`${base}/api/verify/possession/${d.request.verification_code}`).then((r) => r.json());

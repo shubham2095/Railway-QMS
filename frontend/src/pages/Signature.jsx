@@ -38,7 +38,7 @@ export default function Signature() {
               </>
             ) : <p className="text-sm text-slate-500">A possession slip can be signed only after you add your signature here.</p>}
           </Card>
-          <Card title={has ? 'Replace the signature' : 'Add your signature'} subtitle="Sign in the box with the mouse or your finger, or use a picture of your signature on white paper">
+          <Card title={has ? 'Replace the signature' : 'Add your signature'} subtitle="Sign in the box with the mouse or your finger">
             <SignaturePad onChange={setImage} />
             <button className="btn-primary mt-4" onClick={save} disabled={act.busy || !image}>Save signature</button>
           </Card>

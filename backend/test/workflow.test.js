@@ -921,7 +921,10 @@ describe('allotment -> occupancy -> vacation -> clearance (the full chain)', () 
     assert.equal((await as.estate.get(`/api/allotments/${allotmentId}`)).json.allotment.status, 'accepted', 'no possession before the signature');
 
     // 4. sign: slip number, possession recorded, quarter occupied
-    const signed = await as.estate.post(`${url}/${id}/sign`, CHARGES);
+    // a signature drawn on the slip must be a real PNG; the good one is used for this slip
+    const badDrawn = await as.estate.post(`${url}/${id}/sign`, { ...CHARGES, signature: 'data:image/png;base64,AAAA' });
+    assert.equal(badDrawn.status, 422); assert.ok(badDrawn.json.errors.signature);
+    const signed = await as.estate.post(`${url}/${id}/sign`, { ...CHARGES, signature: PNG_1PX });
     assert.equal(signed.status, 200, signed.text);
     assert.match(signed.json.slip_no, /^1-EO\/Possession\/\d{4}\/\d{3}$/);
     assert.equal((await as.estate.post(`${url}/${id}/sign`, CHARGES)).status, 422, 'signed once');

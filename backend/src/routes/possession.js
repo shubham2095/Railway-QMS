@@ -10,6 +10,7 @@ import { audit, subject } from '../services/audit.js';
 import { buildPossessionPdf } from '../services/formPdfs.js';
 import { officerProfileMissing } from '../services/officerProfile.js';
 import { buildPossessionSlipPdf } from '../services/possessionSlipPdf.js';
+import { validSignaturePng } from '../services/signatureImage.js';
 import { previousDetails } from '../services/previousDetails.js';
 import * as applications from '../services/applications.js';
 import * as possession from '../services/possession.js';
@@ -315,9 +316,11 @@ router.post('/:id/reject', requireOwnPermission('possession.review'), async (req
 router.post('/:id/sign', requireOwnPermission('possession.review'), async (req, res) => {
   const s = await loadSlip(req.params.id);
   const charges = validate(chargesSchema, req.body);
-  const sig = await first('SELECT image FROM user_signatures WHERE user_id = ?', [req.user.id]);
-  if (!sig) throw new DomainError('Add your signature first (Signature, in the menu).', 'signature');
-  const signed = await possession.signRequest(s, req.user, charges, sig.image);
+  // the SSE/Estate signs on the slip with the mouse / finger (the drawn signature); without one the saved signature is used
+  let image = req.body?.signature ? validSignaturePng(req.body.signature, 'signature') : null;
+  if (!image) image = (await first('SELECT image FROM user_signatures WHERE user_id = ?', [req.user.id]))?.image ?? null;
+  if (!image) throw new DomainError('Draw your signature in the box with the mouse first.', 'signature');
+  const signed = await possession.signRequest(s, req.user, charges, image);
   res.json({ message: `Slip ${signed.slip_no} signed. Possession recorded.`, slip_no: signed.slip_no });
 });
 

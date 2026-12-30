@@ -10,6 +10,7 @@ import { fmtDate, fmtDateTime, inr, titleCase, todayIso } from '../lib/format.js
 import { useAction, useApi } from '../lib/hooks.js';
 import { LETTER_ISSUER_LABELS, POSSESSION_STATUS_LABELS } from '../lib/possession.js';
 import { useAuth } from '../lib/auth.jsx';
+import SignaturePad from '../components/SignaturePad.jsx';
 
 const STEPS = [['submitted', 'Applied'], ['approved', 'Approved by SSE/Estate'], ['signed', 'Slip signed']];
 const RELATION = { son: 'Son of', wife: 'Wife of', daughter: 'Daughter of' };
@@ -39,6 +40,7 @@ export default function PossessionDetail() {
   const [quarter, setQuarter] = useState({ quarter_number: '', colony_name: '', quarter_type: 'III' });
   const [addQuarter, setAddQuarter] = useState(false);
   const [override, setOverride] = useState(false);
+  const [drawn, setDrawn] = useState(null); // the signature drawn on the slip
   const [keysDate, setKeysDate] = useState(todayIso());
   const [charges, setCharges] = useState({ wef: '', rent: '', water: '', lawn: '', change_from: '', sse_ps: '' });
   const d = q.data;
@@ -66,7 +68,7 @@ export default function PossessionDetail() {
   };
   const recordKeys = () => done(() => api.post(`/possession-requests/${id}/keys`, { date: keysDate }), 'Key handover recorded.');
   const sign = () => {
-    if (window.confirm('Sign the possession slip? Possession will be recorded and the quarter marked occupied.')) done(() => api.post(`/possession-requests/${id}/sign`, charges), 'Signed.');
+    if (window.confirm('Sign the possession slip? Possession will be recorded and the quarter marked occupied.')) done(() => api.post(`/possession-requests/${id}/sign`, { ...charges, ...(drawn ? { signature: drawn } : {}) }), 'Signed.');
   };
   const setC = (k) => (e) => setCharges((c) => ({ ...c, [k]: e.target.value }));
   const chargeFields = (
@@ -207,9 +209,14 @@ export default function PossessionDetail() {
               <Card title="Charges and signature" subtitle="Fill in the deductions, then sign the slip">
                 <div className="space-y-3 text-sm">
                   {chargeFields}
-                  {!hasSig && <div className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">You have not added your signature yet. <Link to="/signature" className="font-semibold underline">Add it</Link> first.</div>}
+                  <div>
+                    <label className="lbl">Your digital signature<Required /></label>
+                    <p className="mb-1 text-xs text-slate-500">Sign in the box with the mouse or your finger. It is printed on the slip with your name, the date and time and a verification number.</p>
+                    <SignaturePad onChange={setDrawn} />
+                    {hasSig && !drawn && <p className="mt-2 text-xs text-slate-500">Leave the box empty to use the signature you saved earlier.</p>}
+                  </div>
                   <a href={`/api/possession-requests/${id}/pdf?${new URLSearchParams(Object.entries(charges).filter(([, v]) => v !== '')).toString()}`} target="_blank" rel="noreferrer" className="btn-ghost block text-center">Preview the slip (draft)</a>
-                  <button className="btn-primary w-full" disabled={act.busy || !hasSig} onClick={sign}>Sign the slip</button>
+                  <button className="btn-primary w-full" disabled={act.busy || (!drawn && !hasSig)} onClick={sign}>Sign the slip</button>
                   <p className="text-xs text-slate-400">Signing issues the slip number, records possession and makes the quarter occupied.</p>
                 </div>
               </Card>

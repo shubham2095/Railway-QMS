@@ -134,6 +134,8 @@ through the real priority engine, so the waiting list is populated on first star
 
 **Charges and keys.** On the review screen the SSE/Estate can fill the rent, water and lawn charges (also after approving, before signing). After signing, the SSE/Estate records the *Key handover* (the day the keys were given to the employee); the employee sees the date on the request.
 
+**Signing.** The SSE/Estate signs on the slip itself: a signature box on the *Charges and signature* card, drawn with the mouse or a finger (no picture upload). The drawn signature is printed on the slip with *Digitally signed by ...*, the date-time and the verification number. A signature saved earlier (*My Signature*, drawn the same way) is used only if the box is left empty.
+
 **Easier forms.** The Aadhaar box formats itself as `XXXX XXXX XXXX` (digits only; a pasted number with spaces or dashes works) and the error shows under the box. The Vacation form and the Possession Slip form are pre-filled with what the employee typed in an earlier request (office address, bill authority, bill unit, P.F. no., Aadhaar, identity card no., postal address) - all still editable (`previous` in `GET /vacations/options` and `GET /possession-requests/options`).
 
 **Strict contact validation** (signup, profile, admin user form, forgot password; checked in the browser and again on the server): mobile = 10 digits starting 6-9 (a +91 / 0 prefix and spaces are dropped, repeated digits refused, stored as 10 digits); email = a real address (no leading / trailing / double dots, dotted domain, letters-only ending, stored in lower case); HRMS ID = exactly 6 letters / digits (capitals, not one character repeated).

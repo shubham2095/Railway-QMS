@@ -47,7 +47,7 @@ export function findMasterQuarter({ quarter_number, colony_name, quarter_type },
 /** What the SSE/Estate has to know about the quarter a request names: is it in the master, is it free, who holds it. */
 export async function quarterCheck(named) {
   const q = await findMasterQuarter(named);
-  if (!q) return { found: false, ok: false, message: 'This quarter is not in the quarter master. Tick "Add it to the quarter master" to approve, or correct the details.' };
+  if (!q) return { found: false, ok: false, message: 'This quarter is not in the quarter master. Choose the colony and the quarter number from the list.' };
   const holder = await first(
     `SELECT u.name, p.employee_id, o.id AS occupancy_id, o.allotment_id FROM occupancies o
        JOIN employee_profiles p ON p.id = o.employee_profile_id JOIN users u ON u.id = p.user_id
@@ -107,7 +107,7 @@ export async function notifyReviewers(slip, who) {
   }
 }
 
-/** Approve a request. source 'letter': the allotment is made here (quarter checked / added to the master, an earlier holder closed). */
+/** Approve a request. source 'letter': the allotment is made here (quarter checked against the master, an earlier holder closed). */
 export function approveRequest(slip, reviewer, opts = {}) {
   return transaction(async () => {
     const row = await first('SELECT * FROM possession_slips WHERE id = ? FOR UPDATE', [slip.id]);
@@ -121,16 +121,9 @@ export function approveRequest(slip, reviewer, opts = {}) {
       const named = opts.quarter ?? parseJson(row.quarter_data) ?? {};
       const wanted = { quarter_number: String(named.quarter_number ?? '').trim(), colony_name: String(named.colony_name ?? '').trim(), quarter_type: named.quarter_type };
       if (!wanted.quarter_number || !wanted.quarter_type) throw new DomainError('The quarter number and type are required.', 'quarter');
-      let quarter = await findMasterQuarter(wanted, { lock: true });
-      if (!quarter) {
-        if (!opts.create_quarter) throw new DomainError('This quarter is not in the quarter master. Tick "Add it to the quarter master" to approve, or correct the details.', 'quarter');
-        const id = await insert('quarters', {
-          quarter_number: wanted.quarter_number, quarter_type: wanted.quarter_type, colony_name: wanted.colony_name || null,
-          station: profile.station ?? null, pool: String(row.letter_issuer ?? '').toUpperCase() || null, status: 'vacant',
-        });
-        quarter = await first('SELECT * FROM quarters WHERE id = ? FOR UPDATE', [id]);
-        await audit('quarter.create', subject('quarter', id), 'Quarter added to the master while approving a possession slip request', { request: row.id });
-      } else if (quarter.status !== 'vacant') {
+      const quarter = await findMasterQuarter(wanted, { lock: true });
+      if (!quarter) throw new DomainError('This quarter is not in the quarter master. Choose the colony and the quarter number from the list.', 'quarter');
+      if (quarter.status !== 'vacant') {
         if (!opts.override) throw new DomainError(`This quarter is "${quarter.status}" in the quarter master. Confirm that the allotment letter is genuine to approve; the earlier record will be closed.`, 'quarter');
         const open = await first("SELECT reference_no FROM vacation_requests WHERE quarter_id = ? AND status IN ('submitted', 'in_clearance')", [quarter.id]);
         if (open) throw new DomainError(`The vacation request ${open.reference_no} of this quarter is still open. Finish it first.`, 'quarter');
@@ -199,7 +192,7 @@ const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const newCode = () => Array.from(crypto.randomBytes(10), (b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join('');
 
 /** The SSE/Estate signs: slip number, charges and signature are fixed, possession is recorded. */
-export function signRequest(slip, signer, charges, signature) {
+export function signRequest(slip, signer, charges, signature, keys) {
   return transaction(async () => {
     const row = await first('SELECT * FROM possession_slips WHERE id = ? FOR UPDATE', [slip.id]);
     if (row.status !== 'approved') throw new DomainError('Only an approved request can be signed.', 'status');
@@ -216,6 +209,7 @@ export function signRequest(slip, signer, charges, signature) {
         await update('possession_slips', row.id, {
           status: 'signed', slip_no: slipNo, slip_date: todayStr(), charges: JSON.stringify(charges), signed_by: signer.id, signed_at: nowStr(),
           signer_snapshot: JSON.stringify({ name: signer.name, designation: 'SSE/Estate', signature }), verification_code: verification,
+          keys_handed_from: keys.from, keys_handed_on: keys.on,
         });
         break;
       } catch (err) {

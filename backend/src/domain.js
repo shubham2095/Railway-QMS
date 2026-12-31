@@ -75,6 +75,8 @@ export const SERVICE_TYPES = { essential: 'Essential Service', non_essential: 'N
 
 // 'accepted' means allotted (the quarter is given directly, nobody has to accept it) and waiting for possession; 'offered' / 'rejected' only exist on old records
 // The Possession Slip: who issued the allotment letter, and where the request stands
+// who handed the keys of the quarter to the employee (recorded by the SSE/Estate before the possession slip is signed)
+export const KEY_SOURCES = { quarter_section: 'Handed over from the quarter section', iow_office: 'Handed over from the IOW office' };
 export const LETTER_ISSUERS = { dahc: 'DAHC (Delhi Area Allotment Committee)', div: 'Divisional office', med: 'Medical', hq: 'HQ office', rpf: 'RPF' };
 export const POSSESSION_STATUSES = ['submitted', 'approved', 'rejected', 'signed'];
 export const POSSESSION_STATUS_LABELS = { submitted: 'Awaiting SSE/Estate', approved: 'Approved - to be signed', rejected: 'Rejected', signed: 'Signed' };

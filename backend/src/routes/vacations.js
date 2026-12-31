@@ -46,7 +46,7 @@ const createSchema = z
     bill_preparing_authority: reqStr('bill preparing authority', 255),
     pf_account_no: reqStr('P.F. account no.', 25).pipe(z.string().regex(/^[A-Za-z0-9/-]+$/, 'The P.F. account no. may have only letters, digits, / and -.')),
     aadhaar_no: aadhaarField(),
-    igl_noc: optStr('IGL NOC', 100),
+    igl_noc: reqStr('IGL NOC no.', 100),
     postal_address: reqStr('postal address', 500),
   })
   .superRefine((d, ctx) => {

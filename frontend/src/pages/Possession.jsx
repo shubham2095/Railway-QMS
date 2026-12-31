@@ -25,7 +25,7 @@ export default function Possession() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="text-sm text-slate-600">
               {opts.data.can_apply
-                ? 'Apply for the possession slip of a quarter allotted to you — through the system or by a Div / Med / HQ / RPF / DAHC letter.'
+                ? 'Apply for the possession slip of a quarter allotted to you — through the system or by a Div / Med / HQ / RPF letter.'
                 : (opts.data.block ?? `Complete your profile first (missing: ${(opts.data.missing ?? []).join(', ')}).`)}
             </div>
             {opts.data.can_apply

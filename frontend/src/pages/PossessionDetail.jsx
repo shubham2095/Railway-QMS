@@ -10,6 +10,7 @@ import { fmtDate, fmtDateTime, inr, titleCase, todayIso } from '../lib/format.js
 import { useAction, useApi } from '../lib/hooks.js';
 import { LETTER_ISSUER_LABELS, POSSESSION_STATUS_LABELS } from '../lib/possession.js';
 import { useAuth } from '../lib/auth.jsx';
+import QuarterPicker from '../components/QuarterPicker.jsx';
 import SignaturePad from '../components/SignaturePad.jsx';
 
 const STEPS = [['submitted', 'Applied'], ['approved', 'Approved by SSE/Estate'], ['signed', 'Slip signed']];
@@ -38,14 +39,17 @@ export default function PossessionDetail() {
 
   const [reason, setReason] = useState('');
   const [quarter, setQuarter] = useState({ quarter_number: '', colony_name: '', quarter_type: 'III' });
-  const [addQuarter, setAddQuarter] = useState(false);
   const [override, setOverride] = useState(false);
   const [drawn, setDrawn] = useState(null); // the signature drawn on the slip
   const [keysDate, setKeysDate] = useState(todayIso());
+  const [keysFrom, setKeysFrom] = useState('');
   const [charges, setCharges] = useState({ wef: '', rent: '', water: '', lawn: '', change_from: '', sse_ps: '' });
   const d = q.data;
+  const keySources = d?.key_sources ?? {};
   useEffect(() => {
     if (!d) return;
+    if (d.request?.keys_handed_from) setKeysFrom((x) => x || d.request.keys_handed_from);
+    if (d.request?.keys_handed_on) setKeysDate(String(d.request.keys_handed_on).slice(0, 10));
     if (d.quarter) setQuarter({ quarter_number: d.quarter.quarter_number ?? '', colony_name: d.quarter.colony_name ?? '', quarter_type: d.quarter.quarter_type ?? 'III' });
     setCharges((c) => ({
       ...c,
@@ -60,17 +64,30 @@ export default function PossessionDetail() {
     if (res) { flash.success(res.message ?? message); q.reload(); refresh(); }
   };
   const approve = () => done(() => api.post(`/possession-requests/${id}/approve`, {
-    ...(d.request.source === 'letter' ? { quarter } : {}), create_quarter: addQuarter, override,
+    ...(d.request.source === 'letter' ? { quarter } : {}), override,
   }), 'Approved.');
   const reject = () => {
     if (!reason.trim()) { act.run(async () => { throw Object.assign(new Error('Give the reason for rejecting this request.'), { errors: { remarks: ['Give the reason for rejecting this request.'] } }); }); return; }
     if (window.confirm('Reject this request? The employee will be told the reason and can apply again.')) done(() => api.post(`/possession-requests/${id}/reject`, { remarks: reason.trim() }), 'Rejected.');
   };
-  const recordKeys = () => done(() => api.post(`/possession-requests/${id}/keys`, { date: keysDate }), 'Key handover recorded.');
+  const recordKeys = () => done(() => api.post(`/possession-requests/${id}/keys`, { from: keysFrom, date: keysDate }), 'Key handover recorded.');
   const sign = () => {
-    if (window.confirm('Sign the possession slip? Possession will be recorded and the quarter marked occupied.')) done(() => api.post(`/possession-requests/${id}/sign`, { ...charges, ...(drawn ? { signature: drawn } : {}) }), 'Signed.');
+    if (window.confirm('Sign the possession slip? Possession will be recorded and the quarter marked occupied.')) done(() => api.post(`/possession-requests/${id}/sign`, { ...charges, keys_from: keysFrom, keys_on: keysDate, ...(drawn ? { signature: drawn } : {}) }), 'Signed.');
   };
   const setC = (k) => (e) => setCharges((c) => ({ ...c, [k]: e.target.value }));
+  const keyFields = (
+    <>
+      <div>
+        <label className="lbl">Keys handed over from<Required /></label>
+        <div className="space-y-1">
+          {Object.entries(keySources).map(([k, label]) => (
+            <label key={k} className="flex items-center gap-2 text-sm"><input type="radio" name="keys_from" value={k} checked={keysFrom === k} onChange={() => setKeysFrom(k)} />{label}</label>
+          ))}
+        </div>
+      </div>
+      <div><label className="lbl" htmlFor="keys_on">Keys handed to the employee on<Required /></label><input id="keys_on" type="date" className="input" max={todayIso()} value={keysDate} onChange={(ev) => setKeysDate(ev.target.value)} /></div>
+    </>
+  );
   const chargeFields = (
     <>
       <div><label className="lbl">Deductions w.e.f.<Required /></label><input type="date" className="input" value={charges.wef} onChange={setC('wef')} /></div>
@@ -177,15 +194,17 @@ export default function PossessionDetail() {
                 {r.source === 'letter' && (
                   <div className="space-y-3 text-sm">
                     <p className="text-xs text-slate-500">Quarter as written by the employee — correct it if the letter says otherwise.</p>
-                    <div><label className="lbl">Quarter number</label><input className="input" value={quarter.quarter_number} onChange={(ev) => setQuarter((s) => ({ ...s, quarter_number: ev.target.value }))} /></div>
-                    <div><label className="lbl">Colony</label><input className="input" value={quarter.colony_name} onChange={(ev) => setQuarter((s) => ({ ...s, colony_name: ev.target.value }))} /></div>
-                    <div><label className="lbl">Type</label>
-                      <select className="input" value={quarter.quarter_type} onChange={(ev) => setQuarter((s) => ({ ...s, quarter_type: ev.target.value }))}>{QUARTER_TYPES.map((t) => <option key={t} value={t}>{quarterTypeLabel(t)}</option>)}</select></div>
-                    {check && (
+                    <QuarterPicker type={quarter.quarter_type} colony={quarter.colony_name} number={quarter.quarter_number}
+                      onChange={(p) => setQuarter((x) => ({
+                        ...x,
+                        ...('quarter_type' in p ? { quarter_type: p.quarter_type, colony_name: '', quarter_number: '' } : {}),
+                        ...('colony_name' in p ? { colony_name: p.colony_name, quarter_number: '' } : {}),
+                        ...('quarter_number' in p ? { quarter_number: p.quarter_number } : {}),
+                      }))} />
+                    {check?.found && (
                       <div className={`rounded-lg border px-3 py-2 text-xs ${check.ok ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-amber-300 bg-amber-50 text-amber-900'}`}>
                         {check.ok ? <>This quarter is <span className="font-semibold">vacant</span> in the quarter master.</> : check.message}
                         {check.open_vacation && <p className="mt-1 font-semibold">Open vacation request {check.open_vacation}: finish it first.</p>}
-                        {!check.found && <label className="mt-2 flex items-start gap-2"><input type="checkbox" className="mt-0.5" checked={addQuarter} onChange={(ev) => setAddQuarter(ev.target.checked)} /><span>Add it to the quarter master</span></label>}
                         {check.found && !check.ok && !check.open_vacation && <label className="mt-2 flex items-start gap-2"><input type="checkbox" className="mt-0.5" checked={override} onChange={(ev) => setOverride(ev.target.checked)} /><span>The allotment letter is genuine: close the earlier record and approve</span></label>}
                       </div>
                     )}
@@ -209,6 +228,10 @@ export default function PossessionDetail() {
               <Card title="Charges and signature" subtitle="Fill in the deductions, then sign the slip">
                 <div className="space-y-3 text-sm">
                   {chargeFields}
+                  <div className="space-y-3 border-t border-edge pt-3">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Key handover</p>
+                    {keyFields}
+                  </div>
                   <div>
                     <label className="lbl">Your digital signature<Required /></label>
                     <p className="mb-1 text-xs text-slate-500">Sign in the box with the mouse or your finger. It is printed on the slip with your name, the date and time and a verification number.</p>
@@ -216,18 +239,18 @@ export default function PossessionDetail() {
                     {hasSig && !drawn && <p className="mt-2 text-xs text-slate-500">Leave the box empty to use the signature you saved earlier.</p>}
                   </div>
                   <a href={`/api/possession-requests/${id}/pdf?${new URLSearchParams(Object.entries(charges).filter(([, v]) => v !== '')).toString()}`} target="_blank" rel="noreferrer" className="btn-ghost block text-center">Preview the slip (draft)</a>
-                  <button className="btn-primary w-full" disabled={act.busy || (!drawn && !hasSig)} onClick={sign}>Sign the slip</button>
+                  <button className="btn-primary w-full" disabled={act.busy || (!drawn && !hasSig) || !keysFrom || !keysDate} onClick={sign}>Sign the slip</button>
                   <p className="text-xs text-slate-400">Signing issues the slip number, records possession and makes the quarter occupied.</p>
                 </div>
               </Card>
             )}
 
             {canKeys && (
-              <Card title="Key handover" subtitle="SSE/Estate">
+              <Card title="Key handover" subtitle="SSE/Estate - correct the keys entry if needed">
                 <div className="space-y-3 text-sm">
-                  {r.keys_handed_on && <p className="rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800">Keys handed over on <span className="font-semibold">{fmtDate(r.keys_handed_on)}</span>.</p>}
-                  <div><label className="lbl">Keys handed to the employee on</label><input type="date" className="input" max={todayIso()} value={keysDate} onChange={(ev) => setKeysDate(ev.target.value)} /></div>
-                  <button className="btn-primary w-full" disabled={act.busy || !keysDate} onClick={recordKeys}>{r.keys_handed_on ? 'Update the date' : 'Record key handover'}</button>
+                  {r.keys_handed_on && <p className="rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800">Keys handed over on <span className="font-semibold">{fmtDate(r.keys_handed_on)}</span>{r.keys_handed_from_label ? ` · ${r.keys_handed_from_label}` : ''}.</p>}
+                  {keyFields}
+                  <button className="btn-primary w-full" disabled={act.busy || !keysDate || !keysFrom} onClick={recordKeys}>{r.keys_handed_on ? 'Update the date' : 'Record key handover'}</button>
                 </div>
               </Card>
             )}
@@ -235,7 +258,7 @@ export default function PossessionDetail() {
             <Card title="Details">
               <dl className="space-y-3 text-sm">
                 <Dl label="Applied on">{fmtDateTime(r.submitted_at)}</Dl>
-                {r.keys_handed_on && <Dl label="Keys handed over">{fmtDate(r.keys_handed_on)}</Dl>}
+                {r.keys_handed_on && <Dl label="Keys handed over">{fmtDate(r.keys_handed_on)}{r.keys_handed_from_label ? ` · ${r.keys_handed_from_label}` : ''}</Dl>}
                 {r.reviewed_at && <Dl label="Reviewed">{fmtDateTime(r.reviewed_at)}{r.reviewed_by ? ` · ${r.reviewed_by}` : ''}</Dl>}
                 {r.charges && <Dl label="Deductions">{`Rent ${inr(r.charges.rent)} · Water ${inr(r.charges.water)} · Lawn ${inr(r.charges.lawn)} (w.e.f. ${fmtDate(r.charges.wef)})`}</Dl>}
                 {allotment && <Dl label="Allotment"><Link to={`/allotments/${allotment.id}`} className="text-rail hover:underline">{allotment.allotment_order_no}</Link></Dl>}

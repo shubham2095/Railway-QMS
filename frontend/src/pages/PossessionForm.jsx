@@ -4,6 +4,7 @@ import { useHeader } from '../components/Layout.jsx';
 import { Async, Card, ErrorBanner, Required } from '../components/ui.jsx';
 import { api } from '../lib/api.js';
 import { QUARTER_TYPES, quarterTypeLabel } from '../lib/constants.js';
+import QuarterPicker from '../components/QuarterPicker.jsx';
 import { fmtDate, todayIso } from '../lib/format.js';
 import { useAction, useApi } from '../lib/hooks.js';
 import { AADHAAR_MESSAGE, formatAadhaar, isValidAadhaar } from '../lib/validators.js';
@@ -41,7 +42,6 @@ export default function PossessionForm() {
   const navigate = useNavigate();
   const opts = useApi('/possession-requests/options', undefined, { enabled: !editing });
   const detail = useApi(`/possession-requests/${id}`, undefined, { enabled: editing });
-  const colonies = useApi('/colonies');
   const save = useAction();
   const [f, setF] = useState({ ...FORM_FIELDS, ...LETTER_FIELDS });
   const [allotmentId, setAllotmentId] = useState(params.get('allotment') ?? '');
@@ -151,7 +151,7 @@ export default function PossessionForm() {
                   <label className="flex items-start gap-2 rounded-lg border border-edge px-3 py-2.5">
                     <input type="radio" name="which" className="mt-1" checked={!allotmentId} onChange={() => setAllotmentId('')} />
                     <span><span className="font-medium text-ink">My quarter was allotted by a letter</span>
-                      <span className="block text-xs text-slate-500">Divisional, Medical, HQ, RPF or DAHC allotment letter. You attach the letter below.</span></span>
+                      <span className="block text-xs text-slate-500">Divisional, Medical, HQ or RPF allotment letter. You attach the letter below.</span></span>
                   </label>
                 </div>
               </Card>
@@ -162,21 +162,14 @@ export default function PossessionForm() {
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div><label className="lbl">Letter issued by<Required /></label>
                     <select className="input" value={f.letter_issuer} onChange={set('letter_issuer')}>
-                      {Object.entries(o?.letter_issuers ?? { dahc: 'DAHC', div: 'Divisional office', med: 'Medical', hq: 'HQ office', rpf: 'RPF' }).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                      {Object.entries(o?.letter_issuers ?? { div: 'Divisional office', med: 'Medical', hq: 'HQ office', rpf: 'RPF' }).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                     </select></div>
                   <div><label className="lbl">Letter no.<Required /></label><input className="input" required maxLength={100} value={f.letter_no} onChange={set('letter_no')} /></div>
                   <div><label className="lbl">Letter dated<Required /></label><input type="date" className="input" required max={todayIso()} value={f.letter_date} onChange={set('letter_date')} /></div>
                   <div><label className="lbl">Allotment letter (PDF / JPG / PNG, up to 5 MB)<Required />{editing && d.letter_file && <span className="ml-1 font-normal text-slate-400">— attached: {d.letter_file.original_name}</span>}</label>
                     <input type="file" className="input" accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></div>
-                  <div><label className="lbl">Colony<Required /></label>
-                    <select className="input" required value={f.quarter_colony} onChange={set('quarter_colony')}>
-                      <option value="">Select…</option>
-                      {(colonies.data?.data ?? []).map((c) => <option key={c.colony_name} value={c.colony_name}>{c.colony_name}</option>)}
-                      {f.quarter_colony && !(colonies.data?.data ?? []).some((c) => c.colony_name === f.quarter_colony) && <option value={f.quarter_colony}>{f.quarter_colony}</option>}
-                    </select></div>
-                  <div><label className="lbl">Quarter number<Required /></label><input className="input" required maxLength={50} value={f.quarter_number} onChange={set('quarter_number')} /></div>
-                  <div><label className="lbl">Quarter type<Required /></label>
-                    <select className="input" value={f.quarter_type} onChange={set('quarter_type')}>{QUARTER_TYPES.map((t) => <option key={t} value={t}>{quarterTypeLabel(t)}</option>)}</select></div>
+                  <QuarterPicker type={f.quarter_type} colony={f.quarter_colony} number={f.quarter_number}
+                    onChange={(p) => setF((x) => ({ ...x, ...('quarter_type' in p ? { quarter_type: p.quarter_type, quarter_colony: '', quarter_number: '' } : {}), ...('colony_name' in p ? { quarter_colony: p.colony_name, quarter_number: '' } : {}), ...('quarter_number' in p && !('quarter_type' in p) && !('colony_name' in p) ? { quarter_number: p.quarter_number } : {}) }))} />
                 </div>
               </Card>
             )}

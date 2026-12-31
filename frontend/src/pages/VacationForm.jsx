@@ -178,7 +178,7 @@ export default function VacationForm() {
                 <Fixed label="10. HRMS ID">{employee.hrms_id}</Fixed>
                 <Fixed label="7. Mobile no.">{employee.mobile}</Fixed>
                 <Fixed label="Email id">{employee.email}</Fixed>
-                <div className="sm:col-span-2"><label className="lbl" htmlFor="igl_noc">8. NOC from Indraprastha Gas Limited (IGL)<span className="font-normal text-slate-400"> (NOC no., if your quarter had a gas connection)</span></label><input id="igl_noc" className="input" maxLength={100} value={f.igl_noc} onChange={set('igl_noc')} /></div>
+                <div className="sm:col-span-2"><label className="lbl" htmlFor="igl_noc">8. NOC from Indraprastha Gas Limited (IGL) - NOC no.<Required /></label><input id="igl_noc" className="input" required maxLength={100} value={f.igl_noc} onChange={set('igl_noc')} /></div>
                 <div className="sm:col-span-2"><label className="lbl" htmlFor="postal_address">9. Postal address<Required /></label><textarea id="postal_address" rows="2" className="input" required maxLength={500} value={f.postal_address} onChange={set('postal_address')} /></div>
               </div>
             </Card>

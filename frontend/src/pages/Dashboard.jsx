@@ -199,7 +199,7 @@ export default function Dashboard() {
                   ))}
                   {canApply && d.has_profile && (
                     <Link to="/possession/new" className="mt-3 block rounded-lg border border-dashed border-edge px-3 py-2 text-xs text-slate-500 hover:bg-canvas">
-                      Already allotted a quarter by a letter (Div / Med / HQ / RPF / DAHC)? <span className="font-semibold text-rail">Apply for the possession slip →</span>
+                      Already allotted a quarter by a letter (Div / Med / HQ / RPF)? <span className="font-semibold text-rail">Apply for the possession slip →</span>
                     </Link>
                   )}
                   {!d.has_profile && !hasRole('officer') && (

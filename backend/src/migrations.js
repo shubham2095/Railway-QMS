@@ -440,6 +440,7 @@ const MIGRATIONS = [
   addColumn('possession_slips', 'signed_at', 'DATETIME NULL AFTER signed_by'),
   addColumn('possession_slips', 'signer_snapshot', 'MEDIUMTEXT NULL AFTER signed_at'),
   addColumn('possession_slips', 'keys_handed_on', 'DATE NULL'),
+  addColumn('possession_slips', 'keys_handed_from', 'VARCHAR(20) NULL'),
   addColumn('possession_slips', 'verification_code', 'VARCHAR(20) NULL AFTER signer_snapshot'),
   {
     // forms filled before the SSE/Estate review existed: tied to their owner, and a taken possession counts as done

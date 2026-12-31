@@ -93,7 +93,7 @@ const vacationForm = (over = {}) => ({
   trigger: 'transfer', requested_vacation_date: '2030-01-01', reason: 'Transferred',
   allotted_on_account_of: 'Regular allotment', no_unauthorized_construction: true, transfer_status: 'never',
   office_address: 'DRM Office, State Entry Road, New Delhi', bill_unit_no: 'BU-101', bill_preparing_authority: 'SSE/Pers/NDLS',
-  pf_account_no: 'PF1234567', aadhaar_no: '234567890124', postal_address: '12 Railway Colony, New Delhi 110001', ...over,
+  pf_account_no: 'PF1234567', aadhaar_no: '234567890124', igl_noc: 'IGL/NOC/2030/77', postal_address: '12 Railway Colony, New Delhi 110001', ...over,
 });
 /** the Inventory Form of the inspection: every fitting in good condition */
 const inventoryOk = () => ({ items: INVENTORY_ITEMS.map((name) => ({ name, quantity: 1, condition: 'good' })), all_complete: true, damage_charges: 0 });
@@ -121,7 +121,7 @@ const toForm = (obj, file) => {
   if (file) f.append('letter', new Blob(['%PDF-1.1 allotment letter'], { type: 'application/pdf' }), file);
   return f;
 };
-const CHARGES = { wef: '2029-11-01', rent: 1250, water: 80, lawn: 40, change_from: 'Q-55, Railway Colony B', sse_ps: 'Delhi' };
+const CHARGES = { wef: '2029-11-01', rent: 1250, water: 80, lawn: 40, change_from: 'Q-55, Railway Colony B', sse_ps: 'Delhi', keys_from: 'quarter_section', keys_on: new Date().toISOString().slice(0, 10) };
 /** the whole way to a signed slip for a quarter that the system allotted: ask -> approve -> sign. Returns the request id. */
 async function possessionViaSlip(who, allotmentId, over = {}) {
   const asked = await who.form('/api/possession-requests', toForm({ allotment_id: allotmentId, ...slipBody(over) }));
@@ -915,6 +915,11 @@ describe('allotment -> occupancy -> vacation -> clearance (the full chain)', () 
     assert.equal((await as.estate.put('/api/signature', { image: 'data:image/png;base64,AAAA' })).status, 422, 'a real PNG only');
     assert.equal((await as.estate.put('/api/signature', { image: PNG_1PX })).status, 200);
     assert.equal((await as.employee.put('/api/signature', { image: PNG_1PX })).status, 403, 'only the SSE/Estate has a signature');
+    for (const [over, field] of [[{ keys_from: undefined }, 'keys_from'], [{ keys_from: 'nobody' }, 'keys_from'], [{ keys_on: undefined }, 'keys_on'], [{ keys_on: '2999-01-01' }, 'keys_on']]) {
+      const r = await as.estate.post(`${url}/${id}/sign`, { ...CHARGES, signature: PNG_1PX, ...over });
+      assert.equal(r.status, 422, `keys: ${JSON.stringify(over)}`);
+      assert.ok(r.json.errors?.[field], `error on ${field}`);
+    }
     const noCharges = await as.estate.post(`${url}/${id}/sign`, { ...CHARGES, rent: '' });
     assert.equal(noCharges.status, 422);
     assert.ok(noCharges.json.errors.rent);
@@ -984,7 +989,7 @@ describe('allotment -> occupancy -> vacation -> clearance (the full chain)', () 
       assert.ok(r.json.errors[field], `${field}: ${why}`);
     };
     await bad({ no_unauthorized_construction: false }, 'no_unauthorized_construction', 'the certificate must be ticked');
-    for (const f of ['allotted_on_account_of', 'office_address', 'bill_unit_no', 'bill_preparing_authority', 'pf_account_no', 'aadhaar_no', 'postal_address']) await bad({ [f]: '' }, f, `${f} is required`);
+    for (const f of ['allotted_on_account_of', 'office_address', 'bill_unit_no', 'bill_preparing_authority', 'pf_account_no', 'aadhaar_no', 'igl_noc', 'postal_address']) await bad({ [f]: '' }, f, `${f} is required`);
     for (const a of ['123', '234567890123', '034567890124', '999999999999', 'abcdefghijkl']) await bad({ aadhaar_no: a }, 'aadhaar_no', `Aadhaar "${a}" is not valid`);
     await bad({ pf_account_no: 'PF 12#' }, 'pf_account_no', 'tidy P.F. number');
     await bad({ transfer_status: 'maybe' }, 'transfer_status', 'never / transferred');
@@ -2466,7 +2471,7 @@ describe('possession slip for a quarter allotted outside the system (letter of D
     await pool.query("UPDATE possession_slips SET status = 'signed' WHERE status IN ('submitted', 'approved')");
     const opts = (await as.employee2.get(`${url}/options`)).json;
     assert.equal(opts.can_apply, true, JSON.stringify(opts));
-    assert.deepEqual(Object.keys(opts.letter_issuers), ['dahc', 'div', 'med', 'hq', 'rpf']);
+    assert.deepEqual(Object.keys(opts.letter_issuers), ['div', 'med', 'hq', 'rpf'], 'DAHC is not a letter the employee can pick');
 
     assert.equal((await as.employee2.form(url, toForm(letterBody()))).status, 422, 'the letter is attached');
     const noNo = await as.employee2.form(url, toForm(letterBody({ letter_no: '' }), 'letter.pdf'));
@@ -2502,11 +2507,13 @@ describe('possession slip for a quarter allotted outside the system (letter of D
     assert.equal(refused.status, 422);
     assert.match(refused.json.message, /not in the quarter master/);
     assert.equal((await pool.query("SELECT COUNT(*) AS n FROM allotments WHERE remarks LIKE '%HQ/EST/77/2030%'"))[0][0].n, 0, 'nothing was allotted');
-    const ok = await as.estate.post(`${url}/${first}/approve`, { create_quarter: true });
+    // the SSE/Estate cannot add the quarter to the master any more (an old "create_quarter" flag does nothing); the super admin adds it
+    assert.equal((await as.estate.post(`${url}/${first}/approve`, { create_quarter: true })).status, 422);
+    assert.equal((await as.admin.post('/api/quarters', { quarter_number: 'LTR-1', quarter_type: 'III', colony_name: 'Railway Colony A', station: 'NDLS', status: 'vacant', pool: 'HQ' })).status, 201);
+    const ok = await as.estate.post(`${url}/${first}/approve`, {});
     assert.equal(ok.status, 200, ok.text);
     const [[mq]] = await pool.query("SELECT * FROM quarters WHERE quarter_number = 'LTR-1'");
     assert.equal(mq.status, 'allotted');
-    assert.equal(mq.pool, 'HQ');
     const d2 = (await as.estate.get(`${url}/${first}`)).json;
     assert.equal(d2.request.status, 'approved');
     assert.equal(d2.allotment.status, 'accepted');
@@ -2793,16 +2800,20 @@ describe('key handover (SSE/Estate gives the keys to the employee)', () => {
     assert.ok(signed.length > 0);
     const id = signed[0].id;
     assert.equal((await emp.post(`/api/possession-requests/${id}/keys`, { date: todayStr() })).status, 403, 'only the SSE/Estate');
-    assert.equal((await est.post(`/api/possession-requests/${id}/keys`, { date: '2999-01-01' })).status, 422, 'not in the future');
-    assert.equal((await est.post(`/api/possession-requests/${id}/keys`, {})).status, 422, 'a date is needed');
-    const ok = await est.post(`/api/possession-requests/${id}/keys`, { date: todayStr() });
+    assert.equal((await est.post(`/api/possession-requests/${id}/keys`, { from: 'iow_office', date: '2999-01-01' })).status, 422, 'not in the future');
+    assert.equal((await est.post(`/api/possession-requests/${id}/keys`, { from: 'iow_office' })).status, 422, 'a date is needed');
+    assert.equal((await est.post(`/api/possession-requests/${id}/keys`, { date: todayStr() })).status, 422, 'who handed them over is needed');
+    assert.equal((await est.get(`/api/possession-requests/${id}`)).json.request.keys_handed_from, 'quarter_section', 'recorded when the slip was signed');
+    const ok = await est.post(`/api/possession-requests/${id}/keys`, { from: 'iow_office', date: todayStr() });
     assert.equal(ok.status, 200, ok.text);
     const detail = (await est.get(`/api/possession-requests/${id}`)).json;
     assert.equal(detail.request.keys_handed_on, todayStr());
+    assert.equal(detail.request.keys_handed_from, 'iow_office');
+    assert.equal(detail.request.keys_handed_from_label, 'Handed over from the IOW office');
     assert.equal(detail.can_record_keys, true);
     assert.equal((await emp.get(`/api/possession-requests/${id}`)).json.request.keys_handed_on, todayStr(), 'the employee sees the date');
     // not before the slip is signed
     const waiting = (await est.get('/api/possession-requests?status=submitted&per_page=50')).json.data[0] ?? (await est.get('/api/possession-requests?status=approved&per_page=50')).json.data[0];
-    if (waiting) assert.equal((await est.post(`/api/possession-requests/${waiting.id}/keys`, { date: todayStr() })).status, 422);
+    if (waiting) assert.equal((await est.post(`/api/possession-requests/${waiting.id}/keys`, { from: 'iow_office', date: todayStr() })).status, 422);
   });
 });

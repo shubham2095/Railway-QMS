@@ -4,7 +4,7 @@ import path from 'node:path';
 import { Router } from 'express';
 import { z } from 'zod';
 import { find, first, insert, query, update } from '../db.js';
-import { LETTER_ISSUERS, POSSESSION_STATUSES, QUARTER_TYPES } from '../domain.js';
+import { KEY_SOURCES, LETTER_ISSUERS, POSSESSION_STATUSES, QUARTER_TYPES } from '../domain.js';
 import { requireApplicant, requireOwnPermission } from '../middleware/auth.js';
 import { audit, subject } from '../services/audit.js';
 import { buildPossessionPdf } from '../services/formPdfs.js';
@@ -50,8 +50,10 @@ const formShape = {
   sub_incharge_name: optStr('name of the sub-ordinate incharge', 255),
   undertaking_accepted: bool,
 };
+// the employee picks who issued the letter: Divisional, Medical, HQ or RPF (DAHC slips are the ones allotted through this system)
+const LETTER_SOURCES = Object.fromEntries(Object.entries(LETTER_ISSUERS).filter(([k]) => k !== 'dahc'));
 const letterShape = {
-  letter_issuer: reqEnum('allotment letter issued by', Object.keys(LETTER_ISSUERS)),
+  letter_issuer: reqEnum('allotment letter issued by', Object.keys(LETTER_SOURCES)),
   letter_no: reqStr('allotment letter no.', 100),
   letter_date: reqDate('allotment letter date'),
   quarter_colony: reqStr('colony', 255),
@@ -79,9 +81,16 @@ const chargesSchema = z.object({
   sse_ps: optStr('SSE/PS', 255),
 });
 
+// the keys of the quarter: who handed them over and on which day (required before the slip is signed)
+const keysShape = {
+  keys_from: reqEnum('who handed over the keys', Object.keys(KEY_SOURCES)),
+  keys_on: reqDate('date the keys were handed over'),
+};
+const keysDateCheck = (date) => { if (date > todayStr()) throw new DomainError('The keys cannot be handed over on a future date.', 'keys_on'); };
+const signSchema = chargesSchema.extend(keysShape);
+
 const approveSchema = z.object({
   quarter: z.object({ quarter_number: reqStr('quarter number', 50), colony_name: z.string().trim().max(255).optional().default(''), quarter_type: reqEnum('quarter type', QUARTER_TYPES) }).optional(),
-  create_quarter: bool,
   override: bool,
 });
 
@@ -148,7 +157,7 @@ router.get('/options', async (req, res) => {
     requests,
     employee: possession.employeeSnapshot(profile, req.user),
     previous: await previousDetails(profile.id),
-    letter_issuers: LETTER_ISSUERS,
+    letter_issuers: LETTER_SOURCES,
   });
 });
 
@@ -248,7 +257,7 @@ router.get('/:id', async (req, res) => {
     request: {
       id: s.id, status: s.status, source: s.source, submitted_at: s.submitted_at, reject_reason: s.reject_reason, reviewed_at: s.reviewed_at, reviewed_by: reviewer?.name ?? null,
       letter_issuer: s.letter_issuer, letter_no: s.letter_no, letter_date: s.letter_date,
-      slip_no: s.slip_no, slip_date: s.slip_date, signed_at: s.signed_at, keys_handed_on: s.keys_handed_on, signed_by: signer?.name ?? null, verification_code: s.verification_code,
+      slip_no: s.slip_no, slip_date: s.slip_date, signed_at: s.signed_at, keys_handed_on: s.keys_handed_on, keys_handed_from: s.keys_handed_from, keys_handed_from_label: KEY_SOURCES[s.keys_handed_from] ?? null, signed_by: signer?.name ?? null, verification_code: s.verification_code,
       charges: parseJson(s.charges),
     },
     form: { ...data, letter_issuer: s.letter_issuer, letter_no: s.letter_no, letter_date: s.letter_date },
@@ -264,6 +273,7 @@ router.get('/:id', async (req, res) => {
     can_review: canReview && s.status === 'submitted',
     can_sign: canReview && s.status === 'approved',
     can_record_keys: canReview && s.status === 'signed',
+    key_sources: KEY_SOURCES,
     has_signature: !!myStored,
     pdf_available: s.status === 'signed' || (canReview && ['approved'].includes(s.status)),
   });
@@ -296,11 +306,11 @@ router.post('/:id/resubmit', upload.single('letter'), async (req, res) => {
   }
 });
 
-// POST /api/possession-requests/:id/approve   { quarter?, create_quarter?, override? }  - SSE/Estate
+// POST /api/possession-requests/:id/approve   { quarter?, override? }  - SSE/Estate
 router.post('/:id/approve', requireOwnPermission('possession.review'), async (req, res) => {
   const s = await loadSlip(req.params.id);
   const body = validate(approveSchema, req.body ?? {});
-  const approved = await possession.approveRequest(s, req.user, { quarter: body.quarter, create_quarter: body.create_quarter, override: body.override });
+  const approved = await possession.approveRequest(s, req.user, { quarter: body.quarter, override: body.override });
   res.json({ message: 'Approved. Fill in the charges and sign the slip.', id: approved.id });
 });
 
@@ -312,27 +322,28 @@ router.post('/:id/reject', requireOwnPermission('possession.review'), async (req
   res.json({ message: 'Rejected. The employee has been told the reason and can apply again.' });
 });
 
-// POST /api/possession-requests/:id/sign   { wef, rent, water, lawn, change_from?, sse_ps? }  - SSE/Estate
+// POST /api/possession-requests/:id/sign   { wef, rent, water, lawn, change_from?, sse_ps?, keys_from, keys_on, signature? }  - SSE/Estate
 router.post('/:id/sign', requireOwnPermission('possession.review'), async (req, res) => {
   const s = await loadSlip(req.params.id);
-  const charges = validate(chargesSchema, req.body);
+  const { keys_from, keys_on, ...charges } = validate(signSchema, req.body);
+  keysDateCheck(keys_on);
   // the SSE/Estate signs on the slip with the mouse / finger (the drawn signature); without one the saved signature is used
   let image = req.body?.signature ? validSignaturePng(req.body.signature, 'signature') : null;
   if (!image) image = (await first('SELECT image FROM user_signatures WHERE user_id = ?', [req.user.id]))?.image ?? null;
   if (!image) throw new DomainError('Draw your signature in the box with the mouse first.', 'signature');
-  const signed = await possession.signRequest(s, req.user, charges, image);
+  const signed = await possession.signRequest(s, req.user, charges, image, { from: keys_from, on: keys_on });
   res.json({ message: `Slip ${signed.slip_no} signed. Possession recorded.`, slip_no: signed.slip_no });
 });
 
-// POST /api/possession-requests/:id/keys   { date }  - SSE/Estate records the day the keys of the quarter were handed to the employee (after signing)
+// POST /api/possession-requests/:id/keys   { from, date }  - SSE/Estate corrects who handed over the keys / the day (the first entry is made when the slip is signed)
 router.post('/:id/keys', requireOwnPermission('possession.review'), async (req, res) => {
   const s = await loadSlip(req.params.id);
   if (s.status !== 'signed') throw new DomainError('Record the key handover after the slip is signed.', 'status');
-  const { date } = validate(z.object({ date: reqDate('date the keys were handed over') }), req.body);
-  if (date > todayStr()) throw new DomainError('The keys cannot be handed over on a future date.', 'date');
-  await update('possession_slips', s.id, { keys_handed_on: date });
-  await audit('possession.keys', subject('possession_slip', s.id), `Keys handed to the employee on ${date}`);
-  res.json({ message: 'Key handover recorded.', keys_handed_on: date });
+  const { from, date } = validate(z.object({ from: reqEnum('who handed over the keys', Object.keys(KEY_SOURCES)), date: reqDate('date the keys were handed over') }), req.body);
+  keysDateCheck(date);
+  await update('possession_slips', s.id, { keys_handed_on: date, keys_handed_from: from });
+  await audit('possession.keys', subject('possession_slip', s.id), `Keys handed to the employee on ${date} (${KEY_SOURCES[from]})`);
+  res.json({ message: 'Key handover recorded.', keys_handed_on: date, keys_handed_from: from });
 });
 
 /** The unsigned preview shows the charges the SSE/Estate has typed so far (they are only saved when the slip is signed). */

@@ -328,6 +328,7 @@ CREATE TABLE possession_slips (
   slip_date           DATE NULL,
   signed_by           BIGINT UNSIGNED NULL,
   signed_at           DATETIME NULL,
+  keys_handed_from    VARCHAR(20) NULL,                   -- quarter_section | iow_office (who handed the keys over)
   keys_handed_on      DATE NULL,                          -- the day the SSE/Estate handed the keys of the quarter to the employee
   signer_snapshot     MEDIUMTEXT NULL,                   -- JSON: name, designation and signature image of the signer at the time of signing
   verification_code   VARCHAR(20) NULL,

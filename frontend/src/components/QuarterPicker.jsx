@@ -22,13 +22,17 @@ export default function QuarterPicker({ type, colony, number, onChange }) {
           <option value="">Select…</option>
           {colonyList.map((c) => <option key={c.colony_name} value={c.colony_name}>{c.colony_name}</option>)}
           {colony && !colonyList.some((c) => c.colony_name === colony) && <option value={colony}>{colony}</option>}
-        </select></div>
+        </select>
+        {type && !colonies.loading && colonyList.length === 0 && <p className="mt-1 text-xs text-rose-700">No colony of this type is in the quarter master yet. Please tell the Super Admin to load the quarter master.</p>}
+      </div>
       <div><label className="lbl">Quarter number<Required /></label>
         <select className="input" required disabled={!colony} value={number} onChange={(e) => onChange({ quarter_number: e.target.value })}>
           <option value="">{colony ? 'Select…' : 'Select the colony first'}</option>
           {numberList.map((n) => <option key={n} value={n}>{n}</option>)}
           {number && !numberList.includes(number) && <option value={number}>{number}</option>}
-        </select></div>
+        </select>
+        {colony && !quarters.loading && numberList.length === 0 && <p className="mt-1 text-xs text-rose-700">No quarter number of this colony and type is in the quarter master. Please tell the Super Admin to load the quarter master.</p>}
+      </div>
     </>
   );
 }

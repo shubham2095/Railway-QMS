@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RQMS - Pure software ka flow</title>
+<style>
+  :root {
+    --ink: #1b2a41; --muted: #5b6b82; --line: #c9d3e0; --bg: #f3f6fa; --card: #ffffff;
+    --blue: #1f5fbf; --blue-bg: #e4eefc;
+    --green: #1a7f4b; --green-bg: #e2f5ea;
+    --amber: #a8620a; --amber-bg: #fdf0d9;
+    --red: #b3261e; --red-bg: #fbe4e2;
+    --violet: #6a3fb5; --violet-bg: #efe8fb;
+    --teal: #0f7a85; --teal-bg: #ddf3f5;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; background: var(--bg); color: var(--ink); line-height: 1.45; }
+  header { background: var(--ink); color: #fff; padding: 28px 24px 24px; }
+  header h1 { margin: 0 0 6px; font-size: 26px; }
+  header p { margin: 0; color: #c9d6ea; max-width: 900px; }
+  main { max-width: 1180px; margin: 0 auto; padding: 8px 20px 60px; }
+  section { margin-top: 34px; }
+  h2 { font-size: 20px; margin: 0 0 4px; }
+  h2 span.n { display: inline-block; background: var(--ink); color: #fff; border-radius: 50%; width: 28px; height: 28px; text-align: center; line-height: 28px; font-size: 15px; margin-right: 8px; }
+  .sub { color: var(--muted); margin: 0 0 14px; font-size: 14px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 13px; color: var(--muted); margin: 10px 0 0; }
+  .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+
+  /* boxes */
+  .box { border: 2px solid var(--line); background: var(--card); border-radius: 10px; padding: 10px 12px; font-size: 14px; }
+  .box b { display: block; font-size: 14px; margin-bottom: 2px; }
+  .box small { display: block; color: var(--muted); font-size: 12.5px; }
+  .blue { border-color: var(--blue); background: var(--blue-bg); }
+  .green { border-color: var(--green); background: var(--green-bg); }
+  .amber { border-color: var(--amber); background: var(--amber-bg); }
+  .red { border-color: var(--red); background: var(--red-bg); }
+  .violet { border-color: var(--violet); background: var(--violet-bg); }
+  .teal { border-color: var(--teal); background: var(--teal-bg); }
+
+  /* architecture */
+  .arch { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; }
+  .arch .box { flex: 1 1 200px; margin: 6px 0; }
+  .arch .arr { flex: 0 0 34px; display: flex; align-items: center; justify-content: center; font-size: 22px; color: var(--muted); }
+  .arch-extra { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-top: 8px; }
+
+  /* roles */
+  .roles { display: grid; grid-template-columns: repeat(auto-fit, minmax(255px, 1fr)); gap: 12px; }
+  .roles .box ul { margin: 6px 0 0; padding-left: 18px; font-size: 13px; }
+  .roles .box h3 { margin: 0; font-size: 15px; }
+  .roles .tag { font-size: 11.5px; color: var(--muted); }
+
+  /* flows: vertical steps with arrows */
+  .flow { display: flex; flex-direction: column; align-items: stretch; max-width: 760px; }
+  .flow .step { position: relative; }
+  .flow .step + .step { margin-top: 26px; }
+  .flow .step + .step::before { content: "\2193"; position: absolute; left: 50%; top: -24px; transform: translateX(-50%); font-size: 20px; color: var(--muted); }
+  .who { display: inline-block; font-size: 11.5px; font-weight: 600; padding: 1px 8px; border-radius: 10px; background: #fff; border: 1px solid currentColor; margin-bottom: 4px; }
+  .who.blue { color: var(--blue); } .who.green { color: var(--green); } .who.amber { color: var(--amber); } .who.red { color: var(--red); } .who.violet { color: var(--violet); } .who.teal { color: var(--teal); }
+  .branch { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; }
+  @media (max-width: 640px) { .branch { grid-template-columns: 1fr; } }
+  .big { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 26px 28px; align-items: start; }
+
+  /* main journey (horizontal strip) */
+  .journey { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 22px 18px; counter-reset: j; }
+  .journey .box { position: relative; text-align: center; padding-top: 18px; }
+  .journey .box::before { counter-increment: j; content: counter(j); position: absolute; top: -12px; left: 50%; transform: translateX(-50%); background: var(--ink); color: #fff; border-radius: 50%; width: 24px; height: 24px; line-height: 24px; font-size: 13px; font-weight: 700; }
+  .journey .box::after { content: "\2192"; position: absolute; right: -16px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 18px; }
+  .journey .box:last-child::after { content: ""; }
+
+  /* feature grid */
+  .feat { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 12px; }
+  .feat .box h3 { margin: 0 0 4px; font-size: 15px; }
+  .feat .box ul { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
+  .feat .box li { margin: 2px 0; }
+
+  .note { background: #fff; border-left: 5px solid var(--amber); padding: 10px 14px; border-radius: 6px; font-size: 14px; margin-top: 10px; }
+  table { border-collapse: collapse; width: 100%; background: #fff; border-radius: 8px; overflow: hidden; font-size: 13.5px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: var(--ink); color: #fff; font-weight: 600; }
+  .ok { color: var(--green); font-weight: 600; }
+  .todo { color: var(--amber); font-weight: 600; }
+  footer { text-align: center; color: var(--muted); font-size: 12.5px; padding: 20px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>RQMS &mdash; Railway Quarter Management System (Delhi Division)</h1>
+  <p>Ek jagah par pure software ka flow: kaun use karta hai, kya kya features hain, aur ek employee ka kaam shuru se aakhir tak kaise chalta hai. Upar se neeche padhte jao.</p>
+</header>
+
+<main>
+
+<!-- 1 -->
+<section>
+  <h2><span class="n">1</span>Software kis cheez se bana hai (badi tasveer)</h2>
+  <p class="sub">Employee ya officer browser me website kholta hai. Website database se baat karti hai. Sab kaam ka record yahin jaata hai.</p>
+  <div class="arch">
+    <div class="box blue"><b>Browser (rqms.pizi.in)</b><small>Employee, clerk, SSE, Sr. DEN apne login se kaam karte hain. Mobile par bhi chalta hai.</small></div>
+    <div class="arr">&rarr;</div>
+    <div class="box violet"><b>Website (React)</b><small>Saare pages: form, list, dashboard, PDF dekhna, Excel download.</small></div>
+    <div class="arr">&rarr;</div>
+    <div class="box teal"><b>Server (Node.js + Express)</b><small>Saare niyam yahin hain: kaun kya kar sakta hai, priority, allotment, signature, notification.</small></div>
+    <div class="arr">&rarr;</div>
+    <div class="box green"><b>Database (MySQL)</b><small>Employees, quarters, applications, allotments, slips, vacations, audit record.</small></div>
+  </div>
+  <div class="arch-extra">
+    <div class="box amber"><b>Files</b><small>Allotment letter, documents, signature image server ke storage me rakhe jaate hain.</small></div>
+    <div class="box amber"><b>SMS aur Email</b><small>OTP, notification aur password reset ka code. SMS ke liye Jio DLT template baad me lagega.</small></div>
+    <div class="box amber"><b>PDF aur Excel</b><small>Possession slip, vacation form, certificates PDF me. Lists, DAHC aur pendency Excel me.</small></div>
+    <div class="box amber"><b>Audit trail</b><small>Har bada kaam (approve, sign, key handover) kisne kab kiya, ye likha jaata hai.</small></div>
+  </div>
+</section>
+
+<!-- 2 -->
+<section>
+  <h2><span class="n">2</span>Kaun kaun use karta hai (Roles)</h2>
+  <p class="sub">Har role ko sirf apna kaam dikhta hai. Ek role dusre ka kaam nahi kar sakta. Super admin bhi SSE/Estate ka sign nahi kar sakta.</p>
+  <div class="roles">
+    <div class="box blue"><h3>Employee</h3><div class="tag">Railway karmchari / Gazetted officer</div>
+      <ul><li>Account banata hai, profile bharta hai</li><li>Quarter ke liye apply karta hai (4 tarah ki request)</li><li>Possession slip aur vacation ke form bharta hai</li><li>Apni profile me signed slip dekhta/download karta hai</li></ul></div>
+    <div class="box amber"><h3>Quarter Clerk</h3><div class="tag">Ch. OS / OS / Sr. Clerk / Clerk</div>
+      <ul><li>Applications check karke aage bhejta hai</li><li>Priority, unpopular, change, alternate request dekhta hai</li><li>Quarter master me list/filter dekhta hai</li></ul></div>
+    <div class="box green"><h3>Super Admin (Sr. DEN Estate)</h3><div class="tag">Sabse upar ka adhikari</div>
+      <ul><li>Applications approve/reject karta hai (approve = quarter allot)</li><li>DAHC meeting ki list Excel me nikalta hai</li><li>Pendency page: kaun sa kaam kitne din se atka hai (15+ din highlight)</li><li>Users, quarters, reports, audit trail</li></ul></div>
+    <div class="box violet"><h3>SSE/Estate</h3><div class="tag">Estate section ka incharge</div>
+      <ul><li>Possession slip request approve/reject karta hai</li><li>Rent, water, lawn aur chabi ki detail bharta hai</li><li>Slip par mouse se digital sign karta hai</li><li>Vacation ka aakhri step: form sign aur chabi receive</li></ul></div>
+    <div class="box teal"><h3>SSE/Works</h3><div class="tag">Quarter ki inspection</div>
+      <ul><li>Vacation ke time quarter dekhta hai</li><li>Inventory Form (31 items) bharta hai</li></ul></div>
+    <div class="box red"><h3>SSE/Power</h3><div class="tag">Bijli ka hisaab</div>
+      <ul><li>Aakhri meter reading aur bill likhta hai</li></ul></div>
+  </div>
+</section>
+
+<!-- 3 -->
+<section>
+  <h2><span class="n">3</span>Ek employee ka poora safar (mukhya flow)</h2>
+  <p class="sub">Account se lekar quarter khaali karne tak. Neeche ke section 4, 5, 6 me is safar ke bade hisse alag se detail me dikhaye hain.</p>
+  <div class="journey">
+    <div class="box blue"><b>Account banao</b><small>Naam, email, phone, password</small></div>
+    <div class="box blue"><b>Profile bharo</b><small>Service, posting, pay, quarter ki detail. Isse pehle aage kuch nahi khulta.</small></div>
+    <div class="box blue"><b>Apply karo</b><small>4 option me se ek (section 4)</small></div>
+    <div class="box amber"><b>Clerk check kare</b><small>Detail theek hai to aage bheje</small></div>
+    <div class="box green"><b>Super Admin approve</b><small>Approve = quarter allot ho jaata hai</small></div>
+    <div class="box violet"><b>Possession slip</b><small>SSE/Estate approve + sign (section 5)</small></div>
+    <div class="box blue"><b>Quarter me raho</b><small>Slip profile me, quarter "Occupied"</small></div>
+    <div class="box teal"><b>Vacation</b><small>Transfer / retirement par quarter khaali (section 6)</small></div>
+    <div class="box green"><b>Certificates</b><small>No-Due, NOC, Handover PDF</small></div>
+  </div>
+  <div class="legend">
+    <span><i style="background:var(--blue)"></i>Employee ka kaam</span>
+    <span><i style="background:var(--amber)"></i>Clerk</span>
+    <span><i style="background:var(--green)"></i>Super Admin</span>
+    <span><i style="background:var(--violet)"></i>SSE/Estate</span>
+    <span><i style="background:var(--teal)"></i>SSE/Works</span>
+    <span><i style="background:var(--red)"></i>SSE/Power</span>
+  </div>
+</section>
+
+<!-- 4 -->
+<section>
+  <h2><span class="n">4</span>Quarter ke liye apply karna (4 tarah ki request)</h2>
+  <p class="sub">Apply form ke upar ek dropdown hai. Option 1 sabko dikhta hai. Option 2, 3, 4 sirf unko dikhte hain jo pehle se sarkari quarter me rehte hain.</p>
+  <div class="big">
+    <div class="flow">
+      <div class="step box blue"><span class="who blue">Employee</span><b>Dropdown me request ka prakar chuno</b>
+        <div class="branch">
+          <div class="box"><b>1. Popular</b><small>Type I, II, III, IV. Sabko dikhta hai (private rent wale ko bhi).</small></div>
+          <div class="box"><b>2. Unpopular</b><small>Type I-IV, kam pasand ke quarter. Sirf sarkari quarter wale ko.</small></div>
+          <div class="box"><b>3. Change</b><small>Same type me badlav, sirf condemnation (quarter kharab ho gaya) ya medical wajah se. Certificate chahiye.</small></div>
+          <div class="box"><b>4. Alternate</b><small>Administrative wajah se, jaise quarter construction / redevelopment me ho.</small></div>
+        </div></div>
+      <div class="step box blue"><span class="who blue">Employee</span><b>Colony ki 1 se 5 tak pasand chunta hai</b><small>Colony list quarter master se aati hai.</small></div>
+      <div class="step box amber"><span class="who amber">Clerk</span><b>Check karta hai</b><small>Approval queue me har prakar ki alag line (Popular / Unpopular / Change / Alternate).</small></div>
+      <div class="step box green"><span class="who green">Super Admin</span><b>Approve ya Reject</b>
+        <small>Approve hote hi priority ke hisaab se khaali quarter allot hota hai: pehli pasand ki colony, na ho to doosri, teesri...</small>
+        <div class="branch"><div class="box green"><b>Approve</b><small>Allotment order bana, employee ko notification</small></div><div class="box red"><b>Reject</b><small>Wajah likhi jaati hai, employee ko dikhti hai</small></div></div></div>
+    </div>
+    <div>
+      <div class="box teal"><b>Is flow se ye lists milti hain (client ki zarurat)</b>
+        <ul style="margin:6px 0 0;padding-left:18px;font-size:13px">
+          <li><b style="display:inline">Vacant list</b> hamesha ready: type, colony, kab se khaali. Excel me bhi.</li>
+          <li><b style="display:inline">DAHC meeting list</b>: ek Excel jisme har prakar ki request ki alag sheet, gazetted line aur khaali quarters.</li>
+          <li><b style="display:inline">Priority aur waiting list</b>: points ke hisaab se rank.</li>
+        </ul></div>
+      <div class="note"><b>Abhi band rakha gaya:</b> "1 ya 2 saal se khaali quarter popular se unpopular ban jaaye" wala timer niyam. Client ne kaha ki abhi iski zarurat nahi.</div>
+    </div>
+  </div>
+</section>
+
+<!-- 5 -->
+<section>
+  <h2><span class="n">5</span>Possession Slip (quarter ka kabza lena)</h2>
+  <p class="sub">Approve karne se sirf allotment hota hai. Kabza (possession) tab maana jaata hai jab SSE/Estate slip par sign kar de.</p>
+  <div class="big">
+    <div class="flow">
+      <div class="step box blue"><span class="who blue">Employee</span><b>Possession Slip form bharta hai</b>
+        <small>Do raaste: (a) system ne jo quarter allot kiya, ya (b) bahar se letter se mila quarter (Divisional / Medical / HQ / RPF). Letter wale raaste me letter ki file lagani padti hai aur type, colony, quarter number dropdown se chune jaate hain. Undertaking ka poora text padhkar tick karna hota hai.</small></div>
+      <div class="step box violet"><span class="who violet">SSE/Estate</span><b>Request milti hai (dashboard par list)</b><small>Form ka data aur letter ek saath dikhta hai. Letter ke hisaab se quarter dropdown se sudhaar sakta hai.</small></div>
+      <div class="step box violet"><span class="who violet">SSE/Estate</span><b>Approve ya Reject</b>
+        <div class="branch"><div class="box red"><b>Reject</b><small>Wajah likhta hai. Employee form sudhaarkar dobara bhej sakta hai.</small></div><div class="box green"><b>Approve</b><small>Slip ka draft us data se banta hai.</small></div></div></div>
+      <div class="step box violet"><span class="who violet">SSE/Estate</span><b>Charges aur chabi bharta hai</b><small>Rent, water, lawn, kis tareekh se katega. Chabi kisne di (quarter section ya IOW office) aur kis din. Ye bhare bina sign nahi hota.</small></div>
+      <div class="step box violet"><span class="who violet">SSE/Estate</span><b>Mouse se digital signature</b><small>Slip par sign hota hai, naam, tareekh-samay aur verification number ke saath. Slip number milta hai (jaise 1-EO/Possession/2026/001).</small></div>
+      <div class="step box green"><span class="who green">System</span><b>Possession record, quarter "Occupied"</b><small>Employee ko notification. Signed slip employee ki My Profile me View/Download ke liye aa jaati hai. Koi bhi /verify par number daal kar slip check kar sakta hai.</small></div>
+    </div>
+    <div>
+      <div class="box amber"><b>Employee ke form ka PDF (3 page)</b><small>Possession slip, Identity slip (jise haath se bharna hai) aur Undertaking. Signed slip alag se verification number ke saath milti hai.</small></div>
+      <div class="box teal" style="margin-top:10px"><b>Kaun kya dekh sakta hai</b>
+        <small>Employee sirf apni slip. SSE/Estate sab slips. Clerk aur Super Admin possession ka kaam nahi karte.</small></div>
+    </div>
+  </div>
+</section>
+
+<!-- 6 -->
+<section>
+  <h2><span class="n">6</span>Vacation (quarter khaali karna)</h2>
+  <p class="sub">Transfer, retirement, death ya eviction par employee form bharta hai. Teen desk ek ke baad ek clear karte hain.</p>
+  <div class="flow">
+    <div class="step box blue"><span class="who blue">Employee</span><b>Quarter Vacation Form bharta hai</b><small>Quarter, wajah, khaali karne ki tareekh, meter/fittings ka check, aur <b style="display:inline">IGL NOC number (zaroori)</b>. Aadhaar ki jaanch hoti hai. Form PDF me bhi aata hai.</small></div>
+    <div class="step box teal"><span class="who teal">SSE/Works</span><b>Quarter ki inspection + Inventory Form</b><small>31 saaman ki list: quantity, haalat (theek / kharab / gum), nuksaan ka charge.</small></div>
+    <div class="step box red"><span class="who red">SSE/Power</span><b>Aakhri meter reading aur bill</b></div>
+    <div class="step box blue"><span class="who blue">Employee</span><b>Chabi Quarter Section me jama karta hai</b></div>
+    <div class="step box violet"><span class="who violet">SSE/Estate</span><b>Form par sign aur chabi receive</b><small>Chabi milne ki tareekh likhi jaati hai. Quarter wapas "Vacant" ho jaata hai.</small></div>
+    <div class="step box green"><span class="who green">System</span><b>Certificates milte hain</b><small>No-Due, NOC aur Handover certificate PDF. Retirement par retention ka alag hisaab.</small></div>
+  </div>
+</section>
+
+<!-- 7 -->
+<section>
+  <h2><span class="n">7</span>Software me kya kya features hain</h2>
+  <div class="feat">
+    <div class="box blue"><h3>Login aur safety</h3><ul>
+      <li>Email ya Employee ID se login</li><li>Naya account khud bana sakte hain</li><li>Forgot password: email par 6 ank ka code</li><li>Role ke hisaab se page aur button</li><li>Har bada kaam audit trail me</li></ul></div>
+    <div class="box blue"><h3>Profile</h3><ul>
+      <li>Employee aur Gazetted officer ka alag profile</li><li>Pay matrix se pay level</li><li>Aadhaar ka check-digit test</li><li>Pura hone tak baaki app band</li></ul></div>
+    <div class="box amber"><h3>Applications</h3><ul>
+      <li>4 prakar ki request</li><li>Priority points aur waiting list</li><li>Clerk check, Super Admin approve</li><li>Purani waiting list import</li><li>Rejection ki wajah employee ko</li></ul></div>
+    <div class="box green"><h3>Quarter master</h3><ul>
+      <li>Type I se IV (aur special) ke quarter</li><li>Colony, status, kab se khaali</li><li>Vacant list + Excel</li><li>Sirf Super Admin quarter jodta/badalta hai</li></ul></div>
+    <div class="box violet"><h3>Possession slip</h3><ul>
+      <li>Letter wali aur system wali dono request</li><li>Charges, chabi ki detail</li><li>Mouse se digital sign + verification number</li><li>Profile me slip view/download</li></ul></div>
+    <div class="box teal"><h3>Vacation</h3><ul>
+      <li>Form + Inventory Form (PDF)</li><li>Works, Power, Estate ke step</li><li>Dashboard par "mere clear karne ke liye"</li><li>Certificates (No-Due, NOC, Handover)</li></ul></div>
+    <div class="box red"><h3>Sr. DEN ki nigrani</h3><ul>
+      <li>Pendency page: har desk par kya atka hai</li><li>15 din se zyada highlight</li><li>Wahi Excel me download</li><li>Reports aur MIS dashboard</li></ul></div>
+    <div class="box amber"><h3>Notifications</h3><ul>
+      <li>Har step par employee/officer ko soochna</li><li>App ke andar aur email</li><li>SMS (template baad me)</li></ul></div>
+    <div class="box green"><h3>SSE/Estate ka dashboard</h3><ul>
+      <li>Possession requests ki list, form data ke saath</li><li>Review / Sign / View button</li><li>Apne signature ka page</li></ul></div>
+  </div>
+</section>
+
+<!-- 8 -->
+<section>
+  <h2><span class="n">8</span>Kya ban chuka hai aur kya baaki hai</h2>
+  <p class="sub">Client ke PDF (Multi-level Allotment Module) ke hisaab se.</p>
+  <table>
+    <tr><th>Cheez</th><th>Sthiti</th></tr>
+    <tr><td>Apply form me 4 option, option 2/3/4 sirf sarkari quarter wale ko</td><td class="ok">Ho gaya</td></tr>
+    <tr><td>Clerk aur Super Admin ke liye har prakar ki alag line</td><td class="ok">Ho gaya</td></tr>
+    <tr><td>Vacant list aur DAHC meeting list (Excel)</td><td class="ok">Ho gaya</td></tr>
+    <tr><td>Sr. DEN pendency (15+ din highlight, Excel)</td><td class="ok">Ho gaya</td></tr>
+    <tr><td>Possession slip: form, letter, SSE/Estate approve, digital sign, profile me slip</td><td class="ok">Ho gaya</td></tr>
+    <tr><td>Vacation form, inventory, 3 desk ke step, certificates, IGL NOC zaroori</td><td class="ok">Ho gaya</td></tr>
+    <tr><td>Application ko clerk aur SSE/Estate ke beech "Reassign" karna</td><td class="todo">Baaki: kaam ka matlab clear hona chahiye</td></tr>
+    <tr><td>Out of turn, on-vacation allotment, mutual exchange, sharing permission, retention ka alag kaam</td><td class="todo">Baaki</td></tr>
+    <tr><td>Clerk dwara chal rahe divisional court case haath se darj karna; SSE/Estate dwara record update</td><td class="todo">Baaki</td></tr>
+    <tr><td>1/2 saal ka timer (popular se unpopular)</td><td class="todo">Client ne abhi nahi chaha</td></tr>
+    <tr><td>Vacation Slip alag format me</td><td class="todo">Baaki: client ka sample chahiye</td></tr>
+    <tr><td>SMS (Jio DLT) aur live par TEST data hataana</td><td class="todo">Baad me</td></tr>
+  </table>
+</section>
+
+</main>
+<footer>RQMS &mdash; Node.js &middot; Express &middot; React &middot; MySQL</footer>
+</body>
+</html>
